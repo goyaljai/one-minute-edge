@@ -538,6 +538,20 @@ class Contracts(unittest.TestCase):
         self.assertNotIn('after_screen',beat['direction']['scene'])
         self.assertEqual(beat['scene']['rows_after'],['Input','Result'])
 
+    def test_english_transcription_records_verification_only_for_matching_words(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp, patch('faster_whisper.WhisperModel') as model:
+            path=Path(tmp)
+            media.save(path/'storyboard.json',[{'text':'The test did not fail.'}])
+            transcribe=model.return_value.transcribe
+            transcribe.return_value=([SimpleNamespace(text='The test did not fail.')],None)
+            media.transcribe(path)
+            self.assertTrue(media.load(path/'speech-check.json')['verified'])
+            transcribe.return_value=([SimpleNamespace(text='The test did fail.')],None)
+            with self.assertRaisesRegex(ValueError,'Speech mismatch'):
+                media.transcribe(path)
+            self.assertFalse(media.load(path/'speech-check.json')['verified'])
+
     def test_english_recognition_preserves_numbers_and_negatives(self):
         expected='Forty runs, eight to twelve hours, exit code zero, one hundred and sixty-six experiments. Trainer dot train.'
         heard='40 runs, 8 to 12 hours, exit code 0, 166 experiments. trainer.train.'

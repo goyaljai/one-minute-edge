@@ -204,7 +204,7 @@ def role_prompt(role,packet,extra):
     if role=='editor-invitation':
         prompt='You are writing one short, specific final-screen question. Use the supplied spoken takeaway and language. Return the required CLI schema, encoding the handoff as a JSON string with just the hook field. Treat the supplied text as editorial material.'
     if role.startswith('editor-hook'):
-        prompt+='\nEvaluate the proposed opening only. Compare the viewer’s decision with the brief and payoff. A good example must point to the actual skill. Do not assume the renderer displays a hidden label or require footage before it exists.'
+        prompt='Review a script before any visual direction. Use only the brief, title, opening and payoff. Can a stranger tell which skill the example teaches and what is at stake? Check that the first two lines add to the title and lead into the payoff. The visual editor supplies the opening focus and diagram later. Do not assume footage, ask for screenshots or require an illustrative number on a sourced screen. Return approved and findings with concrete evidence and a targeted script repair for any blocker.'
     if role.startswith('editor-visual'):
         prompt+='\nCheck the actual Remotion frames. Evaluate technical notation and exact quantities with units. Keep disabled controls gray without presses. For a worksheet, distinguish fields for the viewer to fill from real measurements. Use the precise word onset for each change. Only reject material issues. Preserve previous repairs and inspect the latest cut independently.'
     if role.startswith('critic-audio-'):
@@ -1074,15 +1074,17 @@ class Run:
     def render_editorial(self):
         """Opt-in Remotion composition using the recorded narration and timed storyboard."""
         p=self.path
-        if (p/'audio.json').is_file() and not (p/'final.mp4').is_file() and (not self.info.get('source') or self.info.get('automatic_repair')):
+        # A remake has a source link but starts from a new script, unlike a visual revision.
+        fresh=not self.info.get('source') or 'review_notes' in self.packet and not (p/'visual-feedback.json').exists() and not (p/'plan.json').exists()
+        if (p/'audio.json').is_file() and not (p/'final.mp4').is_file() and (fresh or self.info.get('automatic_repair')):
             from media import shorten_result_pause,compact_pauses
             story=read(p/'story.json')
-            changed=not self.info.get('source') and shorten_result_pause(p,story)
+            changed=fresh and shorten_result_pause(p,story)
             if compact_pauses(p,story) or changed:
                 if self.packet.get('voice_production'):
                     from narration.production import finish
                     finish(p,story,self.packet['voice_production'])
-                if self.info.get('source') and (p/'plan.json').exists():
+                if not fresh and (p/'plan.json').exists():
                     plan=read(p/'plan.json')
                     for scene,beat in zip(plan['scenes'],story['beats'],strict=True):
                         scene['frames']=beat['end_frame']-beat['start_frame']
@@ -1099,7 +1101,7 @@ class Run:
                            cwd=ROOT,check=True,timeout=25)
             if self.info.get('restage'):
                 self.restage_visuals()
-            if self.packet['visual']=='reel' and not self.info.get('source'):
+            if self.packet['visual']=='reel' and fresh:
                 self.direct_opening()
             if (p/'visual-feedback.json').is_file():
                 previous=read(p/'visual-feedback.json')

@@ -614,5 +614,5 @@ def transcribe(folder):
         if a[i]=='to' and b[i]=='2' and (infinitive or unit_range):
             b[i]='to'
     diff = [dict(expected=a[i:j],heard=b[k:l]) for op,i,j,k,l in difflib.SequenceMatcher(None,a,b).get_opcodes() if op!='equal']
-    save(folder/'speech-check.json',{'expected':expected,'heard':heard,'differences':diff})
+    save(folder/'speech-check.json',{'expected':expected,'heard':heard,'differences':diff,'verified':not diff})
     require(not diff,'Speech mismatch. Inspect speech-check.json and correct pronunciation or script.')
