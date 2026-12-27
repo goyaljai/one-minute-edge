@@ -10,7 +10,7 @@ export function revise(original, repairs) {
     const scene=revised.scenes[fix.shot];
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
-    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route'];
+    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels'];
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.environment)scene.environment=fix.environment;
@@ -23,6 +23,12 @@ export function revise(original, repairs) {
     };
     if(fix.titleWord!==undefined)scene.titleCue=at(fix.titleWord);
     const diagram=scene.diagram;
+    if(fix.stepLabels!==undefined){
+      if(!diagram?.steps||!Array.isArray(fix.stepLabels)||fix.stepLabels.length!==diagram.steps.length)
+        throw Error('Invalid flow step count');
+      diagram.steps.forEach((step,i)=>step.label=fix.stepLabels[i]);
+      diagram.labels=fix.stepLabels;
+    }
     if(!diagram||diagram.type!=='comparison')continue;
     if(fix.route){
       const {from,to,sendWord,replyWord,lost}=fix.route;
@@ -38,7 +44,8 @@ export function revise(original, repairs) {
       diagram[target]=at(fix[key]);
     }
     const outcome=diagram.finalCue??diagram.cue;
-    if(outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
+    // Emphasis pulses on a comparison can follow its outcome. Only a control has presses.
+    if(diagram.control&&outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
   }
   const result=plan.parse(revised);
   if(JSON.stringify(plan.parse(original))===JSON.stringify(result))throw Error('No meaningful edits');

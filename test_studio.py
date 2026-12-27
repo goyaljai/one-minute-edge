@@ -33,6 +33,30 @@ class Contracts(unittest.TestCase):
         self.assertEqual(report['silences'],[(1,2.2)])
         self.assertEqual(report['clipped_samples'],0)
 
+    def test_reel_repair_shortens_only_quiet_tails_and_moves_all_later_cues(self):
+        import numpy as np, wave
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            beats=[]
+            samples=np.zeros(6*media.RATE)
+            for i in range(3):
+                start=2*i
+                samples[round((start+.15)*media.RATE):round((start+.9)*media.RATE)]=3000
+                beats.append(dict(text='Check',start_frame=start*30,end_frame=(start+2)*30,fps=30,
+                    timing_quality='estimated',words=[dict(text='Check',start=start+.15,end=start+1.6)],
+                    visemes=[dict(text='PP',start=start+.9,end=start+1.95)]))
+            mix.apply(path,samples,beats,leveled=True)
+            media.save(path/'audio.json',{'duration':6})
+            story=dict(beats=beats,visual='reel')
+            self.assertTrue(media.compact_pauses(path,story))
+            self.assertFalse(media.compact_pauses(path,story))
+            self.assertEqual(beats[1]['end_frame'],beats[2]['start_frame'])
+            self.assertAlmostEqual(beats[2]['words'][0]['start'],beats[2]['start_frame']/30+.15)
+            with wave.open(str(path/'narration.wav')) as wav:
+                result=np.frombuffer(wav.readframes(wav.getnframes()),dtype='<i2')
+            self.assertEqual(np.count_nonzero(result),np.count_nonzero(samples))
+            self.assertEqual(len(result),beats[-1]['end_frame']*media.SAMPLES)
+
     def test_voice_preparation_preserves_display_and_scopes_overrides(self):
         from narration.production import prepare
         line='Android API: 3 + 2 = 5'

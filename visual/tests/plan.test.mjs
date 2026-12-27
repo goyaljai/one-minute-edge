@@ -102,6 +102,16 @@ test('an intermediate result may precede a press while the completed state follo
   assert.deepEqual(diagram.finalAccents,['mint','mint']);
   assert.throws(()=>revise(next,[{shot:0,finalWord:0}]),/before action/);
 });
+test('emphasis after a result can time a separate headline without moving the result',()=>{
+  const story=fromStoryboard([{text:'Count alert',screen:'Numbers',label:'Check',start_frame:0,end_frame:90,fps:30,
+    camera_mode:'insert',scene:{mode:'cards',rows:['Before','Pending'],rows_after:['Before','After'],
+      change_word:0,pulse_words:[0,1],switch_word:1,after_screen:'Warning'},
+    words:[{text:'Count',start:.1,end:.5},{text:'alert',start:1,end:1.4}]}]);
+  assert.equal(story.scenes[0].titleCue,30);
+  const scene=revise(story,[{shot:0,after:['Before','After result']}]).scenes[0];
+  assert.equal(scene.diagram.cue,3);
+  assert.equal(scene.titleCue,30);
+});
 test('comparison identity markers survive state changes independently of row fills',()=>{
   const beat={text:'Ready done',screen:'Results',label:'Results',start_frame:0,end_frame:90,fps:30,
     camera_mode:'insert',scene:{mode:'cards',rows:['First','Second'],rows_after:['First','Complete'],change_word:1,
@@ -112,6 +122,14 @@ test('comparison identity markers survive state changes independently of row fil
   assert.deepEqual(diagram.identifiers,['blue','gold']);
   assert.deepEqual(diagram.afterIdentifiers,['blue','green']);
   assert.deepEqual(diagram.afterAccents,['mint','mint']);
+});
+test('a flow label repair preserves the original reveal timing and validates the step count',()=>{
+  const base=fromStoryboard([{text:'Collect compare',screen:'Check',label:'Result',camera_mode:'insert',prop:'phone',
+    start_frame:0,end_frame:90,fps:30,words:[{text:'Collect',start:.2,end:.6},{text:'compare',start:1.5,end:2}],
+    scene:{steps:[{label:'Data',word:0},{label:'Rate',word:1}]}}]);
+  const next=revise(base,[{shot:0,stepLabels:['Collect samples','Compare rates']}]);
+  assert.deepEqual(next.scenes[0].diagram.steps,[{label:'Collect samples',frame:6},{label:'Compare rates',frame:45}]);
+  assert.throws(()=>revise(base,[{shot:0,stepLabels:['One']}]),/step count/);
 });
 test('a lost response follows the actual send and does not overwrite the saved record',()=>{
   const beat={text:'Send save lose',screen:'Transmission',label:'Status',camera_mode:'insert',prop:'phone',

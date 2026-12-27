@@ -7,15 +7,20 @@ import numpy as np
 from PIL import Image
 
 
+def silent_intervals(samples):
+    """One-second gaps in normalized mono audio at 24 kHz."""
+    windows=samples[:len(samples)//480*480].reshape(-1,480)
+    quiet=np.sqrt(np.mean(windows**2,axis=1))<.006
+    edges=np.flatnonzero(np.diff(np.r_[False,quiet,False]))
+    return [(round(a/50,2),round(b/50,2)) for a,b in zip(edges[::2],edges[1::2]) if b-a>=50]
+
+
 def soundtrack(movie):
     """Measure the published AAC track, including gaps introduced by muxing."""
     pcm=subprocess.check_output(['ffmpeg','-v','error','-xerror','-i',movie,'-vn','-ac','1','-ar','24000','-f','s16le','-'])
     samples=np.frombuffer(pcm,dtype='<i2').astype(float)/32768
     if not len(samples): raise ValueError('Missing soundtrack')
-    windows=samples[:len(samples)//480*480].reshape(-1,480)
-    quiet=np.sqrt(np.mean(windows**2,axis=1))<.006
-    edges=np.flatnonzero(np.diff(np.r_[False,quiet,False]))
-    gaps=[(round(a/50,2),round(b/50,2)) for a,b in zip(edges[::2],edges[1::2]) if b-a>=50]
+    gaps=silent_intervals(samples)
     peak=float(np.max(abs(samples)))
     return {'silences':gaps,'peak_db':round(20*np.log10(max(peak,1e-9)),2),
             'clipped_samples':int(np.count_nonzero(abs(samples)>=.999))}

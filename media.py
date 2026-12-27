@@ -508,6 +508,57 @@ def shorten_result_pause(folder,story):
     command('ffmpeg','-v','error','-y','-i',folder/'narration.wav','-b:a','128k',folder/'narration.mp3')
     return True
 
+def compact_pauses(folder,story):
+    """Shorten only verified quiet tails at cuts, retaining the original takes."""
+    from visual.quality import silent_intervals
+    import mix
+    path=folder/'narration.wav'
+    if not path.exists() or not (folder/'audio.json').exists(): return False
+    with wave.open(str(path)) as source:
+        if (source.getframerate(),source.getnchannels(),source.getsampwidth())!=(RATE,1,2): return False
+        samples=np.frombuffer(source.readframes(source.getnframes()),dtype='<i2').astype(float)
+    beats=story['beats']
+    gaps=silent_intervals(samples/32768)
+    changed=False
+    for i in range(len(beats)-2,-1,-1):
+        beat=beats[i]
+        boundary=beat['end_frame']/FPS
+        gap=next(((a,b) for a,b in gaps if a<boundary<=b),None)
+        if not gap: continue
+        a,b=gap
+        remove=min(int((b-a-.62)*FPS),int((boundary-a-.1)*FPS))
+        if remove<1: continue
+        end=beat['end_frame']*SAMPLES
+        start=end-remove*SAMPLES
+        limit=start/RATE
+        if np.max(np.abs(samples[start:end]))>1000: continue
+        if any(v['end']>limit and v['text']!='PP' for v in beat['visemes']): continue
+        last=beat['words'][-1]
+        if last['start']>=limit or last['end']>limit and beat.get('timing_quality')!='estimated': continue
+        last['end']=min(last['end'],limit)
+        beat['visemes']=[v for v in beat['visemes'] if v['start']<limit]
+        beat['visemes'][-1]['end']=min(limit,beat['visemes'][-1]['end'])
+        beat['end_frame']-=remove
+        for later in beats[i+1:]:
+            later['start_frame']-=remove
+            later['end_frame']-=remove
+            for item in later['words']+later['visemes']:
+                item['start']-=remove/FPS
+                item['end']-=remove/FPS
+        samples=np.concatenate((samples[:start],samples[end:]))
+        changed=True
+    if not changed: return False
+    timing(beats)
+    write_captions(folder,story)
+    report=mix.apply(folder,samples,beats,leveled=True)
+    audio=load(folder/'audio.json')
+    audio.update(duration=len(samples)/RATE,sfx=report['effects'],music=report['music'])
+    save(folder/'audio.json',audio)
+    save(folder/'story.json',story)
+    save(folder/'storyboard.json',beats)
+    command('ffmpeg','-v','error','-y','-i',path,'-b:a','128k',folder/'narration.mp3')
+    return True
+
 def pronunciations(story,direction):
     """Keep the agent's spoken spelling separate from the display spelling."""
     result={}

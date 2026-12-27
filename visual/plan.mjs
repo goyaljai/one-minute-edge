@@ -163,7 +163,7 @@ export function fromStoryboard(beats,title){
     if(diagram?.type==='lift')Object.assign(diagram,{labels:['Air down','Lift up'],cue:cue(b.scene?.reveal_word)??0});
     const heading=i===0&&title?.trim()&&title.length<=86?title:b.screen;
     return {type,environment,reason:environments[environment].reason,camera:actor?'locked':'push',
-      title:heading,afterTitle:b.scene?.after_screen,titleCue:cue(b.scene?.title_word??b.scene?.change_word??b.scene?.switch_word),frames,character,diagram,
+      title:heading,afterTitle:b.scene?.after_screen,titleCue:cue(b.scene?.title_word??b.scene?.switch_word??b.scene?.change_word),frames,character,diagram,
       invitation:type==='conclusion'&&position==='center'?b.invitation:undefined,
       wordHighlights:b.timing_quality!=='estimated',
       words:b.words.map(w=>({text:w.text,start:Math.max(0,w.start-start/30),end:Math.min(frames/30,w.end-start/30)}))};

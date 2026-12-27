@@ -341,7 +341,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
         if not (p/'review.json').is_file(): abort(409)
         report=read(p/('comparison.json' if (p/'comparison.json').is_file() else 'review.json'))
-        if not report.get('findings') or not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified'): abort(409)
+        if not (report.get('findings') or report.get('soundtrack',{}).get('silences')) or not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified'): abort(409)
     if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     new_id=secrets.token_hex(16)
     target=RUNS/new_id
@@ -358,6 +358,9 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             shutil.copyfile(p/'comparison.json',target/'visual-feedback.json')
         if repair:
             write(target/'visual-feedback.json',report)
+            if report.get('soundtrack',{}).get('silences'):
+                for name in ('narration.wav','audio.json'):
+                    if (p/name).is_file(): shutil.copyfile(p/name,target/name)
         packet=dict(read(p/'packet.json'),run_id=new_id,visual=mode)
         if presenter: packet['presenter']=presenter
         write(target/'packet.json',packet)

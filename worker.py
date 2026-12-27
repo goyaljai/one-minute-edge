@@ -172,6 +172,7 @@ def invoke(path,role,packet,extra,images,deadline):
     if role.startswith('editor-hook'):
         prompt+='\nJudge the combined opening, including the title, first visible action and both short spoken lines. If the context and stakes are already clear, do not demand a second restatement. The exact purpose can be introduced by the on-screen cue. If the reworked opening needs more context, repair it without inventing numbers or changing the accepted example. Never require digits or claims unsupported by that beat. Do not assume that a proposed label is visible in this composition.'
     if role.startswith('editor-visual'):
+        prompt+='\nReview the whole comparison, including the result and subsequent alert. Keep the exact units and denominator visible while values remain on screen. Use numerals for quantities when the script gives exact counts. Prefer plain words over cryptic abbreviations. For flow diagrams, repair unclear labels with stepLabels (one per step, 24 characters each, same order). Check the answer appears on its spoken cue, independently of a numerical result.'
         prompt+='\nUse the Remotion plan schema only. For repairs return repairs [{shot, changeWord, finalWord, titleWord, after, final, afterAccents, finalAccents}] with only the needed fields. Word indices are zero-based. The intermediate state can precede a button press. The last outcome follows the press. Explicitly set finalAccents for each row when the final outcome differs from the intermediate state. A successful result and a failed reply must remain visually distinct. For a review judge only the new decoded frames. Minor notes do not block release.'
     if role.startswith('critic-audio-'):
         prompt+='\nThis is a narrow wording check. Review only the changed line pairs against the claim ledger. Reject any change in meaning, lost condition, negation or number. Do not evaluate timing, graphics, old cues or untouched beats. Return approved and findings.'
@@ -997,14 +998,24 @@ class Run:
     def render_editorial(self):
         """Opt-in Remotion composition using the recorded narration and timed storyboard."""
         p=self.path
-        if (p/'audio.json').is_file() and not (p/'final.mp4').is_file() and not self.info.get('source'):
-            from media import shorten_result_pause
+        if (p/'audio.json').is_file() and not (p/'final.mp4').is_file() and (not self.info.get('source') or self.info.get('automatic_repair')):
+            from media import shorten_result_pause,compact_pauses
             story=read(p/'story.json')
-            if shorten_result_pause(p,story):
+            changed=not self.info.get('source') and shorten_result_pause(p,story)
+            if compact_pauses(p,story) or changed:
                 if self.packet.get('voice_production'):
                     from narration.production import finish
                     finish(p,story,self.packet['voice_production'])
-                for name in ('plan.json','dialogue.wav','visual-ready.json','preview.mp4','preview-video.mp4'):
+                if self.info.get('source') and (p/'plan.json').exists():
+                    plan=read(p/'plan.json')
+                    for scene,beat in zip(plan['scenes'],story['beats'],strict=True):
+                        scene['frames']=beat['end_frame']-beat['start_frame']
+                        start=beat['start_frame']/30
+                        scene['words']=[dict(w,start=w['start']-start,end=w['end']-start) for w in beat['words']]
+                    write(p/'plan.json',plan)
+                else:
+                    (p/'plan.json').unlink(missing_ok=True)
+                for name in ('dialogue.wav','visual-ready.json','preview.mp4','preview-video.mp4'):
                     (p/name).unlink(missing_ok=True)
         self.stage('artist','Selecting environments and composing the visual plan')
         if not (p/'plan.json').exists() or not (p/'visual-ready.json').exists():
@@ -1014,8 +1025,9 @@ class Run:
                 self.restage_visuals()
             if (p/'visual-feedback.json').is_file():
                 previous=read(p/'visual-feedback.json')
-                self.revise_visual_plan(previous,'editor-visual-repair-continuation')
-                shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
+                if previous.get('findings'):
+                    self.revise_visual_plan(previous,'editor-visual-repair-continuation')
+                    shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
                 plan=read(p/'plan.json')
                 closing=plan['scenes'][-1]
                 if closing.get('character',{}).get('position')=='center' and not closing.get('invitation'):
@@ -1133,7 +1145,8 @@ class Run:
         p=self.path
         report=read(p/('comparison.json' if (p/'comparison.json').is_file() else 'review.json'))
         audio=report['soundtrack']
-        if not report.get('findings') or audio['silences'] or audio['clipped_samples']: return
+        if audio['clipped_samples'] or not (report.get('findings') or audio['silences']): return
+        if audio['silences'] and not all((p/name).is_file() for name in ('audio.json','narration.wav')): return
         if (p/'visual-feedback.json').is_file() and read(p/'visual-feedback.json').get('findings')==report['findings']: return
         if not read(p/'speech-check.json').get('verified'): return
         with locked():
