@@ -116,6 +116,15 @@ export function revise(original, repairs) {
       }
     }
     if(fix.enableWord!==undefined)diagram.enableCue=at(fix.enableWord);
+    // Keep an existing response and its visible result on one clock when
+    // an editor only retimes the result. Server-side saves and lost replies
+    // can have separate events and must keep their original timing.
+    const reply=diagram.route?.reply;
+    const tiedResponse=reply!==undefined&&!diagram.route.lost&&reply===diagram.cue;
+    if(tiedResponse&&!fix.route&&fix.changeWord!==undefined){
+      diagram.route.reply=at(fix.changeWord);
+      if(scene.titleCue===reply&&fix.titleWord===undefined)scene.titleCue=diagram.route.reply;
+    }
     if(fix.route){
       const {from,to,sendWord,replyStartWord,replyWord,arrivalAtCut,lost}=fix.route;
       if(arrivalAtCut!==undefined&&(arrivalAtCut!==true||replyWord!==undefined||replyStartWord===undefined||lost))

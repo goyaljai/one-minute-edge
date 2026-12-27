@@ -275,6 +275,11 @@ test('a lost response follows the actual send and does not overwrite the saved r
   const scene=revise(base,[{shot:0,route}]).scenes[0];
   const changed=scene.diagram.route;
   assert.equal(changed.reply,scene.frames-1);
+  const tied=revise(base,[{shot:0,changeWord:2,route:{from:'App',to:'API',sendWord:0,replyWord:2}}]);
+  const earlier=revise(tied,[{shot:0,changeWord:1}]).scenes[0];
+  assert.equal(earlier.diagram.route.reply,earlier.diagram.cue);
+  assert.equal(earlier.diagram.route.reply,30);
+  assert.equal(revise(base,[{shot:0,changeWord:2}]).scenes[0].diagram.route.reply,60);
   assert.equal(transmissionAt(changed,changed.replyStart-1).returning,false);
   assert.equal(transmissionAt(changed,changed.replyStart).progress,0);
   assert.equal(transmissionAt(changed,changed.replyStart).returning,true);
