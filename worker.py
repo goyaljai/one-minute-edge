@@ -54,6 +54,15 @@ def link_visual_sources(beat,shot):
     beat['visual_ids']=list(dict.fromkeys([*beat['ids'],*extra]))
     shot['source_claim_ids']=beat['visual_ids']
 
+def invitation_hook(beat):
+    """Read the director's question from either supported shot layout."""
+    direction=beat.get('direction',{})
+    for source in (direction,beat.get('scene',{})):
+        hook=source.get('invitation_hook')
+        if isinstance(hook,str) and 0<len(hook.strip())<=44 and not re.search(r'[\r\n]',hook):
+            return hook.strip()
+    return ''
+
 def retain_sourced_labels(story, original):
     """Keep the validated script copy when an illustrative value leaks into a headline."""
     from media import unsupported_numbers
@@ -1040,10 +1049,7 @@ class Run:
         if self.packet.get('visual') in ('editorial','reel'):
             final=timed[-1]
             if final.get('camera_mode')=='presenter':
-                hook=final['direction'].get('invitation_hook','')
-                if not isinstance(hook,str) or len(hook.strip())>44 or '\n' in hook:
-                    hook=''
-                final['invitation']=dict(app=s['app'],hook=hook.strip(),language=s['language'])
+                final['invitation']=dict(app=s['app'],hook=invitation_hook(final),language=s['language'])
                 write(p/'storyboard.json',timed)
                 write(p/'story.json',s)
             write(p/'visual-overrides.json',{})

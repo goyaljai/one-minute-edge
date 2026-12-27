@@ -5,6 +5,13 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_invitation_keeps_the_directors_question_in_either_layout(self):
+        question='Can you explain the result?'
+        self.assertEqual(worker.invitation_hook({'scene':{'invitation_hook':question}}),question)
+        self.assertEqual(worker.invitation_hook({'direction':{'invitation_hook':question}}),question)
+        self.assertEqual(worker.invitation_hook({'scene':{'invitation_hook':'A\nB'}}),'')
+        self.assertEqual(worker.invitation_hook({'direction':{'invitation_hook':'A'*45}}),'')
+
     def test_role_prompts_match_the_renderer_and_voice(self):
         packet={'language':'hinglish','voice':'rohit','visual':'reel'}
         director=worker.role_prompt('director',packet,{})
