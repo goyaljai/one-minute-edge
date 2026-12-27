@@ -96,6 +96,13 @@ export function headingAt(scene,frame){
   return scene.title;
 }
 
+export function comparisonAccents(diagram,frame){
+  if(diagram.before&&frame<diagram.beforeCue)return diagram.accents;
+  if(diagram.final&&frame>=diagram.finalCue&&diagram.finalAccents)return diagram.finalAccents;
+  if(frame>=(diagram.cue??0)&&diagram.afterAccents)return diagram.afterAccents;
+  return diagram.accents;
+}
+
 export function transmissionAt(route,frame){
   // The spoken reply times the arrival, including a lost reply that stops mid-route.
   const hasReply=route.reply!==undefined;

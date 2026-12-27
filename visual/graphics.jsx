@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt} from './plan.mjs';
+import {transmissionAt,comparisonAccents} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -211,7 +211,7 @@ export function ComparisonBoard({diagram}){
   const changed=f>=(diagram.cue??0);
   const settled=diagram.final&&f>=diagram.finalCue;
   const rows=diagram.before&&f<diagram.beforeCue?diagram.before:settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
-  const accents=settled&&diagram.finalAccents?diagram.finalAccents:changed&&diagram.afterAccents?diagram.afterAccents:diagram.accents;
+  const accents=comparisonAccents(diagram,f);
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} accents={accents}/>;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
@@ -227,8 +227,7 @@ export function ComparisonBoard({diagram}){
       const y=top+height*index;
       const lines=row.split('\n').flatMap(line=>splitLabel(line,30));
       const size=Math.min(40,(identifiers?860:1030)/Math.max(...lines.map(line=>line.length)),(height-14)/(1.12*lines.length));
-      const color=settled&&!diagram.finalAccents&&row!==diagram.after?.[index]?undefined:accents?.[index];
-      const fill=surfaces[color]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
+      const fill=surfaces[accents?.[index]]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
       const marker=surfaces[identifiers?.[index]];
       if(paired){
         const x=28+index*360;

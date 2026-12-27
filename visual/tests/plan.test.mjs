@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
@@ -149,6 +149,13 @@ test('emphasis after a result can time a separate headline without moving the re
   const scene=revise(story,[{shot:0,after:['Before','After result']}]).scenes[0];
   assert.equal(scene.diagram.cue,3);
   assert.equal(scene.titleCue,30);
+});
+test('a later label change retains the last explicit outcome color unless superseded',()=>{
+  const d={before:['Setup','Value'],beforeCue:5,cue:10,afterAccents:['neutral','red'],finalCue:20,final:['New','Value']};
+  assert.equal(comparisonAccents(d,0),undefined);
+  assert.equal(comparisonAccents(d,10)[1],'red');
+  assert.equal(comparisonAccents(d,20)[1],'red');
+  assert.equal(comparisonAccents({...d,finalAccents:['neutral','mint']},20)[1],'mint');
 });
 test('comparison identity markers survive state changes independently of row fills',()=>{
   const beat={text:'Ready done',screen:'Results',label:'Results',start_frame:0,end_frame:90,fps:30,
