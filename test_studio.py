@@ -54,6 +54,22 @@ class Contracts(unittest.TestCase):
                 self.assertNotIn('Only on screen',str(dialogue))
                 result['answer']=self.story['beats'][0]['text']
                 self.assertTrue(run.check_narration(self.story)['approved'])
+    def test_remake_resumes_recorded_opening(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            studio.write(p/'state.json',{'history':[]})
+            studio.write(p/'packet.json',{})
+            studio.write(p/'draft.json',{'opening':'revise','story':{'title':'Old'},'review':{}})
+            studio.write(p/'research.json',{})
+            studio.write(p/'story.json',self.story)
+            studio.write(p/'speech-check.json',{'verified':False})
+            studio.write(p/'storyboard.json',self.story['beats'])
+            run=worker.Run(p)
+            with patch.object(run,'produce') as produce:
+                run.execute()
+                produce.assert_called_once_with(self.story)
+                self.assertEqual(run.context['writer'],self.story)
+
     def test_rejected_recording_repair_preserves_verified_source(self):
         with tempfile.TemporaryDirectory() as folder:
             run=object.__new__(worker.Run)

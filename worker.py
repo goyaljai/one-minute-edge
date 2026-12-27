@@ -280,7 +280,12 @@ class Run:
                 return self.produce(s)
             if 'opening' in draft:
                 c['opening']=draft['opening']
-                if not (p/'speech-pass.json').exists():
+                # A recorded opening already passed the script review. Resume the
+                # existing take instead of comparing it with a new writer response.
+                if (p/'speech-check.json').is_file() and (p/'story.json').is_file() and (p/'storyboard.json').is_file():
+                    s=read(p/'story.json')
+                    c['writer']=s
+                elif not (p/'speech-pass.json').exists():
                     self.rewrite_opening(s)
                     if draft.get('remake'):
                         self.refresh_scenes(s)
