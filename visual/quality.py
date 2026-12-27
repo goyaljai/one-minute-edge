@@ -51,6 +51,8 @@ def inspect(folder, filename='final.mp4'):
     boundary_frames=[frame for cue in sorted(boundaries) for frame in (cue-1,cue)]
     cell_w,cell_h=(198,352) if width<height else (352,198)
     thumb=Image.new('RGB',(4*cell_w,cell_h*len(plan['scenes'])))
+    opening_frames=[f for f in (0,15,30,60,90,120,149,150) if f<count]
+    opening=Image.new('RGB',(4*cell_w,cell_h*2))
     changes=Image.new('RGB',(4*cell_w,cell_h*((len(boundary_frames)+3)//4))) if boundaries else None
     locations={}
     for i,frame in enumerate(boundary_frames):
@@ -62,6 +64,9 @@ def inspect(folder, filename='final.mp4'):
             if len(data)!=cell_w*cell_h*3: raise ValueError('Short frame')
             picture=np.frombuffer(data,dtype=np.uint8)
             if picture.std()<2: blank+=1
+            if frames in opening_frames:
+                i=opening_frames.index(frames)
+                opening.paste(Image.frombytes('RGB',(cell_w,cell_h),data),(i%4*cell_w,i//4*cell_h))
             if frames in locations:
                 cell=Image.frombytes('RGB',(cell_w,cell_h),data)
                 for i in locations[frames]:
@@ -74,9 +79,11 @@ def inspect(folder, filename='final.mp4'):
         if process.wait()!=0: raise ValueError('Decode failed')
     if frames!=count or blank: raise ValueError(f'Expected {count} frames, got {frames}, blank {blank}')
     thumb.save(p/'contact.jpg',quality=91)
+    opening.save(p/'opening.jpg',quality=95)
     if changes is not None: changes.save(p/'boundaries.jpg',quality=93)
     report={'frames':frames,'blank_frames':blank,'width':width,'height':height,'duration':count/plan['fps'],'audio_duration':float(audio['duration']),'samples':samples,'soundtrack':soundtrack(movie)}
     report['boundary_frames']=boundary_frames
+    report['opening_frames']=opening_frames
     (p/'visual-checks.json').write_text(json.dumps(report,indent=2))
     return report
 

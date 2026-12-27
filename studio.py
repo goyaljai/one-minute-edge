@@ -340,6 +340,32 @@ def action(id,action):
             info.update(status='queued',stage='editor',message='Preparing a second cut from the review',updated=time.time())
             write(p/'state.json',info)
             return info
+        if action=='remake' and info.get('visual') and info['status'] in TERMINAL:
+            # A story-level remake starts from the original brief and preserves the prior cut.
+            if info.get('remake') and (RUNS/info['remake']/'state.json').is_file():
+                return read(RUNS/info['remake']/'state.json')
+            if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
+            body=request.get_json(silent=True) or {}
+            notes=body.get('notes','') if isinstance(body,dict) else None
+            if not isinstance(notes,str) or len(notes)>1200: abort(400)
+            packet=read(p/'packet.json')
+            new_id=secrets.token_hex(16)
+            target=RUNS/new_id
+            target.mkdir(mode=0o700)
+            try:
+                packet.update(run_id=new_id,asked={},assumptions=[],review_notes=notes)
+                write(target/'packet.json',packet)
+                result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],
+                            created=time.time(),updated=time.time(),status='queued',stage='intake',
+                            message='Reworking the original brief',history=[],questions=[],assumptions=[],
+                            source=id,visual=info['visual'])
+                write(target/'state.json',result)
+                info['remake']=new_id
+                write(p/'state.json',info)
+                return result,201
+            except Exception:
+                shutil.rmtree(target)
+                raise
         if action=='remake' and info['status'] in ('needs_visual_review','approved') and (p/'review.json').is_file():
             return queue_revision(p,info,True,'Open on the surprising result. Keep effective scenes and preserve any explicitly requested title.',remake=True)
         opening=action=='opening' and info['status'] in ('needs_visual_review','approved')
@@ -424,7 +450,7 @@ def detail(id):
         info['latest_editor']=read(latest)
     names=['cut1.mp4','cut2.mp4','narration.mp3','board1.png','board2.png','performance.mp4','character.png','subtitles.srt','storyboard.json','speech-check.json','checks1.json','checks2.json','review.json','comparison.json','research.json','story.json','voice.json','job.log','timing.json','audio.json','audio-direction.json','both.zip','frame-manifest1.json','frame-manifest2.json']
     names.extend(('narration-review.json','listening-review.json','listening1.json','listening2.json'))
-    names.extend(('plan.json','preview.mp4','contact.jpg','boundaries.jpg'))
+    names.extend(('plan.json','preview.mp4','contact.jpg','boundaries.jpg','opening.jpg'))
     if info.get('voice_production'):
         names.extend(['master.wav','voice-production.json'])
         names.extend(item['raw'] for item in info['voice_production']['sections'])

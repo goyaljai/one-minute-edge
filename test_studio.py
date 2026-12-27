@@ -576,6 +576,21 @@ class Portal(unittest.TestCase):
         self.assertFalse(settings['profile']['compress'])
         bad=self.client.post('/api/jobs',data=dict(data,pronunciation='Android=unspoken'),headers=self.h)
         self.assertEqual(bad.status_code,400)
+    def test_reel_remake_starts_from_original_brief(self):
+        self.client.set_cookie('studio','test-token')
+        studio.write(self.data/'parler-status.json',{'status':'ready'})
+        result=self.client.post('/api/jobs',data={'topic':'A new brief','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked')
+        url='/api/jobs/'+path.name+'/remake'
+        response=self.client.post(url,json={'notes':'Keep the focus on the skill'},headers=self.h)
+        self.assertEqual(response.status_code,201)
+        child=studio.RUNS/response.json['id']
+        packet=studio.read(child/'packet.json')
+        self.assertEqual((packet['topic'],packet['voice'],packet['visual']),('A new brief','rohit','reel'))
+        self.assertEqual(packet['review_notes'],'Keep the focus on the skill')
+        self.assertFalse((child/'draft.json').exists())
+        self.assertEqual(self.client.post(url,json={},headers=self.h).json['id'],child.name)
     def test_improve_keeps_evidence_and_reuses_job(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)

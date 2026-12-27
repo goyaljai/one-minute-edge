@@ -181,7 +181,7 @@ function draftWarning(j){
   const findings=[...rejected,...speech,...(j.listening?.defects||[]),...(review?.defects||[]),...(review?.findings||[]),...gaps]
   const reason=rejected.length?'The rewrite failed review. This video uses the earlier recording.':
     speech.length||j.listening?.approved===false?'The voice check could not confirm a key phrase.':
-    'The last review found a problem with this cut.'
+    esc(findings[0]?.evidence||findings[0]?.observation||'The last review found a problem with this cut.')
   const low=Object.entries(review?.scores||{}).filter(([,score])=>score<4)
   const ratings=low.map(([key,score])=>esc(key)+' '+esc(score)+'/5').join(' · ')
   const notes=findings.map(f=>'<p><strong>'+esc(f.timestamp||f.line||'')+'</strong> '+esc(f.evidence||f)+'</p>').join('')
@@ -240,10 +240,17 @@ function render(j){
     }).join('')
     panel+='<details class="card"><summary>Visual plan · '+j.visual_plan.scenes.length+' scenes</summary><form id="visual-plan">'+plans+(done?'<button class="primary">Render new version</button>':'')+'</form></details>'
     if(files['contact.jpg'])panel+='<a href="'+esc(files['contact.jpg'])+'" target="_blank" rel="noreferrer">View scene contact sheet</a>'
+    if(files['opening.jpg'])panel+='<a href="'+esc(files['opening.jpg'])+'" target="_blank" rel="noreferrer">First five seconds</a>'
+    if(done&&!j.remake)panel+='<details class="card"><summary>Remake from the brief</summary><form id="remake-form"><label>Feedback<textarea maxlength="1200" name="notes" rows="3" placeholder="What should the viewer understand sooner?"></textarea></label><button class="primary">Remake episode</button></form></details>'
   }else if(done&&hasCut){
     panel+='<div class="tools"><button id="editorial">Create a landscape version</button><button id="reel">Create a Reel</button></div>'
   }
   $('#preview').innerHTML=panel
+  if($('#remake-form'))$('#remake-form').onsubmit=e=>{
+    e.preventDefault()
+    e.target.querySelector('button').disabled=true
+    action('remake',{notes:e.target.elements.notes.value})
+  }
   if($('#editorial'))$('#editorial').onclick=()=>action('visual')
   if($('#reel'))$('#reel').onclick=()=>action('visual',{format:'reel'})
   if($('#visual-plan')) $('#visual-plan').onsubmit=e=>{
