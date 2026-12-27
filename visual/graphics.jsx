@@ -138,7 +138,7 @@ export function ComparisonBoard({diagram}){
     {!paired&&!diagram.route&&diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="307" y="18" width="146" height="92"/>}
     {rows.map((row,index)=>{
       const y=top+height*index;
-      const lines=row.split('\n');
+      const lines=row.split('\n').flatMap(line=>splitLabel(line,30));
       const size=Math.min(40,(identifiers?860:1030)/Math.max(...lines.map(line=>line.length)),(height-14)/(1.12*lines.length));
       const color=settled&&!diagram.finalAccents&&row!==diagram.after?.[index]?undefined:accents?.[index];
       const fill=surfaces[color]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
@@ -167,14 +167,24 @@ export function ComparisonBoard({diagram}){
   </svg>
 }
 
+function splitLabel(name,limit){
+  if(name.length<=limit)return [name];
+  const breaks=Array.from(name.matchAll(/\s+/g),match=>match.index)
+    .filter(pos=>!/^\s*_{2,}|^\s+[•/]/.test(name.slice(pos)));
+  if(!breaks.length)return [name];
+  const middle=name.length/2;
+  const separator=name.indexOf(' • ');
+  const split=separator>0&&name.length-separator-3<=limit
+    ?separator
+    :breaks.reduce((best,next)=>Math.abs(next-middle)<Math.abs(best-middle)?next:best);
+  return [name.slice(0,split),name.slice(split).trim().replace(/^•\s*/,'')];
+}
+
 function StepLabel({name,y}){
-  const breaks=Array.from(name.matchAll(/\s+/g),match=>match.index);
-  if(name.length<=24||!breaks.length){
+  const lines=splitLabel(name,24);
+  if(lines.length===1){
     return <text {...label} x="406" y={y+12} fontSize={Math.min(36,750/name.length)}>{name}</text>;
   }
-  const middle=name.length/2;
-  const split=breaks.reduce((best,next)=>Math.abs(next-middle)<Math.abs(best-middle)?next:best);
-  const lines=[name.slice(0,split),name.slice(split).trim()];
   const size=Math.min(32,750/Math.max(...lines.map(line=>line.length)));
   return <text {...label} x="406" fontSize={size}>
     <tspan x="406" y={y-size*.24}>{lines[0]}</tspan>
