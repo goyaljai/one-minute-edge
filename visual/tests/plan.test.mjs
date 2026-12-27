@@ -3,7 +3,16 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {fromStoryboard,plan,attachCaptions} from '../plan.mjs';
 import {revise} from '../repair.mjs';
+import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('plural acronyms retain the complete spoken time under the original spelling',()=>{
+  assert.equal(spokenEnglish('IDs, APIs, GPUs.'),'eye dees, A P eyez, G P youz.');
+  const timing={words:['eye ','dees,','eye ','dees.'],wtimes:[10,50,120,150],wdurations:[40,70,30,90]};
+  restoreDisplay(timing,'IDs, IDs.');
+  assert.deepEqual(timing.words,['IDs,','IDs.']);
+  assert.deepEqual(timing.wtimes,[10,120]);
+  assert.deepEqual(timing.wdurations,[110,120]);
+});
 test('same storyboard supports both output sizes and rejects invalid ratios',()=>{
   assert.equal(plan.parse(demo).scenes.reduce((n,s)=>n+s.frames,0),900);
   assert.equal(plan.parse({...demo,width:1080,height:1920}).scenes.length,4);

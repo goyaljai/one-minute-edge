@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
+import {spokenEnglish,restoreDisplay} from './narration/english.mjs'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const pkg = path.join(root,'node_modules/@met4citizen/headtts')
@@ -27,10 +28,11 @@ fs.writeFileSync(runtime+'/worker-tts.mjs',source)
 const worker = new Worker(runtime+'/worker-tts.mjs')
 const output = path.resolve(process.argv[2])
 const beats = JSON.parse(fs.readFileSync(output+'/lines.json'))
+const sourceKey = beat => JSON.stringify([spokenEnglish(beat.text),beat.speed||1,manifest.hashes])
 let index = 0
 function send(){
   while(index<beats.length){
-    const source=JSON.stringify([beats[index].text,beats[index].speed||1,manifest.hashes])
+    const source=sourceKey(beats[index])
     const cached=output+'/beat'+index+'.source'
     if(!fs.existsSync(cached)||!fs.existsSync(output+'/beat'+index+'.wav')||
        !fs.existsSync(output+'/beat'+index+'.json')||fs.readFileSync(cached,'utf8')!==source) break
@@ -41,7 +43,7 @@ function send(){
     worker.terminate()
     return
   }
-  worker.postMessage({type:'synthesize',id:index,data:{input:beats[index].text,voice,language:'en-us',
+  worker.postMessage({type:'synthesize',id:index,data:{input:spokenEnglish(beats[index].text),voice,language:'en-us',
     speed:beats[index].speed||1,audioEncoding:'wav'}})
 }
 worker.on('message',({type,data})=>{
@@ -49,10 +51,11 @@ worker.on('message',({type,data})=>{
   if(type==='error') throw Error('Synthesis failed')
   if(type!=='audio') return
   const {audio,...timing} = data
+  restoreDisplay(timing,beats[index].text)
   if(!timing.words.length||!timing.visemes.length||!timing.phonemes.length||audio.byteLength<1000) throw Error('Missing voice data')
   fs.writeFileSync(output+'/beat'+index+'.wav',Buffer.from(audio))
   fs.writeFileSync(output+'/beat'+index+'.json',JSON.stringify(timing))
-  fs.writeFileSync(output+'/beat'+index+'.source',JSON.stringify([beats[index].text,beats[index].speed||1,manifest.hashes]))
+  fs.writeFileSync(output+'/beat'+index+'.source',sourceKey(beats[index]))
   index++
   send()
 })

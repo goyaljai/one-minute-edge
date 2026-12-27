@@ -22,6 +22,9 @@ class Contracts(unittest.TestCase):
         self.assertIn('ए पी आई',result['spoken_text'])
         self.assertIn('तीन जोड़ दो बराबर पाँच',result['spoken_text'])
         self.assertEqual(prepare('API','ए पी आई')['spoken_text'],'ए पी आई')
+        self.assertEqual(prepare('LLM','एल एल एम')['spoken_text'],'लार्ज लैंग्वेज मॉडल')
+        self.assertEqual(prepare('IDs','आई डीज़')['spoken_text'],'आई डीज़')
+        self.assertEqual(prepare('LLM','एल एल एम',{'LLM':'एल एल एम'})['spoken_text'],'एल एल एम')
 
     def test_voice_master_preserves_source_and_timing(self):
         from narration.production import master,analyze

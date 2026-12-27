@@ -29,9 +29,14 @@ def prepare(text,spoken=None,overrides=None):
         for term in sorted(dictionary,key=len,reverse=True):
             speech=re.sub(r'(?<!\w)'+re.escape(term)+r'(?!\w)',lambda _:dictionary[term],speech,flags=re.I)
     else:
-        for term,value in (overrides or {}).items():
+        # Only replace a matching spoken form of a term present in the display line.
+        voice_terms={'LLM':'लार्ज लैंग्वेज मॉडल','SLM':'स्मॉल लैंग्वेज मॉडल',
+                     'ID':'आई डी','IDs':'आई डीज़',**(overrides or {})}
+        for term,value in sorted(voice_terms.items(),key=lambda pair:-len(pair[0])):
+            if not re.search(r'(?<!\w)'+re.escape(term)+r'(?!\w)',text,flags=re.I): continue
             pronunciation=GLOBAL.get(term,term)
-            speech=re.sub(r'(?<!\w)'+re.escape(pronunciation)+r'(?!\w)',lambda _:value,speech,flags=re.I)
+            pattern=r'(?<!\w)'+r'\s*'.join(map(re.escape,pronunciation.split()))+r'(?!\w)'
+            speech=re.sub(pattern,lambda _:value,speech,flags=re.I)
     speech=re.sub(r'(?<=\d)\s*([+×=÷])\s*(?=\d)',lambda m:' '+{'+':'जोड़','×':'गुणा','=':'बराबर','÷':'भाग'}[m[1]]+' ',speech)
     speech=re.sub(r'\b\d+\b',lambda m:NUMBERS[int(m[0])] if int(m[0])<=10 else m[0],speech)
     speech=re.sub(r'\s+',' ',speech).strip()

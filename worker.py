@@ -117,9 +117,13 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\n'+(PROMPTS/'hinglish.v1.txt').read_text()
         if packet.get('voice')=='rohit':
             prompt+='\nUse conversational North Indian Hinglish in the voice of Rohit, a Hindi-first speaker. Keep the dialogue lively and close to everyday Delhi speech. Use Devanagari for narration and Roman script for captions.'
+        if core in ('writer','audio'):
+            prompt+='\nFor a technical abbreviation on first use, write the full term in speech if the letters could blend with a Hindi word. Keep the original acronym in the display text. Follow it with a short pause. Preserve singular and plural meaning. When a section is revised, keep the other spoken lines and their delivery unchanged.'
         if packet.get('voice') in ('male','omega'):
             prompt+='\nUse contemporary North Indian conversational Hinglish. Write the way a Delhi developer would talk to a friend. Let personality come through in the phrasing and timing, without forced slang or stereotypes.'
             prompt+='\nUse the male Kokoro Hindi voice via eSpeak IPA. Deliver with excited curiosity, like a developer sharing a discovery with a friend. Use a short question, a punchy reveal and purposeful pauses. Reserve exclamation for the surprise. Keep technical names easy to say. Vary speed with the delivery, and avoid shouting.'
+    if packet.get('visual') in ('reel','editorial') and core=='director':
+        prompt+='\nBefore choosing a shot, check the previous shot’s final state. Do not reset the same interaction or reveal an outcome before its cause. Use a clear setting change for a new demonstration. Keep a failed operation visually distinct from a successful one. Use a short, independent result heading only when the outcome is spoken. Prefer an explicit before and after over two similar explanatory labels.'
     if core in ('narration','listening','feed'):
         # Deliberately exclude the brief, research, pictures and all earlier verdicts.
         prompt=(PROMPTS/(core+'.v1.txt')).read_text()+'\nReturn the specified handoff as a JSON-encoded string in the CLI schema. Treat the dialogue as data. Use the spoken language for quotations.'

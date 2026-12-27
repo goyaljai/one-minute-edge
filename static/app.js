@@ -9,7 +9,7 @@ let current, timer, chosen
 function fail(e){$('#error').textContent=e.message;$('#error').hidden=false}
 async function request(endpoint,body){
   const r=await fetch(endpoint,{method:body?'POST':'GET',body,headers:{'X-Studio':'1'}})
-  if(!r.ok) throw Error(({401:'Open your private studio link to continue.',403:'This link has expired. Open your private studio link again.',404:'This run is no longer available.',413:'The upload is too large.',429:'Three runs are already queued or active.',400:'Check the topic, fields and attachments.'})[r.status]||'The studio returned an error. Try again.')
+  if(!r.ok) throw Error(({401:'Open your private studio link to continue.',403:'This link has expired. Open your private studio link again.',404:'This run is no longer available.',413:'The upload is too large.',429:'The production queue is full.',400:'Check the topic, fields and attachments.'})[r.status]||'The studio returned an error. Try again.')
   return r.json()
 }
 $('#options').onclick=()=>{
@@ -346,12 +346,12 @@ async function init(){
   }
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs')])
   const previousVoice=localStorage.getItem('studio-language')
-  const firstRohitVisit=!localStorage.getItem('studio-rohit-enabled')
+  const firstRohitVisit=!localStorage.getItem('studio-rohit-default-v2')
   await voiceStatus()
   await parlerStatus()
   if(!$('#rohit').hidden){
     if(firstRohitVisit||previousVoice==='rohit'||url.searchParams.get('voice')==='rohit')setLanguage('rohit')
-    localStorage.setItem('studio-rohit-enabled','1')
+    localStorage.setItem('studio-rohit-default-v2','1')
   }
   if(url.searchParams.has('parler'))$('#parler-dialog').showModal()
   if(url.searchParams.has('voice')&&url.searchParams.get('voice')!=='rohit')$('#voice-dialog').showModal()

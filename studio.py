@@ -13,6 +13,7 @@ app = Flask(__name__,static_folder=None)
 app.config.update(MAX_CONTENT_LENGTH=12*1024*1024,MAX_FORM_MEMORY_SIZE=256*1024)
 ROLES = ['intake','research','audience','writer','critic','audio','director','artist','editor','render','review','comparison']
 TERMINAL = {'failed','quality_blocked','needs_visual_review','approved'}
+QUEUE_LIMIT = 12
 def read(path):
     return json.loads(path.read_text())
 def write(path,data):
@@ -165,9 +166,9 @@ def create():
         if len(value)>limit or any(ord(c)<32 and c not in '\r\n\t' for c in value):
             abort(400)
         return value
-    topic=clean('topic',4000)
+    topic=clean('topic',4000).replace('\r\n','\n').replace('\r','\n')
     if not topic: abort(400)
-    language=clean('language',20,'english')
+    language=clean('language',20,'hinglish' if parler_status()['status']=='ready' else 'english')
     if language not in ('english','hinglish'): abort(400)
     default_voice='eric'
     if language=='hinglish':
@@ -211,7 +212,7 @@ def create():
         except UnicodeDecodeError: abort(400)
         packet['documents'].append({'id':str(len(packet['documents'])+1),'name':Path(file.filename).name,'text':body})
     with locked():
-        if sum(read(p/'state.json')['status'] in ('queued','running') for p in jobs())>=3: abort(429)
+        if sum(read(p/'state.json')['status'] in ('queued','running') for p in jobs())>=QUEUE_LIMIT: abort(429)
         id=secrets.token_hex(16)
         path=RUNS/id
         path.mkdir(mode=0o700)
@@ -228,7 +229,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False)
     link='remake' if remake else 'revision'
     if info.get(link) and (RUNS/info[link]/'state.json').is_file():
         return read(RUNS/info[link]/'state.json')
-    if audio_review is None and sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=3: abort(429)
+    if audio_review is None and sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     packet=read(p/'packet.json')
     story=read(p/'story.json')
     if remake and story['voice'] in ('male','omega'):
