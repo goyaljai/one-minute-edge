@@ -186,8 +186,18 @@ test('process diagrams use the actual word onsets and retain legacy fallback',()
     fps:30,start_frame:90,end_frame:240,
     words:['Send','receive','confirm'].map((text,i)=>({text,start:3.1+i,end:3.5+i})),
     scene:{mode:'single',steps:['Send','Receive','Confirm'].map((label,word)=>({label,word}))}};
-  const diagram=fromStoryboard([beat]).scenes[0].diagram;
+  const original=fromStoryboard([beat]);
+  const diagram=original.scenes[0].diagram;
   assert.deepEqual(diagram.steps.map(step=>step.frame),[3,33,63]);
+  const extra=structuredClone(original);
+  extra.scenes[0].words.push({text:'Done',start:4,end:4.2});
+  const moved=revise(extra,[{shot:0,stepWords:[0,1,3],stepLabels:['Send','Receive','Done']}]);
+  assert.deepEqual(moved.scenes[0].diagram.steps.map(step=>step.frame),[3,33,120]);
+  assert.equal(moved.scenes[0].diagram.steps.at(-1).label,'Done');
+  assert.equal(extra.scenes[0].diagram.steps.at(-1).frame,63);
+  assert.throws(()=>revise(original,[{shot:0,stepWords:[1,1,2]}]),/Invalid flow sequence/);
+  assert.throws(()=>revise(original,[{shot:0,stepWords:[0,2]}]),/Invalid flow cue count/);
+  assert.throws(()=>revise(original,[{shot:0,stepWords:[0,1,4]}]),/Invalid word index/);
   beat.scene.steps[1].word=0;
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.steps,undefined);
   beat.scene.steps[1].word=99;
