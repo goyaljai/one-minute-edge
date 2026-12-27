@@ -1020,6 +1020,29 @@ class Portal(unittest.TestCase):
         self.assertEqual(self.client.post('/api/jobs/'+path.name+'/delete',headers=self.h).status_code,200)
         self.assertNotIn('source',studio.detail(new_id))
         self.assertNotIn('source',self.client.get('/api/jobs').json[0])
+    def test_visual_pickup_queues_the_disputed_line_only(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        story=media.load(Path('pilot.json'))
+        story.update(voice='eric',language='english')
+        studio.write(path/'story.json',story)
+        studio.write(path/'research.json',{'claims':story['claims']})
+        studio.write(path/'speech-check.json',{'verified':True})
+        studio.write(path/'review.json',{'approved':True})
+        studio.state(path,status='needs_visual_review')
+        url='/api/jobs/'+path.name+'/pickup'
+        bad=self.client.post(url,json={'beat':-1,'notes':'Review'},headers=self.h)
+        self.assertEqual(bad.status_code,400)
+        response=self.client.post(url,json={'beat':1,'notes':'Unclear phrase'},headers=self.h)
+        self.assertEqual(response.status_code,201)
+        self.assertEqual(response.json['visual'],'reel')
+        child=studio.RUNS/response.json['id']
+        draft=studio.read(child/'draft.json')
+        self.assertTrue(draft['audio_retry'])
+        self.assertEqual([d['beat'] for d in draft['review']['defects']],[1])
+        self.assertEqual(studio.read(path/'story.json'),story)
+
     def test_material_audio_defect_queues_one_targeted_retry(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)

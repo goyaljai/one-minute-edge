@@ -32,7 +32,9 @@ function FlightDiagram({diagram}){
   const elapsed=frame-start;
   const t=ease(frame,start,Math.max(start+1,end-1));
   const side=['lift','roll','gust','controller'].includes(phase);
-  const angle=phase==='spin'?-24*t:phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
+  const slowing=phase==='slow';
+  const spinning=phase==='spin'||slowing;
+  const angle=spinning?-24*t*(slowing?.55:1):phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
   const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
   const caption=diagram.labels[changed?1:0];
@@ -41,8 +43,8 @@ function FlightDiagram({diagram}){
     <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
       <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
       {hubs.map(([x,y],i)=>{
-        const clockwise=phase==='spin'||i===0||i===3;
-        const speed=phase==='roll'&&x>0?16:10;
+        const clockwise=spinning||i===0||i===3;
+        const speed=slowing?5:phase==='roll'&&x>0?16:10;
         const turn=phase==='assembly'?0:elapsed*speed*(clockwise?1:-1);
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>

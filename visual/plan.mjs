@@ -8,7 +8,7 @@ export const environments = {
 };
 const brief = z.string().trim().min(1).max(86);
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
-const flight=z.enum(['assembly','spin','balanced','gust','controller','motor','lift','roll','flow']);
+const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({
   type:z.enum(['rotors','balance','lift','flow','comparison','chart','code','equation','timeline','network','transformer']),
   labels:z.array(brief).max(6).default([]),

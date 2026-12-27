@@ -153,6 +153,7 @@ def role_prompt(role,packet,extra):
     if core=='director' and packet.get('visual') not in ('reel','editorial'):
         prompt+='\nUse the night workshop. Macro and insert are voiceovers. Spell out illustrative numbers and keep card rows free of digits.'
     if packet.get('visual') in ('reel','editorial') and core=='director':
+        prompt+='\nFor a rotor speed test use scene.flight=slow to show slower clockwise rotation and reduced counterclockwise yaw. Keep the same physical model through the demonstration.'
         prompt+='\nIn card rows and diagram steps, show the spoken quantities as digits with units. Keep illustrated examples distinct from measurements. Preserve code literals and operators.'
         prompt+='\nWhen an interaction is disabled, use scene.control_disabled=true and omit pulse_words. A disabled control cannot register a press. Keep the visible cause of a background action separate from any user input.'
         prompt+='\nWhen teaching a conditional test, present the rule separately from the observed outcome. If the first condition passes with one record and the second condition fails with more records, never show both records as saved under a passing heading. Start with unknown or pending rows as appropriate, change the visible evidence on the matching word, and show the pass or stop decision on its own cue. Keep count, status, headline and color consistent in every intermediate state.'
@@ -385,7 +386,16 @@ class Run:
                     s=read(p/'story.json')
                 return self.produce(s)
             if not (p/'speech-pass.json').exists():
+                previous=s['beats']
+                if draft.get('audio_retry') and self.packet.get('visual'):
+                    previous=[dict(b) for b in s['beats']]
                 self.revise_speech(s,draft['review'],draft['speech'],'pickup' if draft.get('audio_retry') else 'draft')
+                if draft.get('audio_retry') and self.packet.get('visual'):
+                    for old,beat in zip(previous,s['beats'],strict=True):
+                        if old['text']==beat['text'] and old.get('speech')==beat.get('speech'):
+                            for key in ('words','scene','direction','camera_mode'):
+                                if key in old:beat[key]=old[key]
+                    c['reuse_board']=True
             else:
                 s=read(p/'story.json')
             return self.produce(s)
@@ -1230,6 +1240,8 @@ class Run:
             offset+=scene['frames']
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
         request['comparison']='For a two-label flow with no timed steps that should show a simultaneous comparison, set sideBySide:true. This makes both rows visible from frame zero. Use this only if the dialogue compares two cases. Preserve timed steps.'
+        if any(s.get('diagram',{}).get('type') in ('rotors','balance','lift') for s in plan['scenes']):
+            request['flight']='Use flight and optional afterFlight with switchWord for rotor diagrams. Choose assembly, spin, slow, balanced, gust, controller, motor, lift, roll or flow. Spin shows four clockwise props and counterclockwise yaw. Slow shows the same directions at reduced speed. Balanced shows opposing pairs and level heading. Use afterFlight:null to remove a transition.'
         request['decision']='For three timed steps with a condition followed by two mutually exclusive outcomes, set branch:true. Use stepLabels for the question and two possible answers. Use accents for the two outcomes, with matching colors for equivalent states. Preserve the original word timings unless a cue is wrong.'
         if plan['height']==1920:
             request['opening']='For shot 0 use openingFocus, up to 34 characters of Roman script above the title. Show the skill or decision the viewer will learn. Use the supplied brief, actual lesson and language. Keep the title, words and recorded cues intact. This also gives Bit a larger opening reaction.'

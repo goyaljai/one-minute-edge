@@ -314,6 +314,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False)
         result=dict(id=new_id,topic=packet['topic'],title=story['title'],voice=packet['voice'],
                     language=packet['language'],created=now,updated=now,status='queued',stage='writer' if opening else 'audio',
                     message='Queued to rewrite the opening' if opening else 'Queued to improve the draft',history=[],questions=[],assumptions=[],source=id)
+        if info.get('visual'):result['visual']=info['visual']
         write(path/'state.json',result)
         info[link]=new_id
         if audio_review is not None:
@@ -431,6 +432,18 @@ def action(id,action):
     p=runpath(id)
     with locked():
         info=read(p/'state.json')
+        if action=='pickup' and info.get('visual') and info['status'] in ('approved','needs_visual_review'):
+            body=request.get_json(silent=True)
+            if not isinstance(body,dict): abort(400)
+            index=body.get('beat')
+            notes=body.get('notes')
+            if type(index) is not int or not isinstance(notes,str) or not 0<len(notes.strip())<=600:abort(400)
+            if not all((p/name).is_file() for name in ('story.json','speech-check.json','review.json','research.json')):abort(409)
+            if not 0<=index<len(read(p/'story.json')['beats']):abort(400)
+            if not read(p/'speech-check.json').get('verified'):abort(409)
+            if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:abort(429)
+            return queue_revision(p,info,audio_review={'approved':False,'defects':[dict(beat=index,evidence=notes.strip(),
+                repair='Rephrase this line for clarity and record it again. Preserve its meaning, voice and the other lines.')]})
         if action=='improve' and info.get('visual') and info['status']=='quality_blocked':
             return queue_visual(p,info,info['visual'],{},repair=True)
         if action=='visual':
