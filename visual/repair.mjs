@@ -61,8 +61,12 @@ export function revise(original, repairs) {
         throw Error('Use a neutral question and one color for each outcome');
       diagram.accents=fix.stepAccents.slice(1);
     }
-    if(fix.sideBySide!==undefined){
-      if(fix.sideBySide!==true||diagram?.type!=='flow'||diagram.steps||diagram.labels.length!==2)
+    // An untimed two-label fallback can receive two complete comparison
+    // states from the reviewer even when it omits the layout hint.
+    const plainPair=diagram?.type==='flow'&&!diagram.steps&&diagram.labels.length===2;
+    const comparison=plainPair&&fix.labels?.length===2&&fix.after?.length===2&&Number.isInteger(fix.changeWord);
+    if(fix.sideBySide!==undefined||comparison){
+      if((fix.sideBySide!==undefined&&fix.sideBySide!==true)||!plainPair)
         throw Error('Only a two-label flow without timed steps can become a comparison');
       diagram.type='comparison';
       diagram.layout='pair';

@@ -330,6 +330,9 @@ test('simultaneous records read as a comparison from frame zero, even on one pro
   const updated=revise(old,[{shot:0,sideBySide:true,accents:['mint','red']}]);
   assert.equal(updated.scenes[0].diagram.layout,'pair');
   assert.equal(old.scenes[0].diagram.type,'flow');
+  const restored=revise(old,[{shot:0,labels:['Saved','Waiting'],after:['Saved','Completed'],changeWord:1}]);
+  assert.equal(restored.scenes[0].diagram.layout,'pair');
+  assert.equal(restored.scenes[0].diagram.cue,Math.round(old.scenes[0].words[1].start*30));
   beat.scene.steps=[{label:'Try',word:0},{label:'Again',word:1}];
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.type,'flow');
   assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,sideBySide:true}]));
