@@ -192,7 +192,7 @@ def role_prompt(role,packet,extra):
     if role=='editor-polish':
         prompt+='\nYour task is to write the requested visual edit plan. Return repairs as an array and findings, not an editorial approval. Do not make changes to the spoken story or its approved claims. Include only changed shots.'
     if role.startswith('editor-visual-repair'):
-        prompt='Make a visual repair using the supplied plan and word cues. Return repairs with zero-based shot indices and only the changed fields allowed by the request. Preserve the narration, approved facts, and unflagged cues. Use the requested language and respectful address.'
+        prompt='Propose a visual repair from the supplied plan, findings and word cues. Return repairs with zero-based shot indices and only the changed fields allowed by the request. Keep step labels within 36 characters. Preserve narration, facts and unflagged cues. Your assignment is complete when the proposed patch is ready for validation. Studio renders and reviews it separately. Use only the evidence supplied in the request.'
     if role.startswith('editor-purpose'):
         prompt='Direct the opening of an educational Reel and select visual treatments that match the lesson. Use only the scene controls in the request. Return a JSON string in handoff containing repairs. Keep every existing word of dialogue, title, and timed action. Never change any facts.'
     if role=='editor-polish-remake':
@@ -321,7 +321,12 @@ class Run:
         # validation and independent reviewers decide whether it can proceed.
         candidate=(role.startswith('writer') and response['status']=='needs_user_input' and
                    handoff.get('title') and isinstance(handoff.get('beats'),list) and handoff['beats'])
-        if response['status']!='complete' and not repairable and not candidate:
+        # A proposal awaiting render verification can enter validation, never publication.
+        proposal=(role.startswith('editor-visual-repair') and response['status']=='blocked'
+                  and isinstance(handoff.get('repairs'),list) and handoff['repairs']
+                  and isinstance(handoff.get('verification'),dict)
+                  and handoff['verification'].get('status')=='pending_render_review')
+        if response['status']!='complete' and not repairable and not candidate and not proposal:
             raise Block(str(response['handoff'])[:650])
         write(result,response['handoff'])
         state(self.path,assumptions=self.packet['assumptions'])

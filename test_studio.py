@@ -394,6 +394,21 @@ class Contracts(unittest.TestCase):
                 response['handoff']={}
                 with self.assertRaises(worker.Block): run.agent('writer-critique-2')
 
+    def test_pending_render_proposal_is_not_a_review_verdict(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            studio.write(p/'packet.json',dict(answers={},assumptions=[]))
+            studio.write(p/'state.json',dict(history=[]))
+            proposal={'repairs':[{'shot':0,'sideBySide':True}],'verification':{'status':'pending_render_review'}}
+            response=dict(status='blocked',questions=[],assumptions=[],handoff=proposal)
+            with patch('worker.invoke',return_value=response),patch('studio.DATA',p):
+                run=worker.Run(p)
+                self.assertEqual(run.agent('editor-visual-repair'),proposal)
+                with self.assertRaises(worker.Block): run.agent('editor-visual-final')
+                with self.assertRaises(worker.Block): run.agent('review')
+                proposal['verification']['status']='unresolved'
+                with self.assertRaises(worker.Block): run.agent('editor-visual-repair-retry')
+
     def test_review_cache(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder)
