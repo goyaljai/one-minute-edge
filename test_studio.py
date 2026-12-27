@@ -93,6 +93,21 @@ class Contracts(unittest.TestCase):
     def setUp(self):
         self.story=media.load(Path('pilot.json'))
         self.timed=media.load(Path('fixture/storyboard.json'))
+    def test_rohit_cache_hit_skips_loading_the_model(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.dict('os.environ',{'STUDIO_DATA':folder}):
+                import parler
+                path=Path(folder)
+                lines=[dict(speech='नमस्ते',speed=1,delivery='question')]
+                def record(speech,prompt,seed,wav):
+                    wav.write_bytes(b'cached voice')
+                with patch.object(parler,'load_renderer',return_value=record) as load:
+                    parler.produce(path,lines)
+                    parler.produce(path,lines)
+                    load.assert_called_once()
+                    parler.produce(path,[dict(lines[0],delivery='surprise')])
+                    self.assertEqual(load.call_count,2)
+
     def test_opening_fits_by_reducing_padding_only(self):
         rate=media.RATE
         self.assertEqual(media.opening_lead(4*rate),round(.29*rate))

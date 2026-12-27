@@ -34,7 +34,7 @@ def download():
     (CACHE / 'snapshot').write_text(str(path))
 
 
-def produce(folder, beats):
+def load_renderer():
     import torch
     import numpy as np
     from transformers import AutoTokenizer
@@ -49,7 +49,6 @@ def produce(folder, beats):
     if encoder not in ('google/flan-t5-large', 'google/flan-t5-base', 'google/flan-t5-xl', 'google/flan-t5-small', 't5-large', 't5-base'):
         raise ValueError('Unexpected speaker description tokenizer')
     description = AutoTokenizer.from_pretrained(encoder, token=False, local_files_only=True)
-    folder.mkdir(exist_ok=True)
     def render_take(speech,prompt,seed,wav):
         torch.manual_seed(seed)
         style=description(prompt,return_tensors='pt')
@@ -67,6 +66,17 @@ def produce(folder, beats):
                 out.writeframes(np.pad(audio,(0,3840)).tobytes())
             name=temp.name
         os.replace(name,wav)
+    return render_take
+
+
+def produce(folder, beats):
+    folder.mkdir(exist_ok=True)
+    renderer=None
+    def render_take(speech,prompt,seed,wav):
+        nonlocal renderer
+        if renderer is None:
+            renderer=load_renderer()
+        renderer(speech,prompt,seed,wav)
 
     for index, beat in enumerate(beats):
         speed=beat['speed']
