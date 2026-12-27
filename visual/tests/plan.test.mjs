@@ -1,10 +1,16 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops,comparisonLines} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('mobile comparison cards wrap long property paths without dropping characters',()=>{
+  assert.deepEqual(comparisonLines('response.accessToken').lines,['response.','accessToken']);
+  assert.deepEqual(comparisonLines('App • 2.5 seconds').lines,['App','2.5 seconds']);
+  assert.deepEqual(comparisonLines('Count: 100,000').lines,['Count','100,000']);
+  assert.equal(comparisonLines('settings.user.profile.name').lines.join(''),'settings.user.profile.name');
+});
 test('opening rooms are topic-aware, deterministic and backed by registered artwork',()=>{
   const registry=JSON.parse(readFileSync(new URL('../assets/manifest.json',import.meta.url)));
   for(const name of Object.keys(backdrops))assert.ok(registry.assets.some(a=>a.id===name+'-reel.webp'&&a.status==='approved'));

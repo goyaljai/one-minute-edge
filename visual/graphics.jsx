@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonAccents} from './plan.mjs';
+import {transmissionAt,comparisonAccents,comparisonLines} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -160,19 +160,7 @@ function Transmission({route,frame}){
 }
 
 function ComparisonText({row,icon,dark=false}){
-  const parts=row.split(/\s*•\s*|\n|:\s+/).filter(Boolean);
-  const lines=[];
-  for(const part of parts){
-    let current='';
-    for(const word of part.split(/\s+/)){
-      if(current&&current.length+word.length+1>13){
-        lines.push(current);
-        current='';
-      }
-      current+=(current?' ':'')+word;
-    }
-    if(current)lines.push(current);
-  }
+  const {lines,hasLabel}=comparisonLines(row);
   const available=icon?174:286;
   const longest=Math.max(...lines.map(line=>line.length));
   const size=Math.min(44,465/longest,available/(lines.length*1.22));
@@ -180,7 +168,7 @@ function ComparisonText({row,icon,dark=false}){
   const leading=size*1.2;
   return <g>
     {lines.map((text,i)=><text key={i} {...label} x="172" y={middle+(i-(lines.length-1)/2)*leading+size*.35}
-        fontSize={size} fill={dark?paper:i===0&&parts.length>1?'#356158':ink}>{text}</text>)}
+        fontSize={size} fill={dark?paper:i===0&&hasLabel?'#356158':ink}>{text}</text>)}
   </g>;
 }
 

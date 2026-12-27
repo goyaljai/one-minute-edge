@@ -132,6 +132,30 @@ export function headingAt(scene,frame){
   return scene.title;
 }
 
+export function comparisonLines(row){
+  const parts=row.split(/\s*•\s*|\n|:\s+/).filter(Boolean);
+  const lines=[];
+  for(const part of parts){
+    let current='';
+    for(const word of part.split(/\s+/)){
+      // A long dotted path can wrap at a property boundary without
+      // shrinking the whole card or breaking the spelling of an identifier.
+      const path=word.length>16&&/^[\w$]+(?:\.[\w$]+)+$/.test(word);
+      const pieces=path?word.match(/[^.]+\.?/g):[word];
+      for(const [index,piece] of pieces.entries()){
+        const separator=current&&index===0?' ':'';
+        if(current&&current.length+piece.length+separator.length>13){
+          lines.push(current);
+          current='';
+        }
+        current+=(current?separator:'')+piece;
+      }
+    }
+    if(current)lines.push(current);
+  }
+  return {lines,hasLabel:parts.length>1};
+}
+
 export function comparisonAccents(diagram,frame){
   if(diagram.before&&frame<diagram.beforeCue)return diagram.accents;
   if(diagram.final&&frame>=diagram.finalCue&&diagram.finalAccents)return diagram.finalAccents;
