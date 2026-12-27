@@ -678,6 +678,28 @@ class Portal(unittest.TestCase):
         self.assertEqual(packet['review_notes'],'Keep the focus on the skill')
         self.assertFalse((child/'draft.json').exists())
         self.assertEqual(self.client.post(url,json={},headers=self.h).json['id'],child.name)
+    def test_visual_feedback_preserves_selected_audio_and_links_one_revision(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='needs_visual_review',winner=1)
+        studio.write(path/'storyboard.json',[])
+        studio.write(path/'plan.json',{'scenes':[]})
+        studio.write(path/'speech-check.json',{'verified':True})
+        (path/'mix.wav').write_bytes(b'mix')
+        (path/'cut1.mp4').write_bytes(b'original')
+        url='/api/jobs/'+path.name
+        notes={'notes':'Keep the unit visible beside both numbers.'}
+        revision=self.client.post(url+'/visual',json=notes,headers=self.h)
+        self.assertEqual(revision.status_code,201)
+        child=studio.RUNS/revision.json['id']
+        self.assertEqual(studio.read(child/'visual-feedback.json')['findings'][0]['evidence'],notes['notes'])
+        self.assertEqual((child/'mix.wav').read_bytes(),b'mix')
+        self.assertEqual(self.client.get(url).json['latest_revision'],child.name)
+        self.assertEqual(self.client.post(url+'/visual',json=notes,headers=self.h).json['id'],child.name)
+        self.assertEqual(len(studio.jobs()),2)
+        self.assertEqual(self.client.post(url+'/visual',json={'notes':[]},headers=self.h).status_code,400)
+
     def test_review_repairs_reuse_soundtrack_and_leave_the_draft_playable(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)

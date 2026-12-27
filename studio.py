@@ -332,10 +332,10 @@ def queue_remake(p,info,notes,automatic=False):
         shutil.rmtree(target)
         raise
 
-def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False):
+def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes=''):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
-    if repair and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
+    if (repair or notes) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
         return read(RUNS/info['revision']/'state.json')
     if repair:
         if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
@@ -361,6 +361,9 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             if report.get('soundtrack',{}).get('silences'):
                 for name in ('narration.wav','audio.json'):
                     if (p/name).is_file(): shutil.copyfile(p/name,target/name)
+        if notes:
+            write(target/'visual-feedback.json',{'findings':[{'evidence':notes}]})
+            if (p/'contact.jpg').is_file(): shutil.copyfile(p/'contact.jpg',target/'contact.jpg')
         packet=dict(read(p/'packet.json'),run_id=new_id,visual=mode)
         if presenter: packet['presenter']=presenter
         write(target/'packet.json',packet)
@@ -372,7 +375,12 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             result.update(restage=True,message='Directing the demonstration from the recorded dialogue')
         if repair:
             result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,message='Fixing the scenes flagged in review')
+        if notes:
+            result.update(presenter_update=True,message='Refining the visuals from viewer feedback')
         write(target/'state.json',result)
+        if notes:
+            info.update(revision=new_id)
+            write(p/'state.json',info)
         if repair:
             info.update(revision=new_id,message='Studio is correcting the flagged scenes. The draft is available to watch and download.')
             write(p/'state.json',info)
@@ -399,7 +407,12 @@ def action(id,action):
             if presenter not in (None,'mixed'): abort(400)
             restage=body.get('restage',False)
             if type(restage)!=bool or restage and (overrides or not (p/'plan.json').is_file()): abort(400)
-            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage)
+            notes=body.get('notes','')
+            if not isinstance(notes,str) or len(notes)>1200: abort(400)
+            if notes.strip() and (info['status'] not in ('approved','needs_visual_review') or mode!=info.get('visual') or
+                    restage or presenter or overrides or not (p/'plan.json').is_file() or
+                    not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified')): abort(409)
+            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage,notes=notes.strip())
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}
