@@ -445,6 +445,14 @@ def finish_timing(folder,story):
     if not hold and not changed: return
     with wave.open(str(folder/'narration.wav')) as source:
         samples=np.frombuffer(source.readframes(source.getnframes()),dtype='<i2').astype(float)
+    if hold and story.get('visual') in ('reel','editorial'):
+        # Preserve reading time without extending the pause beyond the delivery budget.
+        offset=result['end_frame']*SAMPLES
+        before=np.flatnonzero(np.abs(samples[:offset])>200)
+        after=np.flatnonzero(np.abs(samples[offset:])>200)
+        if before.size and after.size:
+            pause=offset+after[0]-before[-1]
+            hold=min(hold,max(0,int((.72*RATE-pause)//SAMPLES)))
     if hold:
         offset=result['end_frame']*SAMPLES
         samples=np.concatenate((samples[:offset],np.zeros(hold*SAMPLES),samples[offset:]))
@@ -463,6 +471,42 @@ def finish_timing(folder,story):
     audio.update(sfx=report['effects'],music=report['music'])
     save(folder/'audio.json',audio)
     command('ffmpeg','-v','error','-y','-i',folder/'narration.wav','-b:a','128k',folder/'narration.mp3')
+
+def shorten_result_pause(folder,story):
+    """Repair a long hold from a previously timed board, without touching spoken samples."""
+    import mix
+    beats=story['beats']
+    result,final=beats[-2:]
+    if 'rows_after' not in result.get('scene',{}) or not (folder/'narration.wav').exists(): return False
+    with wave.open(str(folder/'narration.wav')) as source:
+        samples=np.frombuffer(source.readframes(source.getnframes()),dtype='<i2').astype(float)
+    offset=final['start_frame']*SAMPLES
+    before=np.flatnonzero(np.abs(samples[:offset])>200)
+    after=np.flatnonzero(np.abs(samples[offset:])>200)
+    if not before.size or not after.size: return False
+    excess=offset+after[0]-before[-1]-round(.72*RATE)
+    remove=min(int(excess//SAMPLES),int((offset-before[-1]-1)//SAMPLES))
+    if remove<=0 or excess<.18*RATE: return False
+    start=offset-remove*SAMPLES
+    if start<round(result['words'][-1]['end']*RATE): return False
+    if any(v['end']>start/RATE for v in result['visemes']): return False
+    samples=np.concatenate((samples[:start],samples[offset:]))
+    result['end_frame']-=remove
+    final['start_frame']-=remove
+    final['end_frame']-=remove
+    for item in final['words']+final['visemes']:
+        item['start']-=remove/FPS
+        item['end']-=remove/FPS
+    timing(beats)
+    write_captions(folder,story)
+    report=mix.apply(folder,samples,beats,leveled=True)
+    audio=load(folder/'audio.json')
+    audio.update(duration=len(samples)/RATE,sfx=report['effects'],music=report['music'])
+    save(folder/'audio.json',audio)
+    save(folder/'story.json',story)
+    save(folder/'storyboard.json',beats)
+    command('ffmpeg','-v','error','-y','-i',folder/'narration.wav','-b:a','128k',folder/'narration.mp3')
+    return True
 
 def pronunciations(story,direction):
     """Keep the agent's spoken spelling separate from the display spelling."""

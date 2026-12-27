@@ -466,6 +466,29 @@ class Contracts(unittest.TestCase):
             self.assertEqual(report['mix']['lead_in'],.04)
             self.assertEqual(report['mix']['clipped_samples'],0)
             self.assertEqual([event['at'] for event in report['effects']],[.04,.18])
+
+    def test_reel_hold_never_creates_a_multi_second_silent_gap(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            beats=[]
+            for i in range(3):
+                start=i*2
+                beats.append(dict(text='Check',start_frame=start*30,end_frame=(start+2)*30,fps=30,
+                    words=[dict(text='Check',start=start+.1,end=start+1.85)],
+                    visemes=[dict(text='aa',start=start+.1,end=start+1.85)]))
+            beats[1]['scene']=dict(rows_after=['A','B'],change_word=0)
+            audio=np.zeros(6*media.RATE)
+            for i in range(3):
+                audio[round((2*i+.1)*media.RATE):round((2*i+1.85)*media.RATE)]=3000
+            mix.apply(path,audio,beats,leveled=True)
+            media.save(path/'audio.json',{'duration':6})
+            story=dict(beats=beats,visual='reel')
+            media.finish_timing(path,story)
+            self.assertLess(media.load(path/'mix-check.json')['mix']['longest_pause'],.9)
+            self.assertFalse(media.shorten_result_pause(path,story))
+            self.assertEqual(beats[1]['end_frame'],beats[2]['start_frame'])
+            self.assertAlmostEqual(beats[2]['words'][0]['start'],beats[2]['start_frame']/30+.1)
     def test_headline_with_arrow(self):
         image=render.Image.new('RGB',(720,1280))
         render.aligned(render.ImageDraw.Draw(image),'Start → Finish',media.ZONES['headline'],68)

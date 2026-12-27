@@ -997,6 +997,15 @@ class Run:
     def render_editorial(self):
         """Opt-in Remotion composition using the recorded narration and timed storyboard."""
         p=self.path
+        if (p/'audio.json').is_file() and not (p/'final.mp4').is_file() and not self.info.get('source'):
+            from media import shorten_result_pause
+            story=read(p/'story.json')
+            if shorten_result_pause(p,story):
+                if self.packet.get('voice_production'):
+                    from narration.production import finish
+                    finish(p,story,self.packet['voice_production'])
+                for name in ('plan.json','dialogue.wav','visual-ready.json','preview.mp4','preview-video.mp4'):
+                    (p/name).unlink(missing_ok=True)
         self.stage('artist','Selecting environments and composing the visual plan')
         if not (p/'plan.json').exists() or not (p/'visual-ready.json').exists():
             subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet['visual']],input=(p/'visual-overrides.json').read_bytes(),
