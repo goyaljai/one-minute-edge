@@ -280,6 +280,30 @@ function StepLabel({name,y}){
   </text>;
 }
 
+function DecisionDiagram({steps}){
+  const frame=useCurrentFrame();
+  const [question,...outcomes]=steps;
+  if(frame<question.frame)return null;
+  return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect width="760" height="420" rx="28" fill={paper}/>
+    <rect x="84" y="24" width="592" height="98" rx="22" fill="#DDEEE9"/>
+    <g transform="translate(-26 0)"><StepLabel name={question.label} y={73}/></g>
+    {outcomes.map(({label:name,frame:cue},i)=>{
+      if(frame<cue)return null;
+      const x=i?560:200;
+      const lines=splitLabel(name,17);
+      const size=Math.min(32,510/Math.max(...lines.map(line=>line.length)));
+      return <g key={i}>
+        <path d={'M380 122 V158 H'+x+' V192 m-9 -9 l9 9 l9 -9'} fill="none" stroke={green} strokeWidth="5" strokeLinejoin="round"/>
+        <rect x={x-164} y="204" width="328" height="176" rx="22" fill={i?'#F5C79E':surfaces.mint}/>
+        <text {...label} x={x} fontSize={size}>
+          {lines.map((line,j)=><tspan key={j} x={x} y={292+size*(.35+1.18*(j-(lines.length-1)/2))}>{line}</tspan>)}
+        </text>
+      </g>;
+    })}
+  </svg>;
+}
+
 function ProcessDiagram({steps}){
   const frame=useCurrentFrame();
   if(frame<steps[0].frame)return null;
@@ -310,6 +334,7 @@ function ProcessDiagram({steps}){
 export function Diagram({diagram}){
   const f=useCurrentFrame();
   if(diagram.flight)return <FlightDiagram diagram={diagram}/>;
+  if(diagram.branch)return <DecisionDiagram steps={diagram.steps}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;

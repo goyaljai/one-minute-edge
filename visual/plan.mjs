@@ -27,6 +27,7 @@ const diagram = z.object({
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
     reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
+  branch:z.boolean().optional(),
   presses:z.array(z.number().int().nonnegative()).max(3).optional(),
   icon:z.enum(['mug','box','book','chip','phone','timer','chat','target']).optional(),
   values:z.array(z.number().finite()).max(6).optional(),
@@ -67,6 +68,7 @@ export const scene=z.object({
       (route.reply!==undefined&&(route.reply<=route.send||route.reply>=s.frames))||route.lost&&route.reply===undefined))
     ctx.addIssue({code:'custom',message:'Invalid transmission timing'});
   const steps=s.diagram?.steps;
+  if(s.diagram?.branch&&steps?.length!==3)ctx.addIssue({code:'custom',message:'A decision requires a question and two outcomes'});
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
@@ -197,6 +199,7 @@ export function fromStoryboard(beats,title){
       if(steps.length>=2&&steps.length<=3&&steps.every((step,i)=>typeof step.label==='string'&&step.label.trim()&&
         step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
+        if(b.scene.branch===true&&steps.length===3)diagram.branch=true;
         diagram.labels=steps.map(step=>step.label);
       }
     }
