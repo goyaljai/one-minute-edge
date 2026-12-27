@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>One-Minute Edge · Studio</title><link rel="stylesheet" href="static/style.css?v=39"><script src="static/app.js?v=43" defer></script></head>
-<body><header><div class="bar"><a class="brand" href="./"><i><b></b><b></b><b></b></i>One-Minute Edge</a><nav><a href="./" id="new">Studio</a><button id="runs">Recent runs <span id="count"></span></button></nav><div class="status"><span></span><b id="health">Connecting</b></div></div></header>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>One-Minute Edge · Studio</title><link rel="stylesheet" href="static/style.css?v=40"><script src="static/app.js?v=44" defer></script></head>
+<body><header><div class="bar"><a class="brand" href="./"><i><b></b><b></b><b></b></i>One-Minute Edge</a><nav><a href="./" id="new">Studio</a><button id="runs">Recent runs <span id="count"></span></button><a href="?guide" id="guide-link">How to use</a></nav><div class="status"><span></span><b id="health">Connecting</b></div></div></header>
 <main><div role="alert" id="error" hidden></div>
 <section id="compose"><form id="brief">
 <div class="hero"><div class="cover"></div><div class="intro"><div class="kicker">Signal Workshop</div><h1>What’s your next video?</h1><label class="prompt"><textarea name="topic" id="topic" placeholder="Give Bit a topic or a full creative brief…" maxlength="4000" required></textarea><span id="chars">0 / 4,000</span></label>
@@ -11,5 +11,43 @@
 <details id="voice-preferences" hidden><summary>Pronunciation and mastering</summary>
 <label>Voice treatment<select name="voice_profile"><option value="balanced">Balanced</option><option value="gentle">Gentle · less compression</option><option value="deess">Soften sharp S sounds</option></select></label>
 <label>Pronunciation overrides<textarea name="pronunciation" maxlength="1200" rows="3" placeholder="Android = एंड्रॉइड"></textarea><small>One term per line, followed by = and the Hindi spelling.</small></label></details></form><div id="recent"></div></section>
+<section id="guide" hidden aria-labelledby="guide-title">
+  <h1 id="guide-title">How to Use the Whole Studio</h1>
+  <div class="guide-actions"><a href="./" class="primary">Create a video</a><a href="?runs">Open Recent runs</a></div>
+  <div class="card">
+    <h2>Make your first Reel</h2>
+    <ol>
+      <li>Enter a topic under <strong>What’s your next video?</strong> One clear question is enough. For a more specific result, include the audience, the surprising result and what viewers should learn.</li>
+      <li>Under <strong>Visual format</strong>, choose <strong>Instagram Reel · 1080 × 1920</strong>. Select <strong>Landscape</strong> for a wide video or <strong>Studio portrait</strong> for the original vertical renderer.</li>
+      <li>Choose <strong>Hinglish · Rohit</strong> and check <strong>Hinglish voice production</strong> for mastered audio. Tap <strong>Create video</strong>.</li>
+    </ol>
+    <p class="example">Why does a successful login disappear after refresh? Show the surprise in the first five seconds. Teach a junior engineer how to test whether the session survives a refresh.</p>
+  </div>
+  <details class="card" open>
+    <summary>Choose a voice and pronunciation</summary>
+    <p>Tap <strong>Change</strong> under Bit’s voice. Select Rohit or IndicF5 for Hinglish, or Eric for English. Play the sample, then confirm your choice.</p>
+    <p>With Hinglish voice production enabled, open <strong>Pronunciation and mastering</strong>. Enter one spelling per line, such as <strong>IDs = आई, डी, एस</strong>. The script keeps its original spelling. Use <strong>Balanced</strong> for everyday narration.</p>
+  </details>
+  <details class="card">
+    <summary>Give Studio more direction</summary>
+    <p>Open <strong>Creative settings</strong> to set the audience, takeaway and closing invitation. Add reference links, paste source notes or attach up to four text or Markdown files. Leave the lane on <strong>Auto</strong> to let Studio choose an angle.</p>
+  </details>
+  <details class="card">
+    <summary>Track production and review</summary>
+    <p>Studio works on one video at a time. You can close the tab and return to <strong>Recent runs</strong>. Each entry shows the generated title and your original brief. Open a run to see recording or rendering progress.</p>
+    <p>Studio checks the script, speech and rendered scenes. It can revise a rejected opening and repair a cut automatically. If it needs a decision, answer the question on the run page.</p>
+    <p><strong>Ready for playback</strong> means the Studio checks passed. <strong>Draft</strong> means a concern remains. Open the findings and listen to the flagged line or watch the indicated scene before publishing.</p>
+  </details>
+  <details class="card">
+    <summary>Improve a scene or remake the episode</summary>
+    <p>Use <strong>Refine a scene</strong> to describe a visual change while keeping the voice. To replace a background, open <strong>Visual plan</strong>, choose a setting and tap <strong>Render new version</strong>. Use <strong>Remake from the brief</strong> for a new approach to the story.</p>
+    <p>While a revision runs, the earlier playable cut stays in Recent runs. Open it to track the revision or watch the corrected video.</p>
+  </details>
+  <details class="card">
+    <summary>Check the opening and download</summary>
+    <p>Watch the first five seconds with sound off. Check that the title, picture and captions explain what the viewer will learn. Listen to the technical terms and check the ending invitation.</p>
+    <p>When several cuts are available, start with the one marked <strong>Best</strong>. Tap <strong>Download MP4</strong>. A draft can also be downloaded by cut number. Studio keeps the project for 24 hours after your first download.</p>
+  </details>
+</section>
 <section id="panel" hidden><div id="summary"></div><div class="workspace"><div id="preview"></div><div id="details"></div></div></section>
 <section id="library" hidden><h1>Recent runs</h1><p>Projects stay here until 24 hours after your first download.</p><div id="list"></div></section><dialog id="voice-dialog"><div class="agent-heading"><h2>Bit’s voice</h2><button type="button" id="close-voice" aria-label="Close">✕</button></div><p>Choose a voice for new episodes.</p><div class="tools"><button id="english" type="button">English · Eric</button><button id="hinglish" type="button">Hinglish · IndicF5</button><button type="button" id="rohit" hidden>Hinglish · Rohit</button></div><div id="voice-setup"><h3>Set up Hinglish</h3><p>Accept the model terms, then create a fine-grained read token for gated models.</p><div class="tools"><a target="_blank" rel="noreferrer" href="https://huggingface.co/ai4bharat/IndicF5">1. Accept model terms ↗</a><a target="_blank" rel="noreferrer" href="https://huggingface.co/settings/tokens">2. Create token ↗</a></div><form id="voice-form"><label>Hugging Face token<input type="password" name="token" placeholder="hf_…" autocomplete="off" required maxlength="163"></label><button class="primary">Set up Hinglish</button></form><small>The token is used once for model download. The studio stores the model locally.</small></div><p id="voice-message" role="status"></p><audio id="mixed-sample" controls preload="metadata"></audio><button type="button" id="voice-done" class="primary">Use this voice</button></dialog><dialog id="parler-dialog"><div class="agent-heading"><h2>Set up Rohit</h2><button type="button" id="close-parler" aria-label="Close">✕</button></div><p>Use a fine-grained read token with access to Indic Parler-TTS.</p><div class="tools"><a href="https://huggingface.co/ai4bharat/indic-parler-tts" target="_blank" rel="noreferrer">Model access ↗</a><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">Create token ↗</a></div><form id="parler-form"><label>Hugging Face token<input type="password" name="token" autocomplete="off" required maxlength="163" placeholder="hf_…"></label><button class="primary">Download and test</button></form><p id="parler-message" role="status"></p><button type="button" id="parler-ready" class="primary" hidden>Try Rohit</button></dialog></main></body></html>

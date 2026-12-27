@@ -5,6 +5,7 @@ const statuses={queued:'Queued',running:'In production',needs_user_input:'Your i
 const url=new URL(location.href)
 const id=url.searchParams.get('run')
 const library=url.searchParams.has('runs')
+const guide=url.searchParams.has('guide')&&!library&&!id
 let current, timer, chosen
 function fail(e){$('#error').textContent=e.message;$('#error').hidden=false}
 async function request(endpoint,body){
@@ -411,15 +412,21 @@ async function init(){
   $('#health').textContent=health.ready?'Studio online':'Worker offline'
   $('.status').classList.toggle('online',health.ready)
   $('#count').textContent=jobs.length||''
-  if(!id&&!library&&sessionStorage.getItem('revise')){
+  if(!id&&!library&&!guide&&sessionStorage.getItem('revise')){
     $('#topic').value=sessionStorage.getItem('revise')
     $('#topic').oninput()
     sessionStorage.removeItem('revise')
   }
-  $('#compose').hidden=!!(library||id)
+  $('#compose').hidden=!!(library||id||guide)
   $('#panel').hidden=!id
   $('#library').hidden=!library
-  $(library?'#runs':'#new').classList.add('active')
+  $('#guide').hidden=!guide
+  $(guide?'#guide-link':library?'#runs':'#new').classList.add('active')
+  if(guide){
+    document.title=$('#guide-title').textContent+' · One-Minute Edge'
+    $('#guide-link').setAttribute('aria-current','page')
+    return
+  }
   if(id){refresh();setInterval(clock,1000)}
   else if(library) $('#list').innerHTML=rows(jobs)||'<p>Start a new episode in Studio.</p>'
   else if(jobs.length) $('#recent').innerHTML='<h2>Recent runs</h2>'+rows(jobs.slice(0,3))

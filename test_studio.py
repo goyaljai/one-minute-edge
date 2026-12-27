@@ -45,6 +45,7 @@ class Contracts(unittest.TestCase):
                 beats.append(dict(text='Check',start_frame=start*30,end_frame=(start+2)*30,fps=30,
                     timing_quality='estimated',words=[dict(text='Check',start=start+.15,end=start+1.6)],
                     visemes=[dict(text='PP',start=start+.9,end=start+1.95)]))
+            beats[1]['timing_quality']='aligned'
             mix.apply(path,samples,beats,leveled=True)
             media.save(path/'audio.json',{'duration':6})
             story=dict(beats=beats,visual='reel')
@@ -828,6 +829,24 @@ class Portal(unittest.TestCase):
         studio.state(child,repair_depth=2)
         worker.Run(child).queue_visual_repair()
         self.assertEqual(len(studio.jobs()),2)
+
+    def test_verified_render_checkpoint_retries_once(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'A practical test','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='running',stage='director',production_started=time.time()-2701)
+        for name in ('story.json','storyboard.json','speech-pass.json'):
+            studio.write(path/name,{})
+        (path/'mix.wav').write_bytes(b'preserve')
+        studio.write(path/'speech-check.json',{'verified':False})
+        self.assertFalse(worker.resume_checkpoint(path))
+        studio.write(path/'speech-check.json',{'verified':True})
+        self.assertTrue(worker.resume_checkpoint(path))
+        self.assertFalse(worker.resume_checkpoint(path))
+        state=studio.read(path/'state.json')
+        self.assertEqual(state['status'],'queued')
+        self.assertNotIn('production_started',state)
+        self.assertEqual((path/'mix.wav').read_bytes(),b'preserve')
 
     def test_pre_render_recovery_links_one_new_job_without_reusing_failed_dialogue(self):
         self.client.set_cookie('studio','test-token')

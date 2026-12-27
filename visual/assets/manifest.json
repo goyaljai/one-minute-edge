@@ -327,6 +327,44 @@
       "model": null,
       "description": "Warm developer workspace with an unobstructed desk and dark wall for overlays.",
       "prompt": "Natural morning light, matte charcoal teal plaster, clear maple desk, ceramic mug, quiet foreground, no lettering or mascot. Landscape"
+    },
+    {
+      "id": "reading-reel.webp",
+      "type": "environment",
+      "identity": "reading",
+      "file": "reading-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "0779bf55e2a82cf4af2a25ad59eb96b449b746a6a6156a24ba361cc69056142d",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Warm reading room with a dark plaster wall and a clear walnut desk.",
+      "prompt": "Warm reading room with a dark plaster wall and a clear walnut desk. Portrait editorial background without text, mascot or props."
+    },
+    {
+      "id": "hangar-reel.webp",
+      "type": "environment",
+      "identity": "hangar",
+      "file": "hangar-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "600d25b8bdffa2a1f69923711283f650c73d17cd9f5890c6ba2de6b4b5a4e8a7",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Steel workbench in a high aviation hangar with a quiet slate wall.",
+      "prompt": "Steel workbench in a high aviation hangar with a quiet slate wall. Portrait editorial background without text, mascot or props."
     }
   ]
 }

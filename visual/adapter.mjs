@@ -1,5 +1,6 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {createHash} from 'node:crypto';
 import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
@@ -23,6 +24,15 @@ for(const [key,environment] of Object.entries(changes)){
 }
 const packetPath=resolve(folder,'packet.json');
 const packet=existsSync(packetPath)?JSON.parse(readFileSync(packetPath)):{};
+const policyPath=process.env.STUDIO_DATA&&resolve(process.env.STUDIO_DATA,'visual-policy.json');
+const policy=policyPath&&existsSync(policyPath)?JSON.parse(readFileSync(policyPath)):{};
+if(process.argv[3]==='reel'){
+  if(policy.rivePilot===packet.run_id&&packet.run_id||policy.mascot==='rive'&&!existing)initial.mascot='rive';
+  if(policy.topicThemes&&packet.topic&&!initial.theme){
+    const seed=createHash('sha256').update(packet.topic.trim().toLowerCase()).digest();
+    initial.theme={color:seed.readUInt16BE(0)%360,backdrop:seed[2]%2?'reading':'hangar'};
+  }
+}else delete initial.theme;
 const directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(initial):initial;
 if(directed.scenes.length===input.length){
   const rate=input[0].fps??24;

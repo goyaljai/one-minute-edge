@@ -1117,7 +1117,10 @@ class Run:
             write(p/'visual-ready.json',{'approved':'automatic'})
         if not (p/'dialogue.wav').exists():
             shutil.copyfile(p/('master.wav' if (p/'master.wav').exists() else 'mix.wav'),p/'dialogue.wav')
-        for mode in (('final',) if self.info.get('automatic_repair') or self.info.get('presenter_update') else ('preview','final')):
+        # Leave time for the full render and its independent review when
+        # a voice pickup has consumed most of the original budget.
+        final_only=self.info.get('automatic_repair') or self.info.get('presenter_update') or self.deadline-time.monotonic()<540
+        for mode in (('final',) if final_only else ('preview','final')):
             if not (p/f'{mode}.mp4').exists():
                 self.stage('render','Rendering the '+mode)
                 subprocess.run(['node',ROOT/'visual/render.mjs',p,mode],cwd=ROOT,check=True,timeout=600)
@@ -1476,6 +1479,20 @@ class Run:
         score(review)
         return review
 
+def resume_checkpoint(path):
+    """Retry a verified, incomplete visual production once, without rewriting speech."""
+    with locked():
+        info=read(path/'state.json')
+        if not info.get('visual') or info.get('checkpoint_retry') or info.get('winner'): return False
+        if info['stage'] not in ('director','artist','editor','render','review'): return False
+        if not all((path/name).is_file() for name in ('story.json','storyboard.json','speech-check.json','mix.wav')): return False
+        if not read(path/'speech-check.json').get('verified'): return False
+        if not (path/'visual-overrides.json').is_file() and not (path/'speech-pass.json').is_file(): return False
+        info.pop('production_started',None)
+        info.update(status='queued',checkpoint_retry=True,message='Resuming from verified narration and scene timing',updated=time.time())
+        write(path/'state.json',info)
+        return True
+
 def recover_before_render(path,notes):
     """Offer one fresh attempt from the brief without recycling a failed script."""
     with locked():
@@ -1520,6 +1537,8 @@ def loop():
             except ProductionLimit:
                 info=read(path/'state.json')
                 cut=next((n for n in (2,1) if (path/f'cut{n}.mp4').is_file() and (path/f'checks{n}.json').is_file()),None)
+                if not cut and resume_checkpoint(path):
+                    continue
                 if cut:
                     state(path,status='quality_blocked',winner=cut,message='The review reached the production limit. You can watch and download the last checked cut.')
                 else:
@@ -1534,6 +1553,8 @@ def loop():
                     state(path,status='quality_blocked',message=str(e)[:800])
                     recover_before_render(path,'Rebuild the story around the skill in the brief. Keep the example in a supporting role. The last review identified these issues: '+str(e)[:900])
             except Exception as e:
+                if isinstance(e,(ValueError,subprocess.SubprocessError)) and resume_checkpoint(path):
+                    continue
                 state(path,status='failed',message=f'{type(e).__name__}: {str(e)[:400]}')
             finally:
                 stop.set()

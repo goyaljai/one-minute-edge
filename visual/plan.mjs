@@ -69,6 +69,7 @@ export const plan=z.object({
   version:z.literal(1), fps:z.literal(30),width:z.union([z.literal(1280),z.literal(1080)]),height:z.union([z.literal(720),z.literal(1920)]),
   scenes:z.array(scene).min(1).max(24),
   mascot:z.enum(['illustrated','rive']).default('illustrated'),
+  theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(['reading','hangar'])}).optional(),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.scenes.every((s,i)=>!s.openingFocus||i===0&&p.height===1920),'Opening focus is reserved for the first Reel shot')
   .refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')

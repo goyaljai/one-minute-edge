@@ -11,14 +11,16 @@ const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations
 const paper='#fffdf7';
 const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
 
-export function EnvironmentLayer({environment,camera,layers,frames}){
+export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneType}){
   const f=useCurrentFrame();
   const {width,height}=useVideoConfig();
   const t=ease(f,0,frames);
   const zoom=camera==='push'?1+.035*t:1.018;
   const pan=camera==='pan'?14*(t-.5):0;
+  const room=theme&&height>width&&sceneType==='establishing'?theme.backdrop:environment;
   return <AbsoluteFill style={{background:'#102e30',overflow:'hidden'}}>
-    <Img src={staticFile(environment+(height>width?'-reel':'')+'.webp')} style={{width:'100%',height:'100%',transform:'translateX('+pan+'px) scale('+zoom+')'}}/>
+    <Img src={staticFile(room+(height>width?'-reel':'')+'.webp')} style={{width:'100%',height:'100%',transform:'translateX('+pan+'px) scale('+zoom+')'}}/>
+    {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
     {layers.lighting&&<AbsoluteFill style={{background:'linear-gradient(180deg,#06152138,transparent 60%,#0a161638)'}}/>}
     {layers.parallax&&<div style={{position:'absolute',bottom:-75,left:-16,width:1340,height:130,background:'linear-gradient(transparent,#09212655)',transform:'translateX('+pan*1.6+'px)'}}/>}
   </AbsoluteFill>
@@ -47,6 +49,15 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const shape=sound?.shape;
   const opening=({aa:12,O:11,U:8,E:7,I:5,PP:0,FF:2})[shape]??4;
   const spread=shape==='O'||shape==='U'?10:18;
+  // Rive supplies the body gesture. The recorded speech controls the mouth
+  // independently, including while the pointing animation is held.
+  const animation=gesture==='Talk'?'Idle':gesture;
+  const poseFrame=Math.max(0,f-(pointingNow?lastCue:character.cue));
+  const riveFrame=animation==='Idle'?f:Math.min(poseFrame,gesture==='Celebrate'?58:gesture==='Greet'?80:38);
+  const mouthAngle=gesture==='Greet'?interpolate(riveFrame,[0,23,46,80],[-.04,.05,-.04,0]):
+    pointing&&gesture===character.gesture?(-side)*interpolate(riveFrame,[0,25,90],[0,-.05,0]):0;
+  const mouthY=gesture==='Celebrate'?interpolate(riveFrame,[0,16,32,45,58],[0,-43,0,-24,0]):
+    animation==='Idle'?(-7*Math.sin(Math.PI*f/60)**2):0;
   const reaction=reacting?Math.sin(Math.PI*ease(f-lastCue,0,18)):lead?Math.sin(Math.PI*ease(f,3,24)):0;
   const tilt=Math.sin(f*.11)*1.3+reaction*side*4;
   const lift=gesture==='Celebrate'?Math.sin(Math.PI*ease(f-character.cue,0,25))*23:0;
@@ -61,16 +72,18 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
     {portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
     <div style={{position:'absolute',bottom:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
     <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:lead?1:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
-      {mascot==='rive'?<Freeze frame={gesturing&&gesture!=='Idle'&&gesture!=='Talk'?Math.min(f-(pointingNow?lastCue:character.cue),gesture==='Celebrate'?58:gesture==='Greet'?80:38):f}>
-        <RemotionRiveCanvas key={gesture} src={staticFile('bit.riv')} artboard="Bit" animation={bitAnimations.indexOf(gesture)} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>
+      {mascot==='rive'?<Freeze frame={riveFrame}>
+        <RemotionRiveCanvas key={animation} src={staticFile('bit.riv')} artboard="Bit" animation={bitAnimations.indexOf(animation)} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>
       </Freeze>:
       <div style={{height:'100%',width:'100%',position:'relative',overflow:'hidden'}}>
         <Img src={staticFile('bit.png')} style={{position:'absolute',width:'200%',height:'200%',left:cel%2?-width:0,top:cel>1?-width:0}}/>
-        {talk&&<svg viewBox="0 0 48 36" style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',width:width*.082,height:width*.0615}}>
+      </div>}
+      {talk&&<div style={{position:'absolute',inset:0,transform:mascot==='rive'?'translateY('+mouthY*width/660+'px) rotate('+mouthAngle+'rad)':undefined}}>
+        <svg viewBox="0 0 48 36" style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',width:width*.082,height:width*.0615}}>
           <ellipse cx="24" cy="18" rx="24" ry="18" fill="#07152f"/>
           <path d={'M'+(24-spread)+' 16 Q24 '+(18-opening)+' '+(24+spread)+' 16 Q24 '+(22+opening)+' '+(24-spread)+' 16Z'} stroke="#6ef1ef" strokeWidth="2.5" fill="#12475a"/>
           {opening>6&&<path d="M17 20 Q24 24 31 20" stroke="#ed9e80" strokeWidth="3" fill="none" strokeLinecap="round"/>}
-        </svg>}
+        </svg>
       </div>}
     </div>
   </div>
@@ -95,7 +108,7 @@ function DownloadInvitation({invitation,portrait}){
   </div>
 }
 
-export function VisualScene({scene,layers,mascot}){
+export function VisualScene({scene,layers,mascot,theme}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
@@ -115,10 +128,10 @@ export function VisualScene({scene,layers,mascot}){
     }
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
-    <EnvironmentLayer {...scene} layers={layers}/>
+    <EnvironmentLayer {...scene} layers={layers} theme={theme} sceneType={scene.type}/>
     {scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
       textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
-      color:'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
+      color:theme?'hsl('+theme.color+' 75% 86%)':'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
       opacity:.85+.15*ease(f,0,8),transform:'translateY('+(1-ease(f,0,8))*6+'px)'}}>
       {scene.openingFocus}
     </div>}
@@ -136,6 +149,6 @@ export function VisualFilm(props){
   return <AbsoluteFill>{settings.scenes.map((scene,i)=>{
     const from=start;
     start+=scene.frames;
-    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot}/></Sequence>;
+    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme}/></Sequence>;
   })}</AbsoluteFill>
 }

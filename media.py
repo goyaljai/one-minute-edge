@@ -545,7 +545,11 @@ def compact_pauses(folder,story):
         if np.max(np.abs(samples[start:end]))>1000: continue
         if any(v['end']>limit and v['text']!='PP' for v in beat['visemes']): continue
         last=beat['words'][-1]
-        if last['start']>=limit or last['end']>limit and beat.get('timing_quality')!='estimated': continue
+        if last['start']>=limit: continue
+        # An aligned word can include a quiet tail when a single noise spike
+        # stretches the ASR interval. Never remove audible audio or an open mouth.
+        if last['end']>limit and beat.get('timing_quality')!='estimated':
+            if np.max(np.abs(samples[start:end]))>=.015*32768: continue
         last['end']=min(last['end'],limit)
         beat['visemes']=[v for v in beat['visemes'] if v['start']<limit]
         beat['visemes'][-1]['end']=min(limit,beat['visemes'][-1]['end'])
