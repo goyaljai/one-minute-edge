@@ -3,6 +3,7 @@ import subprocess, signal, threading, concurrent.futures, sys
 from jsonschema import validate as schema_check
 from studio import *
 from render import Film,check,validate,require,narrate,transcribe,load,command,pronunciations,review_frames,scene_timing
+from media import timing, SpeechMismatch
 PROMPTS=ROOT/'prompts'
 SCHEMA=read(PROMPTS/'contract.json')
 PROPS='phone, chip, slots, one, timer, book, gauge, box, stack, path, signal, folder, target, steps, chat, quad, none (presenter only)'
@@ -902,7 +903,7 @@ class Run:
                     if attempt>=2:
                         if s.get('language')=='hinglish' and result and (p/'audio-pickup.json').is_file():
                             return self.render_draft()
-                        if s.get('language')=='english' and (p/'speech-check.json').exists():
+                        if isinstance(ex,SpeechMismatch) and (p/'speech-check.json').exists():
                             check_report=read(p/'speech-check.json')
                             decision=self.agent('critic-speech-english',{'request':'Compare the script and the recognition evidence. Distinguish transcription variation from actual changes of meaning. Reject missing words, lost negation, altered numbers or a material pronunciation error. Return approved, findings and audio_score. Explain any uncertainty. The final audio listener independently checks recorded excerpts.','speech':check_report})
                             if decision.get('approved') is True and decision.get('audio_score',0)>=4:
@@ -958,6 +959,16 @@ class Run:
                     continue
             break
         timed=read(p/'storyboard.json')
+        if s.get('language')=='english':
+            try:
+                timing(timed)
+            except ValueError as ex:
+                self.stage('audio','Revising the timing of the recording')
+                raise Block(str(ex)) from ex
+            evidence=read(p/'speech-check.json')
+            if evidence.get('expected')!=' '.join(b['text'] for b in timed):
+                self.stage('audio','Refreshing the transcript for the new recording')
+                raise Block('The previous speech review belongs to another recording.')
         for before,after in zip(visual_plan,timed):
             if not after.get('scene'): preserve_scene(before,after)
         require([b['text'] for b in timed]==[b['text'] for b in s['beats']],'Story and narration diverged')

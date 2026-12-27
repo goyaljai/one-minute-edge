@@ -80,6 +80,10 @@ def normalized_english(text,dictionary):
     for spoken,display in dictionary.items():
         text=re.sub(r'\b'+re.escape(spoken)+r'\b',lambda _:display,text,flags=re.I)
     text=text.lower().replace('’',"'")
+    text=re.sub(r"\b([a-z]+)'ll\b",r'\1 will',text)
+    text=re.sub(r'(?<=\d)\s*%', ' percent',text)
+    text=re.sub(r'\bper cent\b','percent',text)
+    text=re.sub(r'\b\d{1,3}(?:,\d{3})+\b',lambda m:m.group().replace(',',''),text)
     text=re.sub(r'\b(?:a i|a\.i\.)\b','ai',text)
     text=re.sub(r'\b([a-z_][a-z_0-9]*)\s+dot\s+([a-z_][a-z_0-9]*)\b',r'\1.\2',text)
     text=re.sub(r'\b(?:eye dees|(?:eye|i)[ .-]+(?:d|dee)[ .-]+(?:s|ess))\b','ids',text)
@@ -606,6 +610,9 @@ def pronunciations(story,direction):
             result[spoken]=display
     return result
 
+class SpeechMismatch(ValueError):
+    """Recognition disagrees with the recording just produced."""
+
 def transcribe(folder):
     from faster_whisper import WhisperModel
     stt = WhisperModel(str(ROOT/'models/stt'),device='cpu',compute_type='int8',cpu_threads=2,local_files_only=True)
@@ -625,4 +632,4 @@ def transcribe(folder):
             b[i]='to'
     diff = [dict(expected=a[i:j],heard=b[k:l]) for op,i,j,k,l in difflib.SequenceMatcher(None,a,b).get_opcodes() if op!='equal']
     save(folder/'speech-check.json',{'expected':expected,'heard':heard,'differences':diff,'verified':not diff})
-    require(not diff,'Speech mismatch. Inspect speech-check.json and correct pronunciation or script.')
+    if diff:raise SpeechMismatch('Speech mismatch. Inspect speech-check.json and correct pronunciation or script.')

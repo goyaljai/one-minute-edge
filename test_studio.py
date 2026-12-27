@@ -571,6 +571,10 @@ class Contracts(unittest.TestCase):
             self.assertFalse(media.load(path/'speech-check.json')['verified'])
 
     def test_english_recognition_preserves_numbers_and_negatives(self):
+        self.assertEqual(media.normalized_english('What’ll happen at twelve percent?',{}),media.normalized_english('What will happen at 12%?',{}))
+        self.assertNotEqual(media.normalized_english('12%',{}),media.normalized_english('12',{}))
+        self.assertEqual(media.normalized_english('10,000 users',{}),media.normalized_english('10000 users',{}))
+        self.assertNotEqual(media.normalized_english('10,000',{}),media.normalized_english('1,000',{}))
         expected='Forty runs, eight to twelve hours, exit code zero, one hundred and sixty-six experiments. Trainer dot train.'
         heard='40 runs, 8 to 12 hours, exit code 0, 166 experiments. trainer.train.'
         self.assertEqual(media.normalized_english(expected,{}),media.normalized_english(heard,{}))
