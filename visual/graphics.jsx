@@ -117,20 +117,30 @@ export function LiftDiagram({diagram}){
   </svg>
 }
 
+function EndpointName({name,x}){
+  const lines=splitLabel(name,11);
+  const longest=Math.max(...lines.map(text=>text.length));
+  const size=Math.min(29,236/longest);
+  return <text {...label} x={x} fontSize={size}>
+    {lines.map((text,i)=><tspan key={i} x={x} y={54+size*(.35+(i-(lines.length-1)/2)*1.13)}
+      textLength={Math.min(144,text.length*size*.57)} lengthAdjust="spacingAndGlyphs">{text}</tspan>)}
+  </text>;
+}
+
 function Transmission({route,frame}){
   const {visible:sending,returning,progress:travel,lost}=transmissionAt(route,frame);
-  const location=returning?500-(route.lost?125:240)*travel:260+240*travel;
+  const location=returning?488-(route.lost?111:216)*travel:272+216*travel;
   return <g>
     <rect x="46" y="15" width="46" height="76" rx="10" fill={ink}/>
     <rect x="51" y="22" width="36" height="59" rx="5" fill={paper}/>
     <path d="M60 85H78" stroke={paper} strokeWidth="3" strokeLinecap="round"/>
-    <text {...label} x="173" y="62" fontSize={Math.min(31,390/route.from.length)}>{route.from}</text>
-    <text {...label} x="589" y="62" fontSize={Math.min(31,390/route.to.length)}>{route.to}</text>
+    <EndpointName x={175} name={route.from}/>
+    <EndpointName x={585} name={route.to}/>
     {[0,1,2].map(i=><g key={i}>
       <rect x="669" y={19+i*24} width="52" height="20" rx="5" fill={ink}/>
       <circle cx="710" cy={29+i*24} r="4" fill={sending?surfaces.mint:surfaces.neutral}/>
     </g>)}
-    <path d="M260 53H500" stroke="#93B2AD" strokeWidth="4" strokeDasharray="7 9"/>
+    <path d="M272 53H488" stroke="#93B2AD" strokeWidth="4" strokeDasharray="7 9"/>
     {sending&&<g transform={'translate('+location+' 53)'}>
       {lost?<path d="M-10 -10L10 10 M10 -10L-10 10" stroke={orange} strokeWidth="6" strokeLinecap="round"/>:
         <rect x="-14" y="-10" width="28" height="20" rx="6" fill={returning?orange:green}/>}
