@@ -328,15 +328,8 @@ function DecisionDiagram({steps,accents}){
   </svg>;
 }
 
-function ProcessDiagram({steps,setup}){
+function ProcessDiagram({steps}){
   const frame=useCurrentFrame();
-  if(setup&&frame>=setup.frame&&frame<steps[0].frame){
-    return <svg width="100%" height="100%" viewBox="0 0 760 420">
-      <rect y="138" width="760" height="144" rx="28" fill={paper}/>
-      <rect x="48" y="160" width="664" height="100" rx="22" fill={surfaces.yellow}/>
-      <g transform="translate(-26 0)"><StepLabel name={setup.label} y={210}/></g>
-    </svg>;
-  }
   if(frame<steps[0].frame)return null;
   const gap=steps.length===3?130:176;
   const start=210-(steps.length-1)*gap/2;
@@ -365,8 +358,15 @@ function ProcessDiagram({steps,setup}){
 export function Diagram({diagram}){
   const f=useCurrentFrame();
   if(diagram.flight)return <FlightDiagram diagram={diagram}/>;
+  if(diagram.setup&&f>=diagram.setup.frame&&f<diagram.steps[0].frame){
+    return <svg width="100%" height="100%" viewBox="0 0 760 420">
+      <rect y="138" width="760" height="144" rx="28" fill={paper}/>
+      <rect x="48" y="160" width="664" height="100" rx="22" fill={surfaces.yellow}/>
+      <g transform="translate(-26 0)"><StepLabel name={diagram.setup.label} y={210}/></g>
+    </svg>;
+  }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
-  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} setup={diagram.setup}/>;
+  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;

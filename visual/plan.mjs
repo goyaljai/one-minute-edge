@@ -103,7 +103,7 @@ export const scene=z.object({
       (route.reply!==undefined&&(route.reply<=route.send||route.reply>=s.frames))||route.lost&&route.reply===undefined))
     ctx.addIssue({code:'custom',message:'Invalid transmission timing'});
   const steps=s.diagram?.steps;
-  if(s.diagram?.setup&&(!steps||s.diagram.branch||s.diagram.setup.frame>=steps[0].frame))
+  if(s.diagram?.setup&&(!steps||s.diagram.setup.frame>=steps[0].frame))
     ctx.addIssue({code:'custom',message:'The setup must precede the first process step'});
   if(s.diagram?.branch&&steps?.length!==3)ctx.addIssue({code:'custom',message:'A decision requires a question and two outcomes'});
   if(s.diagram?.branch&&s.diagram.accents&&s.diagram.accents.length!==2)ctx.addIssue({code:'custom',message:'A decision needs one color per outcome'});
