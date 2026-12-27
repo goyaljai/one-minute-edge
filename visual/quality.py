@@ -57,7 +57,7 @@ def inspect(folder, filename='final.mp4'):
         if diagram.get('setup'): cues.append(diagram['setup']['frame'])
         if 'enableCue' in diagram: cues.append(diagram['enableCue'])
         challenge=diagram.get('challenge',{})
-        cues.extend([diagram.get('diagonalCue'),challenge.get('frame'),challenge.get('answer')])
+        cues.extend([diagram.get('diagonalCue'),diagram.get('levelCue'),challenge.get('frame'),challenge.get('answer')])
         for cue in cues:
             if cue is not None and 0<cue<duration: boundaries.add(start+cue)
         start+=duration

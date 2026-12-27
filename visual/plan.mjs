@@ -48,6 +48,7 @@ const diagram = z.object({
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),
+  levelCue:z.number().int().nonnegative().optional(),
   challenge:z.object({frame:z.number().int().nonnegative(),side:z.enum(['left','right']),answer:z.number().int().nonnegative()}).optional(),
   diagonalCue:z.number().int().nonnegative().optional(),
   control:brief.optional(),
@@ -87,6 +88,9 @@ export const scene=z.object({
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
   const challenge=s.diagram?.challenge;
+  const level=s.diagram?.levelCue;
+  if(level!==undefined&&(s.diagram.afterFlight!=='roll'||level<=s.diagram.cue||level>=(challenge?.frame??s.frames)))
+    ctx.addIssue({code:'custom',message:'Level recovery must finish before the next challenge'});
   if(challenge&&(s.diagram.afterFlight!=='roll'||challenge.frame<=s.diagram.cue||challenge.answer<=challenge.frame||challenge.answer>=s.frames))
     ctx.addIssue({code:'custom',message:'A second roll needs a later question and answer'});
   if(s.diagram?.diagonalCue!==undefined&&(s.diagram.flight!=='assembly'||s.diagram.diagonalCue>=(s.diagram.cue??s.frames)))
@@ -174,6 +178,26 @@ export function comparisonLines(row){
     if(current)lines.push(current);
   }
   return {lines,hasLabel:parts.length>1};
+}
+
+export function rollMotion(diagram,frame,frames){
+  const {cue,challenge}=diagram;
+  const level=diagram.levelCue??Math.ceil(cue+.65*((challenge?.frame??frames)-cue));
+  const span=Math.max(1,level-cue);
+  const elapsed=Math.max(0,Math.min(span,frame-cue));
+  const progress=elapsed/span;
+  // Integrate the decreasing boost so the propeller's angle stays continuous
+  // when the motor returns to normal speed or a new gust arrives.
+  const rightBoost=6*elapsed*(1-progress/2);
+  const asking=!!challenge&&frame>=challenge.frame;
+  const answer=asking&&frame>=challenge.answer;
+  const nextBoost=answer?6*(frame-challenge.answer):0;
+  return {
+    tilt:12*(1-progress)**2,level:frame>=level,
+    highlight:asking?(answer?challenge.side:null):frame<level?'right':null,
+    left:frame*10+(challenge?.side==='left'?nextBoost:0),
+    right:frame*10+rightBoost+(challenge?.side==='right'?nextBoost:0)
+  };
 }
 
 export function comparisonAccents(diagram,frame){

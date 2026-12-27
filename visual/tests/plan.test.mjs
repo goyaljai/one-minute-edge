@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops,comparisonLines,measurementRows} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops,comparisonLines,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
@@ -126,6 +126,18 @@ test('flight stages use the spoken switch and retain the physical view',()=>{
   const testRoll=revise(original,[{shot:0,flight:'gust',afterFlight:'roll',switchWord:0,
     challenge:{word:1,side:'left',answerWord:2}}]);
   assert.deepEqual(testRoll.scenes[0].diagram.challenge,{frame:15,side:'left',answer:30});
+  const recovery={cue:20,levelCue:50,challenge:{frame:65,answer:80,side:'left'}};
+  const at=f=>rollMotion(recovery,f,100);
+  assert.equal(at(20).tilt,12);
+  assert.equal(at(50).tilt,0);
+  assert.equal(at(50).highlight,null);
+  assert.equal(at(65).highlight,null);
+  assert.equal(at(80).highlight,'left');
+  assert.equal(at(51).right-at(50).right,10);
+  assert.equal(at(66).left-at(65).left,10);
+  assert.ok(at(21).right-at(20).right>at(50).right-at(49).right);
+  assert.equal(at(81).left-at(80).left,16);
+  assert.throws(()=>revise(testRoll,[{shot:0,levelWord:1}]),/Level recovery/);
   assert.throws(()=>revise(original,[{shot:0,challenge:{word:1,side:'left',answerWord:2}}]));
   assert.equal(revise(original,[{shot:0,flight:'assembly',afterFlight:'lift',diagonalWord:1}]).scenes[0].diagram.diagonalCue,15);
   assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,flight:'unsupported'}]));

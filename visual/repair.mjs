@@ -12,7 +12,7 @@ export function revise(original, repairs) {
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
-    allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord');
+    allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord','levelWord');
     allowed.push('enableWord','beforeAccents');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
@@ -36,6 +36,7 @@ export function revise(original, repairs) {
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
     if(fix.diagonalWord!==undefined)diagram.diagonalCue=at(fix.diagonalWord);
+    if(fix.levelWord!==undefined)diagram.levelCue=at(fix.levelWord);
     if(fix.challenge){
       const {word,side,answerWord}=fix.challenge;
       diagram.challenge={frame:at(word),side,answer:at(answerWord)};

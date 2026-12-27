@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonAccents,comparisonLines,measurementRows} from './plan.mjs';
+import {transmissionAt,comparisonAccents,comparisonLines,measurementRows,rollMotion} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -27,6 +27,7 @@ function FlightDiagram({diagram}){
   const {durationInFrames}=useVideoConfig();
   const changed=diagram.afterFlight&&frame>=diagram.cue;
   const phase=changed?diagram.afterFlight:diagram.flight;
+  const roll=phase==='roll'&&changed?rollMotion(diagram,frame,durationInFrames):null;
   const start=changed?diagram.cue:0;
   const end=!changed&&diagram.afterFlight?diagram.cue:durationInFrames;
   const elapsed=frame-start;
@@ -41,10 +42,10 @@ function FlightDiagram({diagram}){
   const fastFrames=reducing?Math.min(frame,diagram.cue):0;
   const spinTime=reducing?fastFrames+.5*(frame-fastFrames):frame*(slowing?.5:1);
   const angle=asking?(challenge.side==='left'?-12:12)*ease(frame,challenge.frame,challenge.frame+6):
-    spinning?-.16*spinTime:phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
+    spinning?-.16*spinTime:phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:roll?roll.tilt:0;
   const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
-  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):diagram.labels[changed?1:0];
+  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':diagram.labels[changed?1:0];
   return <svg width="100%" height="100%" viewBox="0 0 760 420" aria-label={caption}>
     <rect width="760" height="420" rx="28" fill="#132C36"/>
     <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
@@ -52,15 +53,15 @@ function FlightDiagram({diagram}){
       {hubs.map(([x,y],i)=>{
         const clockwise=spinning||i===0||i===3;
         const low=asking?(challenge.side==='left'?x<0:x>0):x>0;
-        const speed=slowing?5:phase==='roll'&&low&&(!asking||answer)?16:10;
-        const turn=phase==='assembly'?0:(spinning?spinTime*10:elapsed*speed)*(clockwise?1:-1);
+        const turn=phase==='assembly'?0:(roll?(x<0?roll.left:roll.right):spinning?spinTime*10:elapsed*10)*(clockwise?1:-1);
+        const boosted=roll?roll.highlight===(x<0?'left':'right'):phase==='controller'&&low;
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>
           <image href={staticFile('blade.png')} x="-71" y="-71" width="142" height="142" transform={'scale(1 '+(side?.4:1)+') rotate('+turn+')'}/>
           {!side&&phase!=='assembly'&&<g transform={clockwise?'':'scale(-1 1)'}>
             <path d="M -52 16 A 54 54 0 1 1 53 12 L 43 3 M 53 12 L 63 2" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"/>
           </g>}
-          {side&&low&&(!asking||answer)&&['controller','roll'].includes(phase)&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
+          {side&&boosted&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
           {phase==='assembly'&&frame>=diagram.diagonalCue&&!clockwise&&<circle r="57" stroke="#8AE2D4" strokeWidth="5" fill="none"/>}
           {phase==='motor'&&i===0&&<circle r="65" fill="none" stroke="#FFDA8A" strokeWidth="5"/>}
         </g>;
