@@ -1,10 +1,17 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('Reel emphasis follows reliable speech cues and old plans keep their original styling',()=>{
+  const beat={start_frame:90,emphasis_words:[0,2,4],words:[{start:3.3},{start:3.5},{start:4}]};
+  assert.deepEqual(directEmphasis({frames:60},beat,30).map(t=>Math.round(t*30)),[9,30]);
+  assert.deepEqual(directEmphasis({frames:60},{...beat,timing_quality:'estimated'},30),[]);
+  assert.equal(plan.parse(demo).reelStyle,undefined);
+  assert.throws(()=>plan.parse({...demo,reelStyle:'editorial'}));
+});
 test('plural acronyms retain the complete spoken time under the original spelling',()=>{
   assert.equal(spokenEnglish('IDs, APIs, GPUs.'),'I D S, A P eyez, G P youz.');
   const timing={words:['I ','D ','S,','I ','D ','S.'],wtimes:[10,50,80,120,150,190],wdurations:[40,30,40,30,40,50]};

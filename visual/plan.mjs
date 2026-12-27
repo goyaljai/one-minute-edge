@@ -41,6 +41,7 @@ export const scene=z.object({
   camera:z.enum(['locked','push','pan']), title:brief,
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
+  emphasis:z.array(z.number().nonnegative()).max(3).optional(),
   mouth:z.array(z.object({shape:z.string().max(8),start:z.number().nonnegative(),end:z.number().positive()})).optional(),
   invitation:z.object({app:brief,hook:z.string().max(44),language:z.enum(['english','hinglish'])}).optional(),
   subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
@@ -78,9 +79,11 @@ export const plan=z.object({
   version:z.literal(1), fps:z.literal(30),width:z.union([z.literal(1280),z.literal(1080)]),height:z.union([z.literal(720),z.literal(1920)]),
   scenes:z.array(scene).min(1).max(24),
   mascot:z.enum(['illustrated','rive']).default('illustrated'),
+  reelStyle:z.literal('editorial').optional(),
   theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(['reading','hangar'])}).optional(),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.scenes.every((s,i)=>!s.openingFocus||i===0&&p.height===1920),'Opening focus is reserved for the first Reel shot')
+  .refine(p=>!p.reelStyle||p.height===1920,'Editorial styling requires a Reel')
   .refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
 
@@ -139,6 +142,15 @@ export function attachCaptions(input,cues){
     return captions.length?{...scene,captions}:scene;
   });
   return plan.parse({...input,scenes});
+}
+
+export function directEmphasis(scene,beat,rate){
+  // Use the approved spoken cue, even when the caption merges an acronym.
+  if(scene.wordHighlights===false||beat.timing_quality==='estimated')return [];
+  const origin=beat.start_frame/rate;
+  return (beat.emphasis_words??[]).slice(0,3)
+    .map(index=>beat.words[index]?.start-origin)
+    .filter(time=>Number.isFinite(time)&&time>=0&&time<scene.frames/30);
 }
 
 export function fromStoryboard(beats,title){

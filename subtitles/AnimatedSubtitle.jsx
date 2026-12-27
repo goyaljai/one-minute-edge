@@ -48,6 +48,9 @@ export function AnimatedSubtitle({cues, settings: overrides, canvasHeight}) {
     {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'},
   );
   const ease = 1 - (1 - progress) ** 3;
+  const editorial = settings.editorial;
+  const keyWord = word => editorial && settings.emphasis?.some(t => t >= word.start && t < word.end);
+  const emphasized = active >= 0 && keyWord(words[active]);
   return (
     <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center'}}>
       <div style={{
@@ -55,6 +58,8 @@ export function AnimatedSubtitle({cues, settings: overrides, canvasHeight}) {
         left: settings.horizontalCenter ? settings.horizontalCenter * width : undefined,
         translate: settings.horizontalCenter ? '-50% 0' : undefined,
         padding, borderRadius: radius, background: settings.backgroundColor, color: settings.textColor,
+        border: editorial ? '1px solid #ffffff2e' : undefined,
+        opacity: editorial ? interpolate(seconds-page.start,[0,.1],[.9,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}) : 1,
         fontFamily: settings.fontFamily, fontSize: size, fontWeight: settings.fontWeight,
         boxShadow: `0 ${4 * scale}px ${12 * scale}px rgba(7, 31, 27, 0.15)`,
       }}>
@@ -62,16 +67,19 @@ export function AnimatedSubtitle({cues, settings: overrides, canvasHeight}) {
           <div key={index} style={{display: 'flex', justifyContent: 'center', gap, height: rowHeight}}>
             {row.map((word, i) => {
               const selected = word === words[active];
+              const accent = selected && emphasized;
+              const pop = accent ? 1 + .065 * Math.sin(Math.PI * progress) : 1;
               const slide = i && selected ? -Math.min(size * 0.12, gap + 2) * (1 - ease) : 0;
               return (
                 <span key={i} style={{position: 'relative', width: word.width, display: 'grid', placeItems: 'center'}}>
                   {selected && <span style={{
-                    position: 'absolute', inset: `${size * 0.04}px 0`, background: settings.highlightColor,
+                    position: 'absolute', inset: `${size * 0.04}px 0`, background: accent ? '#ffb45f' : settings.highlightColor,
                     borderRadius: radius * 0.62, opacity: 0.84 + ease * 0.16,
                     transform: `translateX(${slide}px) scale(${0.96 + ease * 0.04})`,
                   }} />}
                   <span style={{position: 'absolute', whiteSpace: 'pre', lineHeight: 1.2,
-                    transform: `scale(${word.textScale})`}}>{word.text}</span>
+                    color: editorial && selected ? '#11202d' : undefined,
+                    transform: `scale(${word.textScale * pop})`}}>{word.text}</span>
                 </span>
               );
             })}

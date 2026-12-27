@@ -136,6 +136,10 @@ def validate_response(response):
 def role_prompt(role,packet,extra):
     core=role.split('-')[0]
     prompt=DEFAULT+'\n'+(PROMPTS/(core+'.v1.txt')).read_text()
+    if packet.get('language')=='english' and core in ('intake','audience','writer','audio','director'):
+        prompt+='\nUse natural American English and familiar US examples. Default to a US audience unless the brief specifies another audience or setting. Preserve the original facts, names, currencies and units. Do not convert sourced numbers.'
+    if packet.get('language')=='english' and core=='writer':
+        prompt+='\nMake the opening concrete enough to follow with sound off. Give the viewer a decision with a visible cost, then show what they would miss by making the obvious choice. Use conversational US wording, contractions and short subtitle-friendly clauses. Aim for 105–120 spoken words including the invitation.'
     if core=='writer' and packet.get('voice')=='rohit':
         prompt+='\nAim for 115–125 spoken words, including the invitation. Leave room for pauses and technical terms. Cut repeated setup before cutting the demonstration.'
     if packet.get('language')=='hinglish':

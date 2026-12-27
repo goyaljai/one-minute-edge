@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s)
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const labels={intake:'Topic owner',research:'Researcher',audience:'Audience strategist',writer:'Scriptwriter',feed:'First impression',critic:'Script critic',narration:'Spoken answer',audio:'Narration',director:'Creative director',artist:'3D artist',editor:'Board review',render:'Animation & edit',review:'Reviewer',comparison:'Cut selection',listening:'Audio review'}
-const statuses={queued:'Queued',running:'In production',needs_user_input:'Your input needed',failed:'Interrupted',quality_blocked:'Draft',needs_visual_review:'Ready for playback',approved:'Approved'}
+const statuses={queued:'Queued',running:'In production',needs_user_input:'Your input needed',failed:'Interrupted',quality_blocked:'Draft',needs_visual_review:'Ready for playback',approved:'Approved',superseded:'Replaced'}
 const url=new URL(location.href)
 const id=url.searchParams.get('run')
 const library=url.searchParams.has('runs')
@@ -26,7 +26,7 @@ function setLanguage(value){
   const comparison=$('#voice-production')?.checked
   $('#voice-preferences').hidden=!comparison
   const choice={
-    english:['english','eric','English · Eric','static/voice.mp3'],
+    english:['english','eric','US English · Eric','static/voice.mp3'],
     hinglish:['hinglish','indic','Hinglish · IndicF5',comparison?'api/voice/compare/indic':'api/voice/sample'],
     rohit:['hinglish','rohit','Hinglish · Rohit',comparison?'api/voice/compare/rohit':'api/parler/sample']
   }[value]
@@ -37,7 +37,6 @@ function setLanguage(value){
   $('#sample').src=choice[3]
   $('#mixed-sample').src=choice[3]
   for(const name of ['english','hinglish','rohit']) $('#'+name).classList.toggle('selected',name===value)
-  localStorage.setItem('studio-language',value)
 }
 async function voiceStatus(){
   voiceState=await request('api/voice')
@@ -46,8 +45,7 @@ async function voiceStatus(){
   $('#voice-setup').hidden=ready||loading
   $('#voice-message').textContent=loading?'Downloading IndicF5 and testing the CPU voice. This can take a few minutes.':voiceState.message||''
   if(ready) $('#voice-message').textContent='Play the selected voice before you start.'
-  const selected=localStorage.getItem('studio-language')
-  setLanguage(ready&&selected==='hinglish'?'hinglish':'english')
+  if(!ready&&$('#voice').value==='indic')setLanguage('english')
   if(loading)setTimeout(()=>voiceStatus().catch(fail),5000)
 }
 $('#voice-settings').onclick=()=>{
@@ -75,7 +73,7 @@ async function parlerStatus(){
   $('#parler-ready').hidden=!ready
   $('#parler-message').textContent=status.message||'The model download is about 3.5 GiB. The token is used for this download only.'
   if(loading)setTimeout(()=>parlerStatus().catch(fail),5000)
-  if(ready&&localStorage.getItem('studio-language')==='rohit'&&$('#voice').value!=='rohit')setLanguage('rohit')
+  if(!ready&&$('#voice').value==='rohit')setLanguage('english')
 }
 $('#parler-form').onsubmit=async e=>{
   e.preventDefault()
@@ -101,15 +99,15 @@ $('#voice-form').onsubmit=async e=>{
   form.querySelector('button').disabled=true
   try{
     await request('api/voice',data)
-    localStorage.setItem('studio-language','hinglish')
     await voiceStatus()
+    if(voiceState.status==='ready')setLanguage('hinglish')
   }catch(error){$('#voice-message').textContent=error.message}
   finally{form.querySelector('button').disabled=false}
 }
 $('#topic').oninput=()=>$('#chars').textContent=$('#topic').value.length+' / 4,000'
 $('#voice-production').onchange=e=>{
-  if(e.target.checked)setLanguage($('#rohit').hidden?'hinglish':'rohit')
-  else setLanguage(localStorage.getItem('studio-language')||'english')
+  if(e.target.checked&&$('#voice').value==='eric')setLanguage($('#rohit').hidden?'hinglish':'rohit')
+  else setLanguage($('#voice').value==='indic'?'hinglish':$('#voice').value==='rohit'?'rohit':'english')
 }
 $('#runs').onclick=()=>location.assign('?runs')
 $('#brief').onsubmit=async e=>{
@@ -149,7 +147,8 @@ function rows(jobs){
     const title=episodeTitle(j)
     const brief=briefTitle(j)
     const original=title===brief?'':'<small>'+esc(brief)+'</small>'
-    const status=j.active_revision?(j.active_status==='queued'?'Revision queued':'Revising'):statuses[j.status]
+    const englishRemake=j.active_language==='english'&&j.language==='hinglish'
+    const status=englishRemake?(j.active_status==='queued'?'English queued':'English in production'):j.active_revision?(j.active_status==='queued'?'Revision queued':'Revising'):statuses[j.status]
     return '<a class="row" href="?run='+j.id+'"><strong>'+esc(title)+original+'</strong><span class="tag">'+status+'</span><span>›</span></a>'
   }).join('')
 }
@@ -206,7 +205,7 @@ function render(j){
   const story=j.story
   const files=j.files
   const hasCut=!!files['cut'+(j.winner||1)+'.mp4']
-  const done=['approved','needs_visual_review','quality_blocked','failed'].includes(j.status)
+  const done=['approved','needs_visual_review','quality_blocked','failed','superseded'].includes(j.status)
   const title=episodeTitle(j)
   const warn=['quality_blocked','failed'].includes(j.status)
   const followup=j.latest_revision||j.revision||j.remake
@@ -259,7 +258,7 @@ function render(j){
     if(done&&hasCut&&j.speech?.verified&&!warn&&!followup)panel+='<details class="card"><summary>Refine a scene</summary><form id="scene-notes"><label>What should change on screen?<textarea name="notes" rows="3" required maxlength="1200" placeholder="Describe the scene and what is unclear."></textarea></label><button class="primary">Revise visuals with this voice</button></form></details>'
     if(files['contact.jpg'])panel+='<a href="'+esc(files['contact.jpg'])+'" target="_blank" rel="noreferrer">View scene contact sheet</a>'
     if(files['opening.jpg'])panel+='<a href="'+esc(files['opening.jpg'])+'" target="_blank" rel="noreferrer">First five seconds</a>'
-    if(done&&!j.remake)panel+='<details class="card"><summary>Remake from the brief</summary><form id="remake-form"><label>Feedback<textarea maxlength="1200" name="notes" rows="3" placeholder="What should the viewer understand sooner?"></textarea></label><button class="primary">Remake episode</button></form></details>'
+    if(done&&!j.remake)panel+='<details class="card"><summary>Remake from the brief</summary><form id="remake-form"><label>Feedback<textarea maxlength="1200" name="notes" rows="3" placeholder="What should the viewer understand sooner?"></textarea></label>'+(j.language==='hinglish'?'<label><input type="checkbox" name="english">Remake in US English with Eric</label>':'')+'<button class="primary">Remake episode</button></form></details>'
   }else if(done&&hasCut){
     panel+='<div class="tools"><button id="editorial">Create a landscape version</button><button id="reel">Create a Reel</button></div>'
   }
@@ -267,7 +266,7 @@ function render(j){
   if($('#remake-form'))$('#remake-form').onsubmit=e=>{
     e.preventDefault()
     e.target.querySelector('button').disabled=true
-    action('remake',{notes:e.target.elements.notes.value})
+    action('remake',{notes:e.target.elements.notes.value,language:e.target.elements.english?.checked?'english':undefined})
   }
   if($('#editorial'))$('#editorial').onclick=()=>action('visual')
   if($('#reel'))$('#reel').onclick=()=>action('visual',{format:'reel'})
@@ -398,14 +397,10 @@ async function init(){
     history.replaceState(null,'',location.pathname+location.search)
   }
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
-  const previousVoice=localStorage.getItem('studio-language')
-  const firstRohitVisit=!localStorage.getItem('studio-rohit-default-v2')
+  setLanguage('english')
   await voiceStatus()
   await parlerStatus()
-  if(!$('#rohit').hidden){
-    if(firstRohitVisit||previousVoice==='rohit'||url.searchParams.get('voice')==='rohit')setLanguage('rohit')
-    localStorage.setItem('studio-rohit-default-v2','1')
-  }
+  if(!$('#rohit').hidden&&url.searchParams.get('voice')==='rohit')setLanguage('rohit')
   if(url.searchParams.has('parler'))$('#parler-dialog').showModal()
   if(url.searchParams.has('voice')&&url.searchParams.get('voice')!=='rohit')$('#voice-dialog').showModal()
   $('#voice-production').disabled=$('#rohit').hidden&&voiceState?.status!=='ready'

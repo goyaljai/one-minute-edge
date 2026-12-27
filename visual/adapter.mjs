@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -14,6 +14,7 @@ if(process.argv[3]==='reel')Object.assign(initial,{width:1080,height:1920});
 if(process.argv[3]==='editorial'){
   Object.assign(initial,{width:1280,height:720});
   delete initial.scenes[0].openingFocus;
+  delete initial.reelStyle;
 }
 const changes=JSON.parse(readFileSync(0,'utf8')||'{}');
 for(const [key,environment] of Object.entries(changes)){
@@ -27,6 +28,7 @@ const packet=existsSync(packetPath)?JSON.parse(readFileSync(packetPath)):{};
 const policyPath=process.env.STUDIO_DATA&&resolve(process.env.STUDIO_DATA,'visual-policy.json');
 const policy=policyPath&&existsSync(policyPath)?JSON.parse(readFileSync(policyPath)):{};
 if(process.argv[3]==='reel'){
+  if(policy.reelStyle==='editorial'&&!existing)initial.reelStyle=policy.reelStyle;
   if(policy.rivePilot===packet.run_id&&packet.run_id||policy.mascot==='rive'&&!existing)initial.mascot='rive';
   if(policy.topicThemes&&packet.topic&&!initial.theme){
     const seed=createHash('sha256').update(packet.topic.trim().toLowerCase()).digest();
@@ -38,7 +40,9 @@ if(directed.scenes.length===input.length){
   const rate=input[0].fps??24;
   for(const [i,scene] of directed.scenes.entries()){
     const beat=input[i];
-    if(!scene.character||Math.abs((beat.end_frame-beat.start_frame)*30/rate-scene.frames)>1)continue;
+    if(Math.abs((beat.end_frame-beat.start_frame)*30/rate-scene.frames)>1)continue;
+    if(directed.reelStyle)scene.emphasis=directEmphasis(scene,beat,rate);
+    if(!scene.character)continue;
     const mouth=speechMotion(beat,rate);
     if(mouth.length)scene.mouth=mouth;
   }

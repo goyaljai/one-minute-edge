@@ -771,6 +771,17 @@ class Portal(unittest.TestCase):
         result=self.client.post('/api/jobs',data={'topic':'demo','language':'hinglish'},headers=self.h)
         self.assertEqual(result.status_code,201)
         self.assertEqual(result.json['voice'],'rohit')
+    def test_english_is_default_even_when_rohit_is_installed(self):
+        self.client.set_cookie('studio','test-token')
+        studio.write(self.data/'parler-status.json',{'status':'ready'})
+        for data,expected in [({},('english','eric')),({'voice':'rohit'},('hinglish','rohit'))]:
+            result=self.client.post('/api/jobs',data=dict(topic='Demo',**data),headers=self.h)
+            self.assertEqual(result.status_code,201)
+            packet=studio.read(studio.RUNS/result.json['id']/'packet.json')
+            self.assertEqual((packet['language'],packet['voice']),expected)
+        prompt=worker.role_prompt('writer',dict(language='english',voice='eric'),{})
+        self.assertIn('American English',prompt)
+        self.assertIn('unless the brief specifies',prompt)
     def test_voice_preferences_are_scoped_to_one_project(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})
@@ -786,7 +797,7 @@ class Portal(unittest.TestCase):
     def test_reel_remake_starts_from_original_brief(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})
-        result=self.client.post('/api/jobs',data={'topic':'A new brief','visual':'reel'},headers=self.h)
+        result=self.client.post('/api/jobs',data={'topic':'A new brief','visual':'reel','language':'hinglish'},headers=self.h)
         path=studio.RUNS/result.json['id']
         studio.state(path,status='quality_blocked')
         url='/api/jobs/'+path.name+'/remake'
@@ -798,6 +809,18 @@ class Portal(unittest.TestCase):
         self.assertEqual(packet['review_notes'],'Keep the focus on the skill')
         self.assertFalse((child/'draft.json').exists())
         self.assertEqual(self.client.post(url,json={},headers=self.h).json['id'],child.name)
+    def test_english_remake_keeps_original_brief_and_replaces_pending_job(self):
+        self.client.set_cookie('studio','test-token')
+        studio.write(self.data/'parler-status.json',{'status':'ready'})
+        source=self.client.post('/api/jobs',data={'topic':'Test','visual':'reel','voice':'rohit','voice_production':'master'},headers=self.h).json
+        url='/api/jobs/'+source['id']+'/remake'
+        result=self.client.post(url,json={'language':'english'},headers=self.h)
+        self.assertEqual(result.status_code,201)
+        packet=studio.read(studio.RUNS/result.json['id']/'packet.json')
+        self.assertEqual((packet['language'],packet['voice'],packet['topic']),('english','eric','Test'))
+        self.assertNotIn('voice_production',packet)
+        self.assertEqual(studio.read(studio.RUNS/source['id']/'state.json')['status'],'superseded')
+        self.assertEqual(self.client.get('/api/jobs?view=episodes').json[0]['id'],result.json['id'])
     def test_visual_feedback_preserves_selected_audio_and_links_one_revision(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)

@@ -22,7 +22,7 @@ The first two frames come from an episode about a batch of fine-tuning experimen
 
 ## Create an episode
 
-Enter a brief in Studio. Select **Instagram Reel** for the 1080 × 1920 renderer. Choose **Hinglish · Rohit** and enable **Hinglish voice production** for mastered speech. Select **Create video**. Open **Recent runs** to follow production and download the selected MP4. A draft includes the review findings and retains its playback link.
+Enter a brief in Studio. Select **Instagram Reel** for the 1080 × 1920 renderer. New projects use **US English · Eric** by default. For Hinglish, choose **Rohit** or **IndicF5** and enable **Hinglish voice production** for mastered speech. Select **Create video**. Open **Recent runs** to follow production and download the selected MP4. A draft includes the review findings and retains its playback link.
 
 The library uses `GET /api/jobs?view=episodes`. It groups revisions by their source and keeps the most recent playable version visible while another is in progress. The existing jobs endpoint still lists every run. Optional private `library.json` in the Studio data directory accepts `order` and `hidden` arrays of root run IDs. These only affect the library. New projects appear automatically.
 
@@ -64,6 +64,8 @@ Before running a production job, configure these dependencies.
 The [web service](edge-studio.service) and [worker service](edge-worker.service) are deployment examples. Set the paths, bind address and service account for your machine. Give the worker write access to the data directory and `models/runtime`. Serve the portal through an HTTPS reverse proxy. Generate a random private access key in the data directory's `access` file, with permissions 0600. Use it as the URL fragment for the first visit. The browser exchanges it for a secure session cookie.
 
 The worker processes one job at a time. The configured budget is 45 minutes per production attempt. A download starts a 24-hour retention period. Keep the deployment URL, credentials and production data private.
+
+For an existing Hinglish Reel, open **Remake from the brief** and select **Remake in US English with Eric**. This creates a linked run with new narration and captions. The previous cut stays available during production. The authenticated remake endpoint accepts `{"language":"english"}` for a queued or completed visual job. Omitting the language on a completed job retains its voice.
 
 ## Limitations
 

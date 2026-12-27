@@ -11,7 +11,7 @@ const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations
 const paper='#fffdf7';
 const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
 
-export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneType}){
+export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneType,editorial}){
   const f=useCurrentFrame();
   const {width,height}=useVideoConfig();
   const t=ease(f,0,frames);
@@ -22,11 +22,12 @@ export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneTy
     <Img src={staticFile(room+(height>width?'-reel':'')+'.webp')} style={{width:'100%',height:'100%',transform:'translateX('+pan+'px) scale('+zoom+')'}}/>
     {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
     {layers.lighting&&<AbsoluteFill style={{background:'linear-gradient(180deg,#06152138,transparent 60%,#0a161638)'}}/>}
+    {editorial&&<AbsoluteFill style={{background:'linear-gradient(180deg,#07162182,transparent 48%,#07162130 65%,transparent 88%)'}}/>}
     {layers.parallax&&<div style={{position:'absolute',bottom:-75,left:-16,width:1340,height:130,background:'linear-gradient(transparent,#09212655)',transform:'translateX('+pan*1.6+'px)'}}/>}
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,mascot,diagram,mouth,openingFocus}){
+export function MascotCharacter({character,words,environment,mascot,diagram,mouth,openingFocus,editorial}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
@@ -48,6 +49,7 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const talk=mouth?.length?!!sound:words.some(w=>w.start<=time&&w.end>time);
   const shape=sound?.shape;
   const opening=({aa:12,O:11,U:8,E:7,I:5,PP:0,FF:2})[shape]??4;
+  const mouthScale=editorial&&mascot==='rive'?1.22:1;
   const spread=shape==='O'||shape==='U'?10:18;
   // Rive supplies the body gesture. The recorded speech controls the mouth
   // independently, including while the pointing animation is held.
@@ -79,7 +81,7 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
         <Img src={staticFile('bit.png')} style={{position:'absolute',width:'200%',height:'200%',left:cel%2?-width:0,top:cel>1?-width:0}}/>
       </div>}
       {talk&&<div style={{position:'absolute',inset:0,transform:mascot==='rive'?'translateY('+mouthY*width/660+'px) rotate('+mouthAngle+'rad)':undefined}}>
-        <svg viewBox="0 0 48 36" style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',width:width*.082,height:width*.0615}}>
+        <svg viewBox="0 0 48 36" style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',width:width*.082*mouthScale,height:width*.0615*mouthScale}}>
           <ellipse cx="24" cy="18" rx="24" ry="18" fill="#07152f"/>
           <path d={'M'+(24-spread)+' 16 Q24 '+(18-opening)+' '+(24+spread)+' 16 Q24 '+(22+opening)+' '+(24-spread)+' 16Z'} stroke="#6ef1ef" strokeWidth="2.5" fill="#12475a"/>
           {opening>6&&<path d="M17 20 Q24 24 31 20" stroke="#ed9e80" strokeWidth="3" fill="none" strokeLinecap="round"/>}
@@ -108,7 +110,7 @@ function DownloadInvitation({invitation,portrait}){
   </div>
 }
 
-export function VisualScene({scene,layers,mascot,theme}){
+export function VisualScene({scene,layers,mascot,theme,editorial}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
@@ -128,7 +130,7 @@ export function VisualScene({scene,layers,mascot,theme}){
     }
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
-    <EnvironmentLayer {...scene} layers={layers} theme={theme} sceneType={scene.type}/>
+    <EnvironmentLayer {...scene} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial}/>
     {scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
       textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
       color:theme?'hsl('+theme.color+' 75% 86%)':'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
@@ -138,8 +140,14 @@ export function VisualScene({scene,layers,mascot,theme}){
     {(!scene.invitation||scene.invitation.hook)&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {scene.diagram&&<div style={{position:'absolute',left,top:portrait?448:144,width,height:portrait?475:354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
     {scene.invitation&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<MascotCharacter {...scene} mascot={mascot}/>}
-    {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{highlightWords:scene.wordHighlights,...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6})}}/>}
+    {scene.character&&<MascotCharacter {...scene} mascot={mascot} editorial={editorial}/>}
+    {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
+      highlightWords:scene.wordHighlights,
+      ...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
+      ...(editorial?{editorial:true,emphasis:scene.emphasis,fontSize:scene.openingFocus?66:58,
+        backgroundColor:'#102432f5',textColor:paper,highlightColor:'#f9ce96',highlightDuration:.14,
+        borderRadius:22,maxWordsPerLine:4}:{}),
+    }}/>}
   </AbsoluteFill>
 }
 
@@ -149,6 +157,6 @@ export function VisualFilm(props){
   return <AbsoluteFill>{settings.scenes.map((scene,i)=>{
     const from=start;
     start+=scene.frames;
-    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme}/></Sequence>;
+    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'}/></Sequence>;
   })}</AbsoluteFill>
 }

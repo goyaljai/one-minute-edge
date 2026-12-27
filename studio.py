@@ -188,7 +188,7 @@ def episode_list(results):
         live=next((item for item in runs if item['status'] in ('running','queued','needs_user_input')),None)
         ready=next((item for item in runs if item['status'] in ('approved','needs_visual_review')),None)
         if ready and live:
-            episodes.append(dict(ready,active_revision=live['id'],active_status=live['status']))
+            episodes.append(dict(ready,active_revision=live['id'],active_status=live['status'],active_language=live.get('language')))
         else:
             episodes.append(ready or live or runs[0])
     return episodes
@@ -202,12 +202,13 @@ def create():
         return value
     topic=clean('topic',4000).replace('\r\n','\n').replace('\r','\n')
     if not topic: abort(400)
-    language=clean('language',20,'hinglish' if parler_status()['status']=='ready' else 'english')
+    requested_voice=clean('voice',20)
+    language=clean('language',20,'hinglish' if requested_voice in ('rohit','indic','male','omega') else 'english')
     if language not in ('english','hinglish'): abort(400)
     default_voice='eric'
     if language=='hinglish':
         default_voice='rohit' if parler_status()['status']=='ready' else 'indic'
-    voice=clean('voice',20,default_voice)
+    voice=requested_voice or default_voice
     if (language,voice) not in (('english','eric'),('hinglish','indic'),('hinglish','male'),('hinglish','omega'),('hinglish','rohit')): abort(400)
     if voice=='indic' and voice_status()['status']!='ready': abort(409)
     if voice=='rohit' and parler_status()['status']!='ready': abort(409)
@@ -333,20 +334,24 @@ def restart_script(p,info,error):
         (p/name).unlink(missing_ok=True)
     write(p/'state.json',info)
 
-def queue_remake(p,info,notes,automatic=False):
+def queue_remake(p,info,notes,automatic=False,language=None):
     id=p.name
     # A story-level remake starts from the original brief and preserves the prior cut.
     if info.get('remake') and (RUNS/info['remake']/'state.json').is_file():
         return read(RUNS/info['remake']/'state.json')
-    if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
+    replacing=info['status']=='queued'
+    if not replacing and sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     packet=read(p/'packet.json')
+    if language=='english':
+        packet.update(language='english',voice='eric')
+        packet.pop('voice_production',None)
     new_id=secrets.token_hex(16)
     target=RUNS/new_id
     target.mkdir(mode=0o700)
     try:
         packet.update(run_id=new_id,asked={},assumptions=[],review_notes=notes)
         write(target/'packet.json',packet)
-        result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],
+        result=dict(id=new_id,topic=info['topic'],language=packet['language'],voice=packet['voice'],
                     created=time.time(),updated=time.time(),status='queued',stage='intake',
                     message='Reworking the original brief',history=[],questions=[],assumptions=[],
                     source=id,visual=info['visual'])
@@ -354,6 +359,8 @@ def queue_remake(p,info,notes,automatic=False):
             result.update(automatic_remake=True,message='Reworking the opening from the review')
         write(target/'state.json',result)
         info['remake']=new_id
+        if replacing:
+            info.update(status='superseded',message='Replaced by a new version of this brief.')
         if automatic:
             info['message']='Studio is reworking the original brief after review.'
         write(p/'state.json',info)
@@ -453,11 +460,13 @@ def action(id,action):
             info.update(status='queued',stage='editor',message='Preparing a second cut from the review',updated=time.time())
             write(p/'state.json',info)
             return info
-        if action=='remake' and info.get('visual') and info['status'] in TERMINAL:
+        if action=='remake' and info.get('visual') and info['status'] in TERMINAL|{'queued'}:
             body=request.get_json(silent=True) or {}
             notes=body.get('notes','') if isinstance(body,dict) else None
             if not isinstance(notes,str) or len(notes)>1200: abort(400)
-            return queue_remake(p,info,notes)
+            language=body.get('language')
+            if language not in (None,'english') or (info['status']=='queued' and not language): abort(400)
+            return queue_remake(p,info,notes,language=language)
         if action=='remake' and info['status'] in ('needs_visual_review','approved') and (p/'review.json').is_file():
             return queue_revision(p,info,True,'Open on the surprising result. Keep effective scenes and preserve any explicitly requested title.',remake=True)
         opening=action=='opening' and info['status'] in ('needs_visual_review','approved')
