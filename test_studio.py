@@ -311,6 +311,20 @@ class Contracts(unittest.TestCase):
             self.assertEqual(self.story['beats'][0]['text'],repair['text'])
             self.assertEqual(self.story['beats'][1]['text'],original)
 
+    def test_pickup_retries_a_pronunciation_note_without_a_new_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run=object.__new__(worker.Run)
+            run.path=Path(folder)
+            run.context={}
+            self.story['language']='english'
+            same={'beat':0,'text':self.story['beats'][0]['text'],'speech':'Different note','speed':1.0}
+            new=dict(same,text='My phone still keeps me waiting.')
+            responses=[{'replacements':[same]},{'replacements':[new]},{'approved':True}]
+            with patch.object(run,'agent',side_effect=responses) as agent:
+                run.revise_speech(self.story,{'defects':[{'beat':0}]},None,'pickup')
+                self.assertEqual(agent.call_args_list[1].args[0],'audio-pickup-spoken')
+            self.assertEqual(self.story['beats'][0]['text'],new['text'])
+
     def test_feed_rechecks_changed_openings_without_prior_context(self):
         run=object.__new__(worker.Run)
         run.packet={'topic':'A story about express trains'}

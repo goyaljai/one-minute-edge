@@ -654,9 +654,16 @@ class Run:
                     'allowed_beats':sorted(targets),'findings':findings,'beats':s['beats'],'previous':replacements})
                 replacements=changes['replacements']
             require(within_scope(replacements),'Unexpected narration change')
-            require(any(change['text']!=s['beats'][change['beat']]['text'] or
-                        (s['language']=='hinglish' and change['speech']!=s['beats'][change['beat']]['speech'])
-                        for change in replacements),'No spoken correction')
+            def changed(items):
+                return any(change['text']!=s['beats'][change['beat']]['text'] or
+                           (s['language']=='hinglish' and change['speech']!=s['beats'][change['beat']]['speech'])
+                           for change in items)
+            if not changed(replacements):
+                retry=self.agent(role+'-spoken',{'request':'The proposed correction would repeat the same recording. Change the actual words in text for English or speech for Hinglish. Rephrase the clause around the disputed term, preserving the narrow claim. Give replacements only for the allowed beats. Do not change the next sentence or add facts.',
+                    'allowed_beats':sorted(targets),'findings':findings,'beats':s['beats'],'previous':replacements})
+                replacements=retry['replacements']
+                require(within_scope(replacements),'Unexpected narration change')
+            require(changed(replacements),'No spoken correction')
         require(isinstance(replacements,list) and len(replacements)<=len(s['beats']),'Invalid voice pickups')
         updated=[]
         for change in replacements:

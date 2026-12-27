@@ -466,7 +466,9 @@ def action(id,action):
             if not 0<=index<len(read(p/'story.json')['beats']):abort(400)
             speech=read(p/'speech-check.json')
             if info['status']=='quality_blocked':
-                if (speech.get('verified') is not False or not (p/'narration-review.json').is_file()
+                rejected=speech.get('verified') is False or (
+                    (p/'critic-measured.json').is_file() and read(p/'critic-measured.json').get('approved') is False)
+                if (not rejected or not (p/'narration-review.json').is_file()
                         or not read(p/'narration-review.json').get('approved') or not (p/f'beat{index}.wav').is_file()):
                     abort(409)
             elif not speech.get('verified') or not (p/'review.json').is_file():abort(409)
