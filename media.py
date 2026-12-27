@@ -257,6 +257,14 @@ def display_words(words, pronunciations):
                 text = aliases[phrase] + spoken[len(phrase):]
                 count = size
                 break
+        if count==1 and index+2<len(words) and words[index+1]['text'].casefold()=='dot':
+            # An explicitly quoted property path is one visible code token.
+            # Ordinary prose, such as a dot on a page, retains its wording.
+            spoken=' '.join(w['text'] for w in words[index:index+3])
+            path=re.fullmatch(r"([‘'\x60])([a-zA-Z_$][\w$]*) dot ([a-zA-Z_$][\w$]*)([.,!?;:]*)([’'\x60])([.,!?;:]*)",spoken,re.I)
+            if path and (path[1],path[5]) in (('‘','’'),("'","'"),('`','`')):
+                text=path[1]+path[2]+'.'+path[3]+path[5]+path[4]+path[6]
+                count=3
         end = words[index+count-1]['end']
         if result and re.fullmatch(r'[.,!?;:…।”’]+', text):
             result[-1].update(text=result[-1]['text']+text, end=end)
@@ -285,7 +293,7 @@ def caption_groups(words, phrases, language=None):
     for i, word in enumerate(words):
         following = words[i+1]['text'] if i+1<len(words) else ''
         final = not following
-        sentence = word['text'].endswith(('.', '?', '!', '।', '…'))
+        sentence = word['text'].rstrip('’”"\'').endswith(('.', '?', '!', '।', '…'))
         letter = bool(re.fullmatch(r'[A-Z][.!?]?',following))
         split = i-start>=4 and len(words)-i>2 and not following.endswith(('.', '?', '!', '।', '…'))
         if language=='english' and i-start==3 and i+2<len(words) and not sentence:

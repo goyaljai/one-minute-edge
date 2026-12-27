@@ -700,6 +700,13 @@ class Contracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path:
             result=media.write_captions(Path(path),dict(language='hinglish',beats=[beat]))
             self.assertEqual([item['text'] for item in result],['First option, A.','Next choice, B.'])
+    def test_spoken_property_paths_stay_together_with_the_original_timing(self):
+        words=[dict(text=w,start=i,end=i+1) for i,w in enumerate('Use ‘state dot userName.’ Then retry.'.split())]
+        visible=media.display_words(words,{})
+        self.assertEqual(visible[1],dict(text='‘state.userName’.',start=1,end=4))
+        self.assertEqual([len(g) for g in media.caption_groups(visible,[],'english')],[2,2])
+        plain=[dict(text=w,start=i,end=i+1) for i,w in enumerate('A red dot appears'.split())]
+        self.assertEqual(media.display_words(plain,{}),plain)
     def test_english_captions_keep_connectors_with_their_phrases(self):
         text='Replay the same test with the cache enabled. Check both values and the final result.'
         words=[dict(text=w,start=i*.3,end=i*.3+.28) for i,w in enumerate(text.split())]
