@@ -147,6 +147,8 @@ def visible_job(path):
     for key in ('source','remake','revision'):
         if info.get(key) and not (RUNS/info[key]/'state.json').is_file():
             info.pop(key)
+    if info.get('message')=='ValueError: Episode exceeded 45 minutes':
+        info.update(message='Narration checks reached the 45-minute production limit before rendering. Your original brief is saved.',timed_out=True)
     return info
 
 @app.get('/api/jobs')
@@ -154,7 +156,7 @@ def list_jobs():
     results=[]
     for p in jobs():
         item=visible_job(p)
-        if (p/'story.json').exists():
+        if (p/'story.json').exists() and not item.get('timed_out'):
             item['title']=read(p/'story.json').get('title')
         results.append(item)
     return results
@@ -297,11 +299,53 @@ def restart_script(p,info,error):
         (p/name).unlink(missing_ok=True)
     write(p/'state.json',info)
 
+def queue_visual(p,info,mode,overrides,repair=False):
+    # The caller holds the job lock. A repair retains the original cut and soundtrack.
+    id=p.name
+    if repair and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
+        return read(RUNS/info['revision']/'state.json')
+    if repair:
+        if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
+        if not (p/'review.json').is_file(): abort(409)
+        report=read(p/('comparison.json' if (p/'comparison.json').is_file() else 'review.json'))
+        if not report.get('findings') or not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified'): abort(409)
+    if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
+    new_id=secrets.token_hex(16)
+    target=RUNS/new_id
+    target.mkdir(mode=0o700)
+    try:
+        for name in ('story.json','storyboard.json','mix.wav','master.wav','speech-check.json','timing.json','narration-review.json','research.json','plan.json','narration.mp3','voice-production.json','voice.json'):
+            if (p/name).is_file(): shutil.copyfile(p/name,target/name)
+        if (p/'voice-production.json').is_file():
+            for item in read(p/'voice-production.json')['sections']:
+                name=f"beat{item['index']}.wav"
+                shutil.copyfile(p/name,target/name)
+        if info['status']=='quality_blocked' and (p/'comparison.json').is_file() and (p/'plan-repaired.json').is_file():
+            shutil.copyfile(p/'plan-repaired.json',target/'plan.json')
+            shutil.copyfile(p/'comparison.json',target/'visual-feedback.json')
+        if repair:
+            write(target/'visual-feedback.json',report)
+        write(target/'packet.json',dict(read(p/'packet.json'),run_id=new_id,visual=mode))
+        write(target/'visual-overrides.json',overrides)
+        result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
+        if repair:
+            result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,message='Fixing the scenes flagged in review')
+        write(target/'state.json',result)
+        if repair:
+            info.update(revision=new_id,message='Studio is correcting the flagged scenes. The draft is available to watch and download.')
+            write(p/'state.json',info)
+        return result,201
+    except Exception:
+        shutil.rmtree(target)
+        raise
+
 @app.post('/api/jobs/<id>/<action>')
 def action(id,action):
     p=runpath(id)
     with locked():
         info=read(p/'state.json')
+        if action=='improve' and info.get('visual') and info['status']=='quality_blocked':
+            return queue_visual(p,info,info['visual'],{},repair=True)
         if action=='visual':
             if info['status'] not in TERMINAL or not (p/'storyboard.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
             body=request.get_json(silent=True) or {}
@@ -309,27 +353,7 @@ def action(id,action):
             mode=body.get('format',info.get('visual','editorial')) if isinstance(body,dict) else None
             if mode not in ('editorial','reel'): abort(400)
             if not isinstance(overrides,dict) or any(not index.isdigit() or int(index)>=len(read(p/'storyboard.json')) or value not in ('studio','stage','lab') for index,value in overrides.items()): abort(400)
-            new_id=secrets.token_hex(16)
-            target=RUNS/new_id
-            target.mkdir(mode=0o700)
-            try:
-                for name in ('story.json','storyboard.json','mix.wav','master.wav','speech-check.json','timing.json','narration-review.json','research.json','plan.json','narration.mp3','voice-production.json','voice.json'):
-                    if (p/name).is_file(): shutil.copyfile(p/name,target/name)
-                if (p/'voice-production.json').is_file():
-                    for item in read(p/'voice-production.json')['sections']:
-                        name=f"beat{item['index']}.wav"
-                        shutil.copyfile(p/name,target/name)
-                if info['status']=='quality_blocked' and (p/'comparison.json').is_file() and (p/'plan-repaired.json').is_file():
-                    shutil.copyfile(p/'plan-repaired.json',target/'plan.json')
-                    shutil.copyfile(p/'comparison.json',target/'visual-feedback.json')
-                write(target/'packet.json',dict(read(p/'packet.json'),run_id=new_id,visual=mode))
-                write(target/'visual-overrides.json',overrides)
-                result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
-                write(target/'state.json',result)
-                return result,201
-            except Exception:
-                shutil.rmtree(target)
-                raise
+            return queue_visual(p,info,mode,overrides)
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}
@@ -413,6 +437,18 @@ def action(id,action):
 def detail(id):
     p=runpath(id)
     info=visible_job(p)
+    if info.get('revision'):
+        # Follow the bounded repair chain so a shared link always points to the newest cut.
+        child=info
+        for _ in range(3):
+            if not child.get('revision'): break
+            path=RUNS/child['revision']/'state.json'
+            if not path.is_file(): break
+            child=read(path)
+            info['latest_revision']=child['id']
+            info['revision_status']=child['status']
+        if child is not info and child['status'] in ('queued','running'):
+            info['revision_message']='Automatic repair · '+child['message']
     revision=p/'revision-3'
     if (revision/'state.json').is_file():
         latest_revision=read(revision/'state.json')
@@ -441,7 +477,8 @@ def detail(id):
     if (p/'rejected-repair.json').is_file():
         info['rejected_repair']=read(p/'rejected-repair.json')
     if (p/'plan.json').is_file():
-        info['visual_plan']=read(p/'plan.json')
+        selected=p/'plan-repaired.json' if info.get('winner')==2 and (p/'plan-repaired.json').is_file() else p/'plan.json'
+        info['visual_plan']=read(selected)
     if (p/'voice-production.json').is_file():
         info['voice_production']=read(p/'voice-production.json')
     revisions=[p/(name+'.json') for name in ('editor-board','editor-repair','editor-final','editor-recheck')]

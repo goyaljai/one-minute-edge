@@ -66,6 +66,28 @@ test('legacy 24fps storyboards use absolute boundaries to avoid cumulative drift
   assert.equal(converted.scenes.reduce((n,s)=>n+s.frames,0),Math.round(fixture.at(-1).end_frame*30/24));
   assert.equal(converted.scenes.length,fixture.length);
 });
+test('an intermediate result may precede a press while the completed state follows it',()=>{
+  const story=fromStoryboard([{
+    text:'Prepare, send, confirm, count',screen:'Before',label:'Send',fps:30,start_frame:0,end_frame:150,
+    camera_mode:'insert',scene:{mode:'cards',control:'Send',pulse_words:[1],rows:['Pending','Ready'],
+      rows_after:['Pending','Done'],change_word:2},
+    words:['Prepare','send','confirm','count'].map((text,i)=>({text,start:i+.12,end:i+.5}))
+  }]);
+  const next=revise(story,[{shot:0,after:['Prepared','Ready'],changeWord:0,afterAccents:['mint','neutral'],
+    final:['Prepared','Done'],finalWord:2,finalAccents:['mint','mint'],afterTitle:'One confirmed',titleWord:3}]);
+  const {diagram,titleCue}=next.scenes[0];
+  assert.deepEqual([diagram.cue,diagram.presses[0],diagram.finalCue,titleCue],[4,34,64,94]);
+  assert.deepEqual(diagram.finalAccents,['mint','mint']);
+  assert.throws(()=>revise(next,[{shot:0,finalWord:0}]),/before action/);
+});
+test('invitation is opt-in and confined to the closing presenter shot',()=>{
+  const b={text:'Try it',screen:'App',label:'Try',camera_mode:'presenter',start_frame:0,end_frame:90,words:[]};
+  const invitation={app:'Example',language:'hinglish',hook:'Khud try karoge?'};
+  const episode=fromStoryboard([{...b,invitation},{...b,start_frame:90,end_frame:180,invitation}]);
+  assert.equal(episode.scenes[0].invitation,undefined);
+  assert.deepEqual(episode.scenes[1].invitation,invitation);
+  assert.equal(fromStoryboard([b]).scenes[0].invitation,undefined);
+});
 test('approved caption groups stay together in scene-local time',()=>{
   const start=demo.scenes[0].frames/30;
   const words=[{text:'Order',start:start+.5,end:start+.7},{text:'ID?',start:start+.7,end:start+1}];

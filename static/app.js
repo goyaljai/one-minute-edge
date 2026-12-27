@@ -135,7 +135,7 @@ async function action(name,body={}){
   }catch(e){fail(e)}
 }
 function episodeTitle(j){
-  const heading=j.story?.title||j.title
+  const heading=j.timed_out?null:j.story?.title||j.title
   if(heading&&heading.length<=65) return heading
   const first=j.topic.split(/[.!?\n]/)[0].trim()
   return first.length<=96?first:first.slice(0,94).replace(/\s+\S*$/,'')+'…'
@@ -145,7 +145,9 @@ function rows(jobs){
 }
 function clock(){
   if(!current)return
-  const seconds=Math.floor(((['running','queued'].includes(current.status)?Date.now()/1000:current.updated)-current.created))
+  const start=current.production_started||current.created
+  const end=current.resume_at||(['running','queued'].includes(current.status)?Date.now()/1000:current.updated)
+  const seconds=Math.max(0,Math.floor(end-start))
   $('#elapsed').textContent=Math.floor(seconds/60)+'m '+seconds%60+'s'
 }
 function blockedStatus(status){
@@ -159,7 +161,7 @@ function agents(j){
   const percent=Math.round(completed/steps.length*100)
   const waiting=j.status==='needs_user_input'
   const blocked=['quality_blocked','failed'].includes(j.status)
-  const active=complete?statuses[j.status]:waiting?'Waiting on you':blocked?'Stopped at '+labels[j.stage]:j.visual&&j.stage==='render'?j.message:labels[j.stage]||'Board repair'
+  const active=complete?statuses[j.status]:j.status==='queued'?'Waiting for a production slot':waiting?'Waiting on you':blocked?'Stopped at '+labels[j.stage]:j.visual&&j.stage==='render'?j.message:labels[j.stage]||'Board repair'
   const work=steps.map(([key,value],n)=>{
     const done=n<completed
     const running=n===index&&!complete
@@ -184,8 +186,10 @@ function draftWarning(j){
     esc(findings[0]?.evidence||findings[0]?.observation||'The last review found a problem with this cut.')
   const low=Object.entries(review?.scores||{}).filter(([,score])=>score<4)
   const ratings=low.map(([key,score])=>esc(key)+' '+esc(score)+'/5').join(' · ')
-  const notes=findings.map(f=>'<p><strong>'+esc(f.timestamp||f.line||'')+'</strong> '+esc(f.evidence||f)+'</p>').join('')
-  const summary=notes?'<details><summary>What needs fixing?</summary>'+notes+'</details>':'<p>'+esc(review?.remaining_caveat||j.message)+'</p>'
+  const notes=(rejected.length||speech.length||j.listening?.approved===false?findings:findings.slice(1)).map(f=>'<p><strong>'+esc(f.timestamp||f.line||'')+'</strong> '+esc(f.evidence||f)+'</p>').join('')
+  const summary=notes?'<details><summary>Other findings</summary>'+notes+'</details>':''
+  const repair=j.revision_status==='needs_visual_review'||j.revision_status==='approved'?'Corrected video ready':j.revision_message?'Studio is fixing this automatically.':j.revision?'See the latest review':''
+  if(repair)return '<strong>'+repair+'</strong><p>'+esc(j.revision_message||'The original draft remains available.')+'</p>'
   return '<strong>Draft · check before publishing</strong><p>'+reason+(ratings?' '+ratings+' (minimum 4/5).':'')+'</p>'+summary
 }
 function render(j){
@@ -195,12 +199,14 @@ function render(j){
   const done=['approved','needs_visual_review','quality_blocked','failed'].includes(j.status)
   const title=episodeTitle(j)
   const warn=['quality_blocked','failed'].includes(j.status)
-  const role=labels[j.stage]||'Preparing the video'
+  const followup=j.latest_revision||j.revision||j.remake
+  const repaired=['approved','needs_visual_review'].includes(j.revision_status)
+  const next=followup?'<a class="next-cut" href="?run='+esc(followup)+'">'+(repaired?'Watch corrected video':j.remake?'View remake':j.revision_message?'Track repair':'View latest cut')+'</a>':''
+  const role=j.status==='queued'?'In queue':labels[j.stage]||'Preparing the video'
   const source=j.source?'<a class="original" href="?run='+esc(j.source)+'">Original video</a>':''
-  const remake=j.remake?'<a class="original" href="?run='+esc(j.remake)+'">View remake</a>':''
-  $('#summary').innerHTML='<div class="tools"><a href="./">← New episode</a><span class="tag">'+statuses[j.status]+'</span>'+source+remake+'</div><h1>'+esc(title)+'</h1><p>'+esc(role)+' · <span id="elapsed"></span> · Updated '+new Date(j.updated*1000).toLocaleTimeString()+'</p>'+(warn?'<div class="warn">'+draftWarning(j)+'</div>':'')
+  $('#summary').innerHTML='<div class="tools"><a href="./">← New episode</a><span class="tag">'+statuses[j.status]+'</span>'+source+'</div><h1>'+esc(title)+'</h1><p>'+esc(role)+' · <span id="elapsed"></span> · Updated '+new Date(j.updated*1000).toLocaleTimeString()+'</p>'+(warn?'<div class="warn">'+draftWarning(j)+'</div>':'')
   clock()
-  let panel=''
+  let panel=done&&!hasCut?next:''
   if(!done&&!j.questions.length){
     const messages={intake:'Understanding your topic',research:'Checking the facts',audience:'Choosing an angle',writer:'Writing the opening and script',feed:'Testing the first impression',critic:'Checking the story',narration:'Checking the spoken explanation',audio:'Recording and checking the voice',director:'Planning the scenes',artist:'Preparing the animation',editor:'Checking the visuals',render:j.message,review:'Reviewing the video',comparison:'Comparing the cuts',listening:'Checking the final audio'}
     panel='<p class="production-note" role="status">'+esc(j.status==='queued'?'Waiting for the next production slot':messages[j.stage]||j.message)+'</p>'
@@ -212,10 +218,10 @@ function render(j){
   if(hasCut&&done){
     chosen=chosen||j.winner||1
     const cut='cut'+chosen+'.mp4'
-    if(j.revision_message) panel+='<div class="card">'+esc(j.revision_message)+'</div>'
+    if(next) panel+=next
     const cuts=[1,2,3].filter(n=>files['cut'+n+'.mp4'])
     const choices=cuts.length>1?'<div class="tools">'+cuts.map(n=>'<button data-cut="'+n+'" class="'+(n===chosen?'selected':'')+'">Cut '+n+(n===j.winner&&j.status!=='quality_blocked'?' · Best':'')+'</button>').join('')+'</div>':''
-    panel+='<div class="card player">'+choices+'<video playsinline controls preload="metadata" src="'+esc(files[cut])+'"></video><div class="tools">'+download('cut'+(j.winner||1)+'.mp4',j.status==='quality_blocked'||!j.winner?'Download draft':'Download MP4')+source+remake+'</div>'
+    panel+='<div class="card player">'+choices+'<video playsinline controls preload="metadata" src="'+esc(files[cut])+'"></video><div class="tools">'+download(cut,j.status==='quality_blocked'||chosen!==j.winner?'Download cut '+chosen:'Download MP4')+source+'</div>'
     panel+='</div>'
   }else{
     panel+=agents(j)
@@ -299,7 +305,7 @@ function render(j){
   }
   if(j.speech?.differences?.length) details+='<div class="card"><h3>Pronunciation check</h3>'+j.speech.differences.map(item=>'<p>Script “'+esc(item.expected.join(' '))+'” · Heard “'+esc(item.heard.join(' '))+'”</p>').join('')+'</div>'
   if(j.assumptions.length) details+='<div class="card"><details><summary>Assumptions</summary>'+[...new Set(j.assumptions)].map(a=>'<p>'+esc(a)+'</p>').join('')+'</details></div>'
-  details+='<div class="card"><h3>Run details</h3><details><summary>Agent activity</summary>'+j.history.map(e=>'<p>'+esc(labels[e.role]||'Board repair')+' · '+esc(e.message)+'</p>').join('')+'</details><details><summary>Production files</summary><div class="tools">'+Object.keys(files).filter(n=>!n.endsWith('.mp4')&&!n.endsWith('.mp3')&&!n.endsWith('.zip')).map(n=>download(n,n)).join('')+'</div></details><p>'+(j.expires?'Expires '+new Date(j.expires*1000).toLocaleString():'Kept until 24 hours after your first download.')+'</p><div class="tools">'+(j.status==='failed'?'<button id="retry">Retry</button>':'')+(j.status!=='running'?'<button id="remove">Delete project</button>':'')+'</div></div>'
+  details+='<div class="card"><h3>Run details</h3><details><summary>Agent activity</summary>'+j.history.map(e=>'<p>'+esc(labels[e.role]||'Board repair')+' · '+esc(e.message)+'</p>').join('')+'</details><details><summary>Production files</summary><div class="tools">'+Object.keys(files).filter(n=>!n.endsWith('.mp4')&&!n.endsWith('.mp3')&&!n.endsWith('.zip')).map(n=>download(n,n)).join('')+'</div></details><p>'+(j.expires?'Expires '+new Date(j.expires*1000).toLocaleString():'Kept until 24 hours after your first download.')+'</p><div class="tools">'+(j.status==='failed'&&!followup?'<button id="retry">Retry</button>':'')+(j.status!=='running'?'<button id="remove">Delete project</button>':'')+'</div></div>'
   const selected=hasCut&&done
   $('#details').innerHTML=selected?'<details class="production"><summary>Production details</summary>'+details+'</details>':details
   $('.workspace').classList.toggle('finished',selected)
@@ -311,14 +317,22 @@ function render(j){
     opening.onclick=()=>{opening.disabled=true;action('opening')}
     $('#details').append(opening)
   }
-  if(j.status==='quality_blocked'&&hasCut&&j.review){
+  if(j.status==='quality_blocked'&&hasCut&&j.review&&!followup&&!j.visual){
     const improve=document.createElement('button')
     improve.className='primary'
     improve.textContent=j.revision?'Open improved version':'Improve draft'
     improve.onclick=()=>{improve.disabled=true;action('improve')}
     $('#details').append(improve)
   }
-  if(j.status==='quality_blocked'&&!hasCut){
+  if(j.status==='quality_blocked'&&hasCut&&j.visual&&!followup){
+    const improve=document.createElement('button')
+    improve.className='primary'
+    const retry=j.speech?.verified&&(j.comparison||j.review)?.findings?.length&&!j.automatic_repair
+    improve.textContent=retry?'Fix flagged scenes':'Remake from the brief'
+    improve.onclick=()=>{improve.disabled=true;action(retry?'improve':'remake')}
+    $('#preview').prepend(improve)
+  }
+  if(j.status==='quality_blocked'&&!hasCut&&!followup){
     if(!j.review){
       const retry=document.createElement('button')
       retry.className='primary'
@@ -338,7 +352,12 @@ function render(j){
 async function refresh(){
   try{
     const j=await request('api/jobs/'+id)
-    if(!current||current.revision_message!==j.revision_message||current.status!==j.status||current.message!==j.message||episodeTitle(current)!==episodeTitle(j)||current.history.length!==j.history.length||Object.keys(current.files).length!==Object.keys(j.files).length){
+    if(current?.revision_message&&j.revision_message&&current.latest_revision===j.latest_revision&&current.status===j.status){
+      // Updating a repair must not restart the viewer's draft playback.
+      current=j
+      const message=$('#summary .warn p')
+      if(message)message.textContent=j.revision_message
+    }else if(!current||current.latest_revision!==j.latest_revision||current.revision!==j.revision||current.revision_status!==j.revision_status||current.remake!==j.remake||current.revision_message!==j.revision_message||current.status!==j.status||current.message!==j.message||episodeTitle(current)!==episodeTitle(j)||current.history.length!==j.history.length||Object.keys(current.files).length!==Object.keys(j.files).length){
       if(current?.winner!==j.winner) chosen=j.winner||1
       current=j
       render(j)

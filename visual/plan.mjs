@@ -29,6 +29,7 @@ export const scene=z.object({
   environment:z.enum(['studio','lab','stage']), reason:brief,
   camera:z.enum(['locked','push','pan']), title:brief,
   wordHighlights:z.boolean().optional(),
+  invitation:z.object({app:brief,hook:z.string().max(44),language:z.enum(['english','hinglish'])}).optional(),
   subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
   captions:z.array(z.object({start:z.number().nonnegative(),end:z.number().positive(),
     words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).min(1)})).optional(),
@@ -101,6 +102,7 @@ export function fromStoryboard(beats,title){
     const heading=i===0&&title?.trim()&&title.length<=86?title:b.screen;
     return {type,environment,reason:environments[environment].reason,camera:actor?'locked':'push',
       title:heading,afterTitle:b.scene?.after_screen,titleCue:cue(b.scene?.title_word??b.scene?.change_word??b.scene?.switch_word),frames,character,diagram,
+      invitation:type==='conclusion'&&position==='center'?b.invitation:undefined,
       wordHighlights:b.timing_quality!=='estimated',
       words:b.words.map(w=>({text:w.text,start:Math.max(0,w.start-start/30),end:Math.min(frames/30,w.end-start/30)}))};
   });

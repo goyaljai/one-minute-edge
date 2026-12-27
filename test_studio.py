@@ -610,6 +610,46 @@ class Portal(unittest.TestCase):
         self.assertEqual(packet['review_notes'],'Keep the focus on the skill')
         self.assertFalse((child/'draft.json').exists())
         self.assertEqual(self.client.post(url,json={},headers=self.h).json['id'],child.name)
+    def test_review_repairs_reuse_soundtrack_and_leave_the_draft_playable(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',winner=2)
+        for name,content in [('storyboard',[]),('story',{}),('plan',{}),('plan-repaired',{'revised':True}),
+                             ('speech-check',{'verified':True}),('review',{}),
+                             ('comparison',{'findings':[{'evidence':'Early reveal'}],'soundtrack':{'silences':[],'clipped_samples':0}})]:
+            studio.write(path/(name+'.json'),content)
+        (path/'mix.wav').write_bytes(b'mix')
+        (path/'cut2.mp4').write_bytes(b'original')
+        run=worker.Run(path)
+        run.queue_visual_repair()
+        run.queue_visual_repair()
+        url='/api/jobs/'+path.name
+        parent=self.client.get(url).json
+        child=studio.RUNS/parent['revision']
+        self.assertEqual(parent['revision_status'],'queued')
+        self.assertIn('cut2.mp4',parent['files'])
+        self.assertEqual(parent['visual_plan'],{'revised':True})
+        self.assertEqual((child/'mix.wav').read_bytes(),b'mix')
+        self.assertEqual(studio.read(child/'visual-feedback.json'),studio.read(path/'comparison.json'))
+        self.assertEqual(self.client.post(url+'/improve',headers=self.h).json['id'],child.name)
+        self.assertEqual(len(studio.jobs()),2)
+        studio.state(child,repair_depth=2)
+        worker.Run(child).queue_visual_repair()
+        self.assertEqual(len(studio.jobs()),2)
+
+    def test_limit_is_distinct_from_a_failed_script(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,production_started=time.time()-2701)
+        with self.assertRaises(worker.ProductionLimit):
+            worker.Run(path).stage('audio','Recording')
+        studio.state(path,status='failed',message='ValueError: Episode exceeded 45 minutes')
+        job=self.client.get('/api/jobs/'+path.name).json
+        self.assertTrue(job['timed_out'])
+        self.assertNotIn('ValueError',job['message'])
+
     def test_improve_keeps_evidence_and_reuses_job(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)

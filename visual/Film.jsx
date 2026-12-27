@@ -1,9 +1,12 @@
 import React from 'react';
-import {AbsoluteFill, Sequence, Img, staticFile, useCurrentFrame, interpolate, spring, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Sequence, Freeze, Img, staticFile, useCurrentFrame, interpolate, spring, useVideoConfig} from 'remotion';
 import {RemotionRiveCanvas} from '@remotion/rive';
 import {AnimatedSubtitle} from '../subtitles/AnimatedSubtitle';
 import {Diagram} from './graphics';
 import {plan} from './plan.mjs';
+import registry from './assets/manifest.json';
+
+const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations;
 
 const paper='#fffdf7';
 const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
@@ -44,7 +47,9 @@ export function MascotCharacter({character,words,environment,mascot}){
     {portrait&&(environment==='stage'||position==='center')&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
     <div style={{position:'absolute',bottom:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
     <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance))+'px) rotate('+angle+'deg)',opacity:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
-      {mascot==='rive'?<RemotionRiveCanvas src={staticFile('bit.riv')} artboard="Bit" animation={gesture} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>:
+      {mascot==='rive'?<Freeze frame={gesturing&&gesture!=='Idle'&&gesture!=='Talk'?Math.min(f-character.cue,gesture==='Celebrate'?58:gesture==='Greet'?80:38):f}>
+        <RemotionRiveCanvas key={gesture} src={staticFile('bit.riv')} artboard="Bit" animation={bitAnimations.indexOf(gesture)} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>
+      </Freeze>:
       <div style={{height:'100%',width:'100%',position:'relative',overflow:'hidden'}}>
         <Img src={staticFile('bit.png')} style={{position:'absolute',width:'200%',height:'200%',left:cel%2?-width:0,top:cel>1?-width:0}}/>
         {talk&&<div style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',background:'#07152f',borderRadius:'50%',width:width*.06,height:width*.035,display:'grid',placeItems:'center'}}>
@@ -55,12 +60,31 @@ export function MascotCharacter({character,words,environment,mascot}){
   </div>
 }
 
+function DownloadInvitation({invitation,portrait}){
+  const frame=useCurrentFrame();
+  const enter=ease(frame,0,9);
+  const action=invitation.language==='hinglish'?'Download karo':'Download';
+  return <div style={{position:'absolute',left:portrait?126:816,top:portrait?1280:255,
+      width:portrait?732:400,padding:portrait?'28px 24px':'22px 18px',borderRadius:32,
+      background:paper,color:'#173D35',textAlign:'center',boxShadow:'0 12px 26px #071a2844',
+      opacity:enter,transform:'translateY('+(1-enter)*16+'px)'}}>
+    <div style={{fontSize:portrait?44:32,lineHeight:1.15}}>{invitation.app}</div>
+    <div style={{background:'#174D42',color:paper,borderRadius:22,marginTop:16,padding:'12px 18px',
+      fontSize:portrait?48:34,display:'flex',alignItems:'center',justifyContent:'center',gap:18}}>
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 4v21M10 16l10 10 10-10M5 27v9h30v-9"/>
+      </svg>
+      {action}
+    </div>
+  </div>
+}
+
 export function VisualScene({scene,layers,mascot}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
-  const title=scene.afterTitle&&f>=(scene.titleCue??scene.diagram?.cue??scene.frames)?scene.afterTitle:scene.title;
+  const title=scene.invitation?.hook|| (scene.afterTitle&&f>=(scene.titleCue??scene.diagram?.cue??scene.frames)?scene.afterTitle:scene.title);
   const width=portrait?840:position?680:860;
   const left=portrait?72:position==='left'?495:position==='right'?105:210;
   const titleLeft=portrait?80:left;
@@ -76,8 +100,9 @@ export function VisualScene({scene,layers,mascot}){
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
     <EnvironmentLayer {...scene} layers={layers}/>
-    <div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>
+    {(!scene.invitation||scene.invitation.hook)&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {scene.diagram&&<div style={{position:'absolute',left,top:portrait?448:144,width,height:portrait?475:354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
+    {scene.invitation&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<MascotCharacter {...scene} mascot={mascot}/>}
     {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{highlightWords:scene.wordHighlights,...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6})}}/>}
   </AbsoluteFill>
