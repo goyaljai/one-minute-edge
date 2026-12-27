@@ -45,6 +45,13 @@ def selected_defects(report,winner):
         items.append(defect)
     return items
 
+def link_visual_sources(beat,shot):
+    """A visual can add sources, but cannot unlink the verified spoken claim."""
+    extra=shot.get('source_claim_ids',[])
+    require(isinstance(extra,list) and all(isinstance(item,str) for item in extra),'Invalid visual sources')
+    beat['visual_ids']=list(dict.fromkeys([*beat['ids'],*extra]))
+    shot['source_claim_ids']=beat['visual_ids']
+
 def retain_sourced_labels(story, original):
     """Keep the validated script copy when an illustrative value leaks into a headline."""
     from media import unsupported_numbers
@@ -187,6 +194,8 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\nYour task is to write the requested visual edit plan. Return repairs as an array and findings, not an editorial approval. Do not make changes to the spoken story or its approved claims. Include only changed shots.'
     if role.startswith('editor-visual-repair'):
         prompt+='\nFor this Remotion job, use only the patch format in the current request. The supplied plan is authoritative. Do not return Blender fields, camera instructions or new dialogue.'
+    if role.startswith('editor-purpose'):
+        prompt='Direct the opening of an educational Reel and select visual treatments that match the lesson. Use only the scene controls in the request. Return a JSON string in handoff containing repairs. Keep every existing word of dialogue, title, and timed action. Never change any facts.'
     if role=='editor-polish-remake':
         prompt+='\nThe supplied image is the previous version. Do not copy its old text. Never change the approved dialogue, title or timing. Preserve nonempty screen, label and prop. Use compact screen text on one line. Only include supported scene controls. Do not add a hypothetical panel beside the real result.'
     if core in ('editor','director','board','review','comparison') and not role.startswith('editor-visual'):
@@ -952,7 +961,7 @@ class Run:
             if 'scene' in shot:
                 b['scene']=dict(shot['scene'],prop=prop)
             b['camera_mode']=shot.get('camera_mode')
-            b['visual_ids']=shot['source_claim_ids']
+            link_visual_sources(b,shot)
         s['beats']=timed
         try:
             validate(s)
@@ -1089,6 +1098,8 @@ class Run:
                            cwd=ROOT,check=True,timeout=25)
             if self.info.get('restage'):
                 self.restage_visuals()
+            if self.packet['visual']=='reel' and not self.info.get('source'):
+                self.direct_opening()
             if (p/'visual-feedback.json').is_file():
                 previous=read(p/'visual-feedback.json')
                 if previous.get('findings'):
@@ -1132,6 +1143,29 @@ class Run:
         if not approved:
             self.queue_visual_repair()
 
+    def direct_opening(self):
+        """Give new Reels a visible learning goal and choose evidence-specific artwork."""
+        p=self.path
+        plan=read(p/'plan.json')
+        if plan['scenes'][0].get('openingFocus'): return
+        story=read(p/'story.json')
+        request={'brief':self.packet['topic'],'language':story['language'],
+                 'narration':[b['text'] for b in story['beats']],
+                 'scenes':[{'title':s['title'],'diagram':s.get('diagram')} for s in plan['scenes']],
+                 'request':'Return repairs [{shot, openingFocus, surface, environment}] with only relevant fields. Shot 0 must have openingFocus, a natural, specific question or action of up to 34 characters, in Roman script. Show the transferable skill that the example demonstrates. Use a verb and an object. Do not repeat the headline, invent a fact, use a generic category or reveal the answer. It appears above the headline from frame zero. For a comparison with exactly two rows and no control, icon or route, optionally choose a surface: document for a written claim, receipt for a transaction, timeline for successive events, console for code or logs, metrics for measured values. Choose only where meaningful. The environment can be studio, workspace, lab or stage. Avoid the busy lab for text-heavy shots. Preserve the original story and do not add new scenes.'}
+        for attempt in range(2):
+            result=self.agent('editor-purpose'+('-retry' if attempt else ''),request)
+            changes=result.get('repairs',[])
+            if not changes or not all(isinstance(c,dict) and set(c)<= {'shot','openingFocus','surface','environment'} for c in changes) or not any(c.get('shot')==0 and c.get('openingFocus') for c in changes):
+                request['validation_error']='Use only the permitted keys. Include openingFocus on shot 0.'
+                continue
+            patch=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(changes).encode(),cwd=ROOT,capture_output=True,timeout=20)
+            if patch.returncode==0:
+                shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
+                return
+            request.update(previous=changes,validation_error=patch.stderr.decode(errors='replace')[:600])
+        write(p/'opening-warning.json',{'message':'A valid visual cue could not be staged. Review the opening against the original brief.'})
+
     def restage_visuals(self):
         p=self.path
         plan=read(p/'plan.json')
@@ -1173,6 +1207,9 @@ class Run:
                 for index,word in enumerate(scene['words'])]})
             offset+=scene['frames']
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
+        if plan['height']==1920:
+            request['opening']='For shot 0 use openingFocus, up to 34 characters of Roman script above the title. Show the skill or decision the viewer will learn. Use the supplied brief, actual lesson and language. Keep the title, words and recorded cues intact. This also gives Bit a larger opening reaction.'
+            request['surfaces']='For a comparison with two plain rows and no icon, route or control, use surface: document for a written claim, receipt for a price, timeline for events, console for code or logs, metrics for a measurement. Choose distinct treatments by meaning. Use red for a failure and mint for a successful result, not for unrelated items. Use stepWords to retime flow steps in speaking order.'
         request['narration']=[b['text'] for b in read(p/'story.json')['beats']]
         request['controls']='For a disabled button set controlDisabled:true on that shot. It removes presses and changes the button to gray. Do not try to edit raw control or presses. Return a patch for every blocker, including disabled controls.'
         request['headlines']='A scene can have three headings. Keep title and afterTitle for the setup and rule. For a later outcome, set finalTitle and finalTitleWord, the zero-based word index for that outcome. Keep the rule visible until the outcome, then replace it with the actual result. Do not move the approved rule cue.'

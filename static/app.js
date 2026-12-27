@@ -134,14 +134,23 @@ async function action(name,body={}){
     else location.reload()
   }catch(e){fail(e)}
 }
-function episodeTitle(j){
-  const heading=j.timed_out?null:j.story?.title||j.title
-  if(heading&&heading.length<=65) return heading
-  const first=j.topic.split(/[.!?\n]/)[0].trim()
+function briefTitle(j){
+  const line=j.topic.split(/\r?\n/)[0].trim()
+  const first=line.length<=96?line:(line.match(/^.*?[.!?](?=\s|$)/)?.[0]||line)
   return first.length<=96?first:first.slice(0,94).replace(/\s+\S*$/,'')+'…'
 }
+function episodeTitle(j){
+  const heading=j.timed_out?null:j.story?.title||j.title
+  return heading&&heading.length<=65?heading:briefTitle(j)
+}
 function rows(jobs){
-  return jobs.map(j=>'<a class="row" href="?run='+j.id+'"><strong>'+esc(episodeTitle(j))+'</strong><span class="tag">'+statuses[j.status]+'</span><span>›</span></a>').join('')
+  return jobs.map(j=>{
+    const title=episodeTitle(j)
+    const brief=briefTitle(j)
+    const original=title===brief?'':'<small>'+esc(brief)+'</small>'
+    const status=j.active_revision?(j.active_status==='queued'?'Revision queued':'Revising'):statuses[j.status]
+    return '<a class="row" href="?run='+j.id+'"><strong>'+esc(title)+original+'</strong><span class="tag">'+status+'</span><span>›</span></a>'
+  }).join('')
 }
 function clock(){
   if(!current)return
@@ -161,7 +170,7 @@ function agents(j){
   const percent=Math.round(completed/steps.length*100)
   const waiting=j.status==='needs_user_input'
   const blocked=['quality_blocked','failed'].includes(j.status)
-  const active=complete?statuses[j.status]:j.status==='queued'?'Waiting for a production slot':waiting?'Waiting on you':blocked?'Stopped at '+labels[j.stage]:j.visual&&j.stage==='render'?j.message:labels[j.stage]||'Board repair'
+  const active=complete?statuses[j.status]:j.status==='queued'?'Waiting for a production slot':waiting?'Waiting on you':blocked?'Stopped at '+labels[j.stage]:labels[j.stage]||'Board repair'
   const work=steps.map(([key,value],n)=>{
     const done=n<completed
     const running=n===index&&!complete
@@ -208,7 +217,7 @@ function render(j){
   clock()
   let panel=done&&!hasCut?next:''
   if(!done&&!j.questions.length){
-    const messages={intake:'Understanding your topic',research:'Checking the facts',audience:'Choosing an angle',writer:'Writing the opening and script',feed:'Testing the first impression',critic:'Checking the story',narration:'Checking the spoken explanation',audio:'Recording and checking the voice',director:'Planning the scenes',artist:'Preparing the animation',editor:'Checking the visuals',render:j.message,review:'Reviewing the video',comparison:'Comparing the cuts',listening:'Checking the final audio'}
+    const messages={intake:'Understanding your topic',research:'Checking the facts',audience:'Choosing an angle',writer:'Writing the opening and script',feed:'Testing the first impression',critic:'Checking the story',narration:'Checking the spoken explanation',audio:j.message,director:'Planning the scenes',artist:'Preparing the animation',editor:'Checking the visuals',render:j.message,review:'Reviewing the video',comparison:'Comparing the cuts',listening:'Checking the final audio'}
     panel='<p class="production-note" role="status">'+esc(j.status==='queued'?'Waiting for the next production slot':messages[j.stage]||j.message)+'</p>'
   }
   if(j.questions.length){
@@ -289,8 +298,13 @@ function render(j){
     const selected=(report.defects||[]).filter(d=>(!d.version||d.version===j.winner)&&(!d.versions||d.versions.includes(j.winner)))
     const defects=selected.length?'<details><summary>Selected cut notes</summary>'+selected.map(d=>'<p>'+esc(d.timestamp||d.severity||'')+' · '+esc(d.evidence||'')+' '+esc(d.repair||'')+'</p>').join('')+'</details>':''
     if(j.verification) details+='<details class="card"><summary>Independent check of selected cut</summary><p>'+esc(j.verification.remaining_caveat||'')+'</p></details>'
-    if(j.comparison && j.review.defects?.length) details+='<details class="card"><summary>First cut feedback</summary>'+j.review.defects.map(d=>'<p>'+esc(d.timestamp)+' · '+esc(d.evidence)+' '+esc(d.repair)+'</p>').join('')+'</details>'
-    details+='<div class="card"><h2>Review '+(j.score?j.score.toFixed(1)+' / 5':'')+'</h2><div class="scorecard">'+scorecard+'</div><details><summary>Reviewer notes</summary><p>'+esc(report.remaining_caveat||'')+'</p>'+findings+'</details>'+defects+'</div>'
+    const original=j.review.defects||j.review.findings
+    if(j.comparison && original?.length) details+='<details class="card"><summary>First cut feedback</summary>'+original.map(d=>'<p>'+esc(d.timestamp)+' · '+esc(d.evidence)+' '+esc(d.repair)+'</p>').join('')+'</details>'
+    const checks=(report.checked_shots||[]).filter(s=>s.evidence).map(s=>'<p>'+esc(s.evidence)+'</p>').join('')
+    const verdict=report.approved===true?'Passed':report.approved===false?'Needs changes':''
+    const title=j.winner?'Studio review · Cut '+j.winner:'Studio review'
+    const notesBody=(report.remaining_caveat?'<p>'+esc(report.remaining_caveat)+'</p>':'')+findings+checks
+    details+='<div class="card"><h2>'+title+'</h2><p>'+esc(verdict)+(j.score?' · '+j.score.toFixed(1)+' / 5':'')+'</p><div class="scorecard">'+scorecard+'</div>'+(notesBody?'<details><summary>Reviewer notes</summary>'+notesBody+'</details>':'')+defects+'</div>'
   }
   details+='<details class="card"><summary>Creative brief</summary><p>'+esc(j.topic)+'</p></details>'
   const boardFile=files['board'+(j.winner||1)+'.png']||files['board1.png']
@@ -382,7 +396,7 @@ async function init(){
     await request('session',location.hash.slice(1))
     history.replaceState(null,'',location.pathname+location.search)
   }
-  const [health,jobs]=await Promise.all([request('health'),request('api/jobs')])
+  const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
   const previousVoice=localStorage.getItem('studio-language')
   const firstRohitVisit=!localStorage.getItem('studio-rohit-default-v2')
   await voiceStatus()

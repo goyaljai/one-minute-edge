@@ -161,7 +161,37 @@ def list_jobs():
         if (p/'story.json').exists() and not item.get('timed_out'):
             item['title']=read(p/'story.json').get('title')
         results.append(item)
+    if request.args.get('view')=='episodes':
+        return episode_list(results)
     return results
+
+def episode_list(results):
+    """Collapse related cuts for browsing while keeping direct links to every run."""
+    by_id={item['id']:item for item in results}
+    groups={}
+    for item in results:
+        root=item
+        seen=set()
+        while root.get('source') in by_id and root['id'] not in seen:
+            seen.add(root['id'])
+            root=by_id[root['source']]
+        groups.setdefault(root['id'],[]).append(item)
+    config=DATA/'library.json'
+    library=read(config) if config.is_file() else {}
+    order=library.get('order',[])
+    hidden=set(library.get('hidden',[]))
+    episodes=[]
+    for root in dict.fromkeys([*order,*groups]):
+        if root in hidden or root not in groups: continue
+        runs=sorted(groups[root],key=lambda item:item['created'],reverse=True)
+        # Keep the playable cut available during a new revision.
+        live=next((item for item in runs if item['status'] in ('running','queued','needs_user_input')),None)
+        ready=next((item for item in runs if item['status'] in ('approved','needs_visual_review')),None)
+        if ready and live:
+            episodes.append(dict(ready,active_revision=live['id'],active_status=live['status']))
+        else:
+            episodes.append(ready or live or runs[0])
+    return episodes
 
 @app.post('/api/jobs')
 def create():

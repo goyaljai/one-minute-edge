@@ -17,6 +17,7 @@ const diagram = z.object({
   accents,afterAccents:accents,finalAccents:accents,
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
+  surface:z.enum(['receipt','document','console','timeline','metrics']).optional(),
   control:brief.optional(),
   controlDisabled:z.boolean().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
@@ -34,6 +35,7 @@ export const scene=z.object({
   frames:z.number().int().positive().max(1800),
   environment:z.enum(['studio','lab','stage','workspace']), reason:brief,
   camera:z.enum(['locked','push','pan']), title:brief,
+  openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
   mouth:z.array(z.object({shape:z.string().max(8),start:z.number().nonnegative(),end:z.number().positive()})).optional(),
   invitation:z.object({app:brief,hook:z.string().max(44),language:z.enum(['english','hinglish'])}).optional(),
@@ -44,6 +46,8 @@ export const scene=z.object({
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
 }).superRefine((s,ctx)=>{
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
+  if(s.diagram?.surface&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||s.diagram.route||s.diagram.control||s.diagram.icon))
+    ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows'});
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
   const route=s.diagram?.route;
@@ -66,7 +70,8 @@ export const plan=z.object({
   scenes:z.array(scene).min(1).max(24),
   mascot:z.enum(['illustrated','rive']).default('illustrated'),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
-}).refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
+}).refine(p=>p.scenes.every((s,i)=>!s.openingFocus||i===0&&p.height===1920),'Opening focus is reserved for the first Reel shot')
+  .refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
 
 export function headingAt(scene,frame){

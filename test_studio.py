@@ -145,6 +145,16 @@ class Contracts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Unverified visual source'): media.validate(self.story)
         beat['visual_ids']=[source['id']]
         with self.assertRaisesRegex(ValueError,'Unverified visual source'): media.validate(self.story)
+    def test_director_cannot_drop_the_spoken_claim_or_add_a_fake_one(self):
+        beat=self.story['beats'][0]
+        shot={'source_claim_ids':[]}
+        worker.link_visual_sources(beat,shot)
+        self.assertEqual(beat['visual_ids'],beat['ids'])
+        self.assertEqual(shot['source_claim_ids'],beat['ids'])
+        media.validate(self.story)
+        worker.link_visual_sources(beat,{'source_claim_ids':['missing']})
+        with self.assertRaisesRegex(ValueError,'Unverified visual source'):
+            media.validate(self.story)
     def test_spoken_answer_uses_only_dialogue(self):
         with tempfile.TemporaryDirectory() as folder:
             run=object.__new__(worker.Run)
@@ -703,6 +713,26 @@ class Portal(unittest.TestCase):
             self.addCleanup(p.stop)
         self.client=studio.app.test_client()
         self.h={'X-Studio':'1'}
+    def test_episode_view_groups_revisions_and_preserves_independent_briefs(self):
+        self.client.set_cookie('studio','test-token')
+        def create():
+            result=self.client.post('/api/jobs',data={'topic':'Same prompt','visual':'reel'},headers=self.h)
+            return studio.RUNS/result.json['id']
+        first,other,archived=create(),create(),create()
+        studio.write(self.data/'library.json',{'order':[first.name,other.name],'hidden':[archived.name]})
+        studio.state(first,status='needs_visual_review')
+        child=studio.RUNS/self.client.post('/api/jobs/'+first.name+'/remake',headers=self.h).json['id']
+        url='/api/jobs?view=episodes'
+        rows=self.client.get(url).json
+        self.assertEqual([j['id'] for j in rows],[first.name,other.name])
+        self.assertEqual(rows[0]['active_revision'],child.name)
+        studio.state(child,status='failed')
+        self.assertEqual([j['id'] for j in self.client.get(url).json],[first.name,other.name])
+        future=create()
+        self.assertIn(future.name,[j['id'] for j in self.client.get(url).json])
+        self.assertEqual(len(self.client.get('/api/jobs').json),5)
+        self.assertEqual(self.client.get('/api/jobs/'+archived.name).status_code,200)
+
     def test_voice_selection(self):
         self.client.set_cookie('studio','test-token')
         data={'topic':'voice test','language':'hinglish','voice':'male'}

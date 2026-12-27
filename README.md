@@ -20,6 +20,12 @@ The first two frames come from an episode about a batch of fine-tuning experimen
 4. **Review.** FFmpeg encodes the video. The worker decodes it, checks for blank frames and audio drift, and gives the reviewer timed images. A separate local audio model checks excerpts. A failed quality check can leave a labeled draft.
 5. **Delivery.** The browser shows the selected cut, MP4 download, separate narration, subtitles and review evidence. A remake retains the source project for comparison.
 
+## Create an episode
+
+Enter a brief in Studio. Select **Instagram Reel** for the 1080 × 1920 renderer. Choose **Hinglish · Rohit** and enable **Hinglish voice production** for mastered speech. Select **Create video**. Open **Recent runs** to follow production and download the selected MP4. A draft includes the review findings and retains its playback link.
+
+The library uses `GET /api/jobs?view=episodes`. It groups revisions by their source and keeps the most recent playable version visible while another is in progress. The existing jobs endpoint still lists every run. Optional private `library.json` in the Studio data directory accepts `order` and `hidden` arrays of root run IDs. These only affect the library. New projects appear automatically.
+
 ## Try the subtitle renderer
 
 Use Node 20, Python 3.12 and a Linux environment with Chromium dependencies. This test requires no model weights or agent credentials.

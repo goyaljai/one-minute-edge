@@ -56,6 +56,18 @@ test('reject missing assets and out-of-range action times',()=>{
   example.scenes[0].character.cue=example.scenes[0].frames;
   assert.throws(()=>plan.parse(example));
 });
+test('first-shot focus preserves the original title and is limited to Reels',()=>{
+  const reel=plan.parse({...demo,width:1080,height:1920});
+  const focus='Which test would catch this?';
+  const next=revise(reel,[{shot:0,openingFocus:focus}]);
+  assert.equal(next.scenes[0].openingFocus,focus);
+  assert.equal(next.scenes[0].title,reel.scenes[0].title);
+  assert.equal(reel.scenes[0].openingFocus,undefined);
+  assert.throws(()=>revise(reel,[{shot:1,openingFocus:focus}]));
+  assert.throws(()=>revise(demo,[{shot:0,openingFocus:focus}]));
+  assert.throws(()=>revise(reel,[{shot:0,openingFocus:'Too long '.repeat(5)}]));
+  assert.throws(()=>revise(reel,[{shot:0,openingFocus:'A\nB'}]));
+});
 test('controls and outcomes follow measured word times in the new format',()=>{
   const beat={text:'Save it twice',screen:'One save',label:'Save',start_frame:90,end_frame:180,fps:30,
     camera_mode:'wide',scene:{mode:'cards',control:'Save',icon:'book',pulse_words:[0,1],after_screen:'Only one copy',

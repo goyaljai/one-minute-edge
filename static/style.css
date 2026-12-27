@@ -53,3 +53,11 @@ body{font-family:Roboto,Arial,sans-serif;background:radial-gradient(ellipse at t
 
 .next-cut{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 18px;margin-bottom:12px;background:#98e2c7;color:#12382e;font-weight:700;border-radius:14px;text-decoration:none}
 .next-cut:hover{background:#bcefdc;color:#12382e}
+.row strong{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.row strong small{display:block;font-size:.92em;font-weight:400;line-height:1.35;margin-top:5px}
+.row .tag{flex-shrink:0}
+@media(max-width:520px){
+  .row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .row strong{grid-column:1/-1;font-size:15px}
+  .row .tag{justify-self:start}
+}

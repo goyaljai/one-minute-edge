@@ -24,13 +24,14 @@ export function EnvironmentLayer({environment,camera,layers,frames}){
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,mascot,diagram,mouth}){
+export function MascotCharacter({character,words,environment,mascot,diagram,mouth,openingFocus}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
   const entrance=spring({frame:f,fps,config:{damping:21,stiffness:135,mass:.75}});
   const position=character.position;
   const side=position==='left'?-1:position==='right'?1:0;
+  const lead=portrait&&!!openingFocus;
   const gesturing=f>=character.cue;
   const cues=diagram?[diagram.cue,diagram.finalCue,diagram.resultCue,...(diagram.presses??[]),...(diagram.steps??[]).map(step=>step.frame)].filter(Number.isInteger):[];
   const lastCue=Math.max(-Infinity,...cues.filter(cue=>cue<=f));
@@ -46,20 +47,20 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const shape=sound?.shape;
   const opening=({aa:12,O:11,U:8,E:7,I:5,PP:0,FF:2})[shape]??4;
   const spread=shape==='O'||shape==='U'?10:18;
-  const reaction=reacting?Math.sin(Math.PI*ease(f-lastCue,0,18)):0;
+  const reaction=reacting?Math.sin(Math.PI*ease(f-lastCue,0,18)):lead?Math.sin(Math.PI*ease(f,3,24)):0;
   const tilt=Math.sin(f*.11)*1.3+reaction*side*4;
   const lift=gesture==='Celebrate'?Math.sin(Math.PI*ease(f-character.cue,0,25))*23:0;
   const offset=side*(portrait?42:85)*(1-entrance);
   const aim=portrait&&pointing&&gesture===character.gesture?side*8*ease(f-Math.max(0,lastCue),0,6):0;
   const angle=gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
-  const width=character.guide?(portrait?312:230):portrait?(position==='center'?460:348):position==='center'?390:344;
-  const x=portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
+  const width=lead?442:character.guide?(portrait?312:230):portrait?(position==='center'?460:348):position==='center'?390:344;
+  const x=lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
-  const baseline=portrait?(position==='center'?935:table[environment]):527;
+  const baseline=lead?1660:portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
     {portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
     <div style={{position:'absolute',bottom:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
-    <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
+    <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:lead?1:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
       {mascot==='rive'?<Freeze frame={gesturing&&gesture!=='Idle'&&gesture!=='Talk'?Math.min(f-(pointingNow?lastCue:character.cue),gesture==='Celebrate'?58:gesture==='Greet'?80:38):f}>
         <RemotionRiveCanvas key={gesture} src={staticFile('bit.riv')} artboard="Bit" animation={bitAnimations.indexOf(gesture)} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>
       </Freeze>:
@@ -115,6 +116,12 @@ export function VisualScene({scene,layers,mascot}){
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
     <EnvironmentLayer {...scene} layers={layers}/>
+    {scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
+      textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
+      color:'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
+      opacity:.85+.15*ease(f,0,8),transform:'translateY('+(1-ease(f,0,8))*6+'px)'}}>
+      {scene.openingFocus}
+    </div>}
     {(!scene.invitation||scene.invitation.hook)&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {scene.diagram&&<div style={{position:'absolute',left,top:portrait?448:144,width,height:portrait?475:354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
     {scene.invitation&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}

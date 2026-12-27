@@ -10,7 +10,10 @@ const story=existsSync(storyPath)?JSON.parse(readFileSync(storyPath)):{};
 const existing=existsSync(path);
 const initial=existing?plan.parse(JSON.parse(readFileSync(path))):fromStoryboard(input,story.title);
 if(process.argv[3]==='reel')Object.assign(initial,{width:1080,height:1920});
-if(process.argv[3]==='editorial')Object.assign(initial,{width:1280,height:720});
+if(process.argv[3]==='editorial'){
+  Object.assign(initial,{width:1280,height:720});
+  delete initial.scenes[0].openingFocus;
+}
 const changes=JSON.parse(readFileSync(0,'utf8')||'{}');
 for(const [key,environment] of Object.entries(changes)){
   const index=Number(key);

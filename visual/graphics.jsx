@@ -95,7 +95,7 @@ function Transmission({route,frame}){
   </g>;
 }
 
-function ComparisonText({row,icon}){
+function ComparisonText({row,icon,dark=false}){
   const parts=row.split(/\s*•\s*|\n|:\s+/).filter(Boolean);
   const lines=[];
   for(const part of parts){
@@ -116,8 +116,51 @@ function ComparisonText({row,icon}){
   const leading=size*1.2;
   return <g>
     {lines.map((text,i)=><text key={i} {...label} x="172" y={middle+(i-(lines.length-1)/2)*leading+size*.35}
-        fontSize={size} fill={i===0&&parts.length>1?'#356158':ink}>{text}</text>)}
+        fontSize={size} fill={dark?paper:i===0&&parts.length>1?'#356158':ink}>{text}</text>)}
   </g>;
+}
+
+function EvidenceBoard({surface,rows,accents}){
+  const consoleView=surface==='console';
+  const receipt=surface==='receipt';
+  const timeline=surface==='timeline';
+  const document=surface==='document';
+  const tone=consoleView?paper:ink;
+  const background=consoleView?'#172F3A':paper;
+  const side=receipt||document||timeline;
+  const top=consoleView?82:58;
+  const x=side?158:60;
+  const w=704-x;
+  return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect x="14" y="10" width="732" height="400" rx={receipt?6:26} fill={background}/>
+    {receipt&&<path d="M38 38H722 M38 382H722" stroke="#8A9D95" strokeWidth="3" strokeDasharray="10 8"/>}
+    {document&&<g fill="#2D6271">
+      <circle cx="83" cy="104" r="40" fill="#D9E9E7"/>
+      <circle cx="83" cy="94" r="12"/>
+      <path d="M61 124 Q63 105 83 105 Q103 105 105 124Z"/>
+      <path d="M50 175 H115 M50 195 H107 M50 215 H93 M50 235 H116" stroke="#A4B8B8" strokeWidth="7" strokeLinecap="round"/>
+    </g>}
+    {timeline&&<path d="M84 110 V300" stroke="#A5B7BC" strokeWidth="5" fill="none"/>}
+    {consoleView&&<g>
+      <path d="M14 65H746" stroke="#40606A" strokeWidth="3"/>
+      <path d="M48 30L62 40L48 50 M70 50H93" stroke="#87DBCF" strokeWidth="5" fill="none" strokeLinecap="round"/>
+    </g>}
+    {rows.map((row,i)=>{
+      const y=top+i*154;
+      const color=surfaces[accents?.[i]]??surfaces.neutral;
+      const lines=row.split('\n').flatMap(line=>splitLabel(line,25));
+      const size=Math.min(44,w*1.52/Math.max(...lines.map(line=>line.length)),104/lines.length);
+      return <g key={i}>
+        {timeline&&<circle cx="84" cy={y+60} r="21" fill={color} stroke={ink} strokeWidth="4"/>}
+        {receipt&&<path d={'M50 '+(y+28)+'h64v64h-64z M50 '+(y+48)+'h64 M82 '+(y+28)+'v20'} stroke="#49706C" strokeWidth="4" fill="none"/>}
+        {i===1&&<path d={'M'+x+' '+(y-17)+'H704'} stroke={consoleView?'#40606A':'#BCCDC8'} strokeWidth="2"/>}
+        <rect x={x} y={y} width={w} height="120" rx="13" fill={color} opacity={consoleView?.13:.42}/>
+        <rect x={x} y={y} width="10" height="120" rx="5" fill={color}/>
+        {lines.map((line,k)=><text key={k} {...label} fill={tone} fontFamily={consoleView?'monospace':label.fontFamily}
+          x={x+w/2} y={y+60+size*(.34+(k-(lines.length-1)/2)*1.12)} fontSize={size}>{line}</text>)}
+      </g>;
+    })}
+  </svg>;
 }
 
 export function ComparisonBoard({diagram}){
@@ -127,6 +170,7 @@ export function ComparisonBoard({diagram}){
   const rows=settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
   const accents=settled&&diagram.finalAccents?diagram.finalAccents:changed&&diagram.afterAccents?diagram.afterAccents:diagram.accents;
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
+  if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} accents={accents}/>;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const active=hits.length>0&&f-hits.at(-1)<7;
   const top=diagram.icon||diagram.route?114:24;

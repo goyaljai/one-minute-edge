@@ -11,11 +11,12 @@ export function revise(original, repairs) {
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
-    allowed.push('finalTitle','finalTitleWord','stepWords');
+    allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface');
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.environment)scene.environment=fix.environment;
     if(fix.title)scene.title=fix.title;
+    if(fix.openingFocus!==undefined)scene.openingFocus=fix.openingFocus;
     if(fix.afterTitle)scene.afterTitle=fix.afterTitle;
     const at=index=>{
       const word=scene.words[index];
@@ -26,6 +27,10 @@ export function revise(original, repairs) {
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
+    if(fix.surface!==undefined){
+      if(diagram?.type!=='comparison')throw Error('Surface needs a comparison');
+      diagram.surface=fix.surface;
+    }
     if(fix.stepWords!==undefined){
       if(!diagram?.steps||!Array.isArray(fix.stepWords)||fix.stepWords.length!==diagram.steps.length)
         throw Error('Invalid flow cue count');
