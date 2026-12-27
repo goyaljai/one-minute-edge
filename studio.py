@@ -134,11 +134,18 @@ def session():
     response.set_cookie('studio',key(),secure=True,httponly=True,samesite='Strict',path='/studio/',max_age=86400*30)
     return response
 
+def visible_job(path):
+    info=read(path/'state.json')
+    for key in ('source','remake','revision'):
+        if info.get(key) and not (RUNS/info[key]/'state.json').is_file():
+            info.pop(key)
+    return info
+
 @app.get('/api/jobs')
 def list_jobs():
     results=[]
     for p in jobs():
-        item=read(p/'state.json')
+        item=visible_job(p)
         if (p/'story.json').exists():
             item['title']=read(p/'story.json').get('title')
         results.append(item)
@@ -321,7 +328,7 @@ def action(id,action):
 @app.get('/api/jobs/<id>')
 def detail(id):
     p=runpath(id)
-    info=read(p/'state.json')
+    info=visible_job(p)
     revision=p/'revision-3'
     if (revision/'state.json').is_file():
         latest_revision=read(revision/'state.json')

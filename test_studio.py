@@ -496,6 +496,11 @@ class Portal(unittest.TestCase):
         self.assertEqual(studio.read(path/'state.json')['remake'],remake.json['id'])
         self.assertEqual((path/'cut1.mp4').read_bytes(),b'original')
         self.assertTrue(studio.read(studio.RUNS/remake.json['id']/'draft.json')['remake'])
+        new_id=remake.json['id']
+        self.assertEqual(studio.detail(new_id)['source'],path.name)
+        self.assertEqual(self.client.post('/api/jobs/'+path.name+'/delete',headers=self.h).status_code,200)
+        self.assertNotIn('source',studio.detail(new_id))
+        self.assertNotIn('source',self.client.get('/api/jobs').json[0])
     def test_material_audio_defect_queues_one_targeted_retry(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)
