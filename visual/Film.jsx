@@ -24,7 +24,7 @@ export function EnvironmentLayer({environment,camera,layers,frames}){
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,mascot,diagram}){
+export function MascotCharacter({character,words,environment,mascot,diagram,mouth}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
@@ -38,7 +38,12 @@ export function MascotCharacter({character,words,environment,mascot,diagram}){
   const pointing=character.gesture==='PointLeft'||character.gesture==='PointRight';
   const gesture=pointing&&cues.length?(reacting?character.gesture:'Talk'):gesturing?character.gesture:'Idle';
   const cel=({PointRight:1,PointLeft:2,Celebrate:3,Greet:3})[gesture]??0;
-  const talk=words.some(w=>w.start<=f/fps&&w.end>f/fps);
+  const time=(f+.5)/fps;
+  const sound=mouth?.find(v=>v.start<=time&&v.end>time);
+  const talk=mouth?.length?!!sound:words.some(w=>w.start<=time&&w.end>time);
+  const shape=sound?.shape;
+  const opening=({aa:12,O:11,U:8,E:7,I:5,PP:0,FF:2})[shape]??4;
+  const spread=shape==='O'||shape==='U'?10:18;
   const reaction=reacting?Math.sin(Math.PI*ease(f-lastCue,0,18)):0;
   const tilt=Math.sin(f*.11)*1.3+reaction*side*4;
   const lift=gesture==='Celebrate'?Math.sin(Math.PI*ease(f-character.cue,0,25))*23:0;
@@ -57,9 +62,11 @@ export function MascotCharacter({character,words,environment,mascot,diagram}){
       </Freeze>:
       <div style={{height:'100%',width:'100%',position:'relative',overflow:'hidden'}}>
         <Img src={staticFile('bit.png')} style={{position:'absolute',width:'200%',height:'200%',left:cel%2?-width:0,top:cel>1?-width:0}}/>
-        {talk&&<div style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',background:'#07152f',borderRadius:'50%',width:width*.06,height:width*.035,display:'grid',placeItems:'center'}}>
-          <div style={{width:width*.045,height:width*(.012+.013*Math.abs(Math.sin(f*.78))),background:'#6ef1ef',borderRadius:'25% 25% 65% 65%'}}/>
-        </div>}
+        {talk&&<svg viewBox="0 0 48 36" style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',width:width*.082,height:width*.0615}}>
+          <ellipse cx="24" cy="18" rx="24" ry="18" fill="#07152f"/>
+          <path d={'M'+(24-spread)+' 16 Q24 '+(18-opening)+' '+(24+spread)+' 16 Q24 '+(22+opening)+' '+(24-spread)+' 16Z'} stroke="#6ef1ef" strokeWidth="2.5" fill="#12475a"/>
+          {opening>6&&<path d="M17 20 Q24 24 31 20" stroke="#ed9e80" strokeWidth="3" fill="none" strokeLinecap="round"/>}
+        </svg>}
       </div>}
     </div>
   </div>

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
@@ -36,6 +36,17 @@ test('mixed presenter direction stages a small guide without replacing approved 
   assert.deepEqual(cast.scenes[1].diagram,plan.parse(original).scenes[1].diagram);
   assert.equal(original.scenes[1].character,undefined);
   assert.deepEqual(directPresenter(cast),cast);
+});
+test('mouth motion uses the source clock and clips to the current shot',()=>{
+  const beat={start_frame:90,end_frame:150,visemes:[
+    {text:'PP',start:2.95,end:3.1},{text:'O',start:3.5,end:3.7},{text:'aa',start:4.9,end:5.1},
+    {text:'PP',start:5.1,end:5.4}]};
+  const motion=speechMotion(beat,30);
+  assert.deepEqual(motion.map(v=>v.shape),['PP','O','aa']);
+  assert.equal(motion[0].start,0);
+  assert.equal(motion[1].start,.5);
+  assert.equal(motion[2].end,2);
+  assert.deepEqual(speechMotion({},30),[]);
 });
 test('reject missing assets and out-of-range action times',()=>{
   const example=structuredClone(demo);

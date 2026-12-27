@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -21,6 +21,15 @@ for(const [key,environment] of Object.entries(changes)){
 const packetPath=resolve(folder,'packet.json');
 const packet=existsSync(packetPath)?JSON.parse(readFileSync(packetPath)):{};
 const directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(initial):initial;
+if(directed.scenes.length===input.length){
+  const rate=input[0].fps??24;
+  for(const [i,scene] of directed.scenes.entries()){
+    const beat=input[i];
+    if(!scene.character||Math.abs((beat.end_frame-beat.start_frame)*30/rate-scene.frames)>1)continue;
+    const mouth=speechMotion(beat,rate);
+    if(mouth.length)scene.mouth=mouth;
+  }
+}
 const timing=resolve(folder,'timing.json');
 const cues=existsSync(timing)?JSON.parse(readFileSync(timing)).subtitle_cues:undefined;
 writeFileSync(path,JSON.stringify(cues?.length?attachCaptions(directed,cues):plan.parse(directed),null,2));

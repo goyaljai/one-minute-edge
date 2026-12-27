@@ -30,6 +30,7 @@ export const scene=z.object({
   environment:z.enum(['studio','lab','stage']), reason:brief,
   camera:z.enum(['locked','push','pan']), title:brief,
   wordHighlights:z.boolean().optional(),
+  mouth:z.array(z.object({shape:z.string().max(8),start:z.number().nonnegative(),end:z.number().positive()})).optional(),
   invitation:z.object({app:brief,hook:z.string().max(44),language:z.enum(['english','hinglish'])}).optional(),
   subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
   captions:z.array(z.object({start:z.number().nonnegative(),end:z.number().positive(),
@@ -52,6 +53,13 @@ export const plan=z.object({
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
+
+export function speechMotion(beat,rate){
+  const origin=beat.start_frame/rate;
+  const duration=(beat.end_frame-beat.start_frame)/rate;
+  return (beat.visemes??[]).map(v=>({shape:v.text,start:Math.max(0,v.start-origin),end:Math.min(duration,v.end-origin)}))
+    .filter(v=>v.start<v.end&&typeof v.shape==='string'&&v.shape.length<=8);
+}
 
 export function directPresenter(input){
   // The plan explicitly assigns Bit. Existing hand-authored plans retain their own cast.
