@@ -83,6 +83,8 @@ def normalized_english(text,dictionary):
     text=re.sub(r"\b([a-z]+)'ll\b",r'\1 will',text)
     text=re.sub(r'(?<=\d)\s*%', ' percent',text)
     text=re.sub(r'\bper cent\b','percent',text)
+    text=re.sub(r'\bcheck[ -]out\b','checkout',text)
+    text=re.sub(r'\btoo\b','to',text)
     text=re.sub(r'\b\d{1,3}(?:,\d{3})+\b',lambda m:m.group().replace(',',''),text)
     text=re.sub(r'\b(?:a i|a\.i\.)\b','ai',text)
     text=re.sub(r'\b([a-z_][a-z_0-9]*)\s+dot\s+([a-z_][a-z_0-9]*)\b',r'\1.\2',text)

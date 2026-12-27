@@ -358,6 +358,9 @@ class Run:
             c['prior_review']=draft['review']
             c['critic']=read(p/'critic-measured.json') if (p/'critic-measured.json').exists() else {}
             c['audio']=read(p/'audio-direction.json') if (p/'audio-direction.json').exists() else {}
+            if draft.get('recheck'):
+                # Recheck the cached recordings against the script and run the full new review.
+                return self.produce(s)
             if draft.get('visual_retry'):
                 require(draft['speech'].get('verified') and (p/'speech-pass.json').is_file(),'Missing verified narration')
                 s=read(p/'story.json')
@@ -948,10 +951,15 @@ class Run:
                     c['writer']['cta_line']=revised[-1]['text']
                     s.update(hook=c['writer']['hook'],cta_line=c['writer']['cta_line'])
                     validate(s)
+                    if not changes:
+                        # A new reading of identical words needs a fresh speech check,
+                        # not a factual review of an empty list of edits.
+                        write(p/'story.json',s)
+                        continue
                     digest=hashlib.sha256(json.dumps([(b['text'],b.get('speech')) for b in revised]).encode()).hexdigest()[:12]
                     role=('critic-audio' if not attempt else 'critic-audio-final')+'-'+digest
                     verdict=self.agent(role,{'changes':changes,'claims':s['claims'],'language':s['language']})
-                    if not verdict['approved'] and changes:
+                    if not verdict['approved']:
                         verdict=self.recheck_audio_edits(s,changes,verdict,digest)
                     if not verdict['approved']:
                         return self.reject_audio_repair(verdict)
@@ -1112,7 +1120,8 @@ class Run:
         """Opt-in Remotion composition using the recorded narration and timed storyboard."""
         p=self.path
         # A remake has a source link but starts from a new script, unlike a visual revision.
-        fresh=not self.info.get('source') or 'review_notes' in self.packet and not (p/'visual-feedback.json').exists() and not (p/'plan.json').exists()
+        fresh=not self.info.get('source') or ('review_notes' in self.packet and not (p/'visual-feedback.json').exists() and not (p/'plan.json').exists())
+        if (p/'draft.json').exists() and read(p/'draft.json').get('recheck'):fresh=True
         if (p/'audio.json').is_file() and not (p/'final.mp4').is_file() and (fresh or self.info.get('automatic_repair')):
             from media import shorten_result_pause,compact_pauses
             story=read(p/'story.json')

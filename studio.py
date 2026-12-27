@@ -260,7 +260,7 @@ def create():
         write(path/'state.json',info)
     return info,201
 
-def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False):
+def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,recheck=False):
     """Create a revision while the caller holds the job lock."""
     id=p.name
     link='remake' if remake else 'revision'
@@ -271,7 +271,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False)
     story=read(p/'story.json')
     if remake and story['voice'] in ('male','omega'):
         story['voice']='rohit'
-    report=read(p/'comparison.json' if (p/'comparison.json').exists() else p/'review.json')
+    report={} if recheck else read(p/'comparison.json' if (p/'comparison.json').exists() else p/'review.json')
     visual_retry=audio_review is None and not opening and (p/'review-verification.json').is_file()
     if audio_review is not None:
         report=audio_review
@@ -284,6 +284,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False)
         packet.update(run_id=new_id,voice=story['voice'],assumptions=[],asked={})
         write(path/'packet.json',packet)
         draft={'story':story,'review':report,'speech':read(p/'speech-check.json')}
+        if recheck:draft['recheck']=True
         if opening:
             draft['opening']=notes
         if remake:
@@ -432,6 +433,10 @@ def action(id,action):
     p=runpath(id)
     with locked():
         info=read(p/'state.json')
+        if action=='recheck' and info.get('visual') and info['status']=='quality_blocked':
+            if not all((p/name).is_file() for name in ('story.json','speech-check.json','research.json','narration-review.json')):abort(409)
+            if read(p/'speech-check.json').get('verified') is not False or not read(p/'narration-review.json').get('approved'):abort(409)
+            return queue_revision(p,info,recheck=True)
         if action=='pickup' and info.get('visual') and info['status'] in ('approved','needs_visual_review'):
             body=request.get_json(silent=True)
             if not isinstance(body,dict): abort(400)
