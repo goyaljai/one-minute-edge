@@ -45,6 +45,24 @@ def selected_defects(report,winner):
         items.append(defect)
     return items
 
+def retain_sourced_labels(story, original):
+    """Keep the validated script copy when an illustrative value leaks into a headline."""
+    from media import unsupported_numbers
+    for beat,prior in zip(story['beats'],original,strict=True):
+        for target,source,keys in (
+                (beat,prior,('screen','label')),
+                (beat.get('scene',{}),prior.get('scene',{}),('after_screen','after_label','layer_label'))):
+            for key in keys:
+                if not target.get(key): continue
+                missing,_=unsupported_numbers(story['claims'],beat['visual_ids'],target[key])
+                if not missing: continue
+                if source.get(key):
+                    target[key]=source[key]
+                else:
+                    target.pop(key)
+                if target is beat:
+                    beat['direction'][key]=beat[key]
+
 def preserve_scene(original, beat):
     """Retain the visual plan when a voice pickup changes the word indices."""
     from difflib import SequenceMatcher
@@ -923,6 +941,7 @@ class Run:
             c['artist']=self.agent('artist',{'request':'Preserve the approved prop for each shot. Use the supplied rig. The director has already specified the camera and action.'})
             props=c['artist']['props']
         require(len(props)==len(timed),'Missing prop')
+        original=[dict(b,scene=dict(b.get('scene',{}))) for b in timed]
         for b,shot,prop in zip(timed,shots,props):
             if prop is None and shot.get('camera_mode')=='presenter':
                 prop='none'
@@ -939,12 +958,18 @@ class Run:
             validate(s)
         except ValueError as error:
             correction=self.agent('director-repair',{'error':str(error),'shots':shots,
-                'request':'Return the same shots correcting only the invalid headlines or labels. Retain the approved camera plan, props and timing. Avoid numeric digits unless present in linked claim text.'})
+                'request':'Return the same shots correcting only invalid headlines or labels, including scene.after_screen, scene.after_label and scene.layer_label. Retain camera, props, rows, steps and timing. Use numeric digits in headlines and labels only when supported by the linked claim text. Check every shot.'})
             revised=correction['shots']
             require(len(revised)==len(timed),'Incomplete director repair')
             for beat,shot in zip(timed,revised):
                 beat.update(screen=shot['screen'],label=shot['label'])
                 beat['direction'].update(screen=beat['screen'],label=beat['label'])
+                for key in ('after_screen','after_label','layer_label'):
+                    if key in shot.get('scene',{}) and key in beat.get('scene',{}):
+                        beat['scene'][key]=shot['scene'][key]
+                if 'scene' in beat:
+                    beat['direction']['scene']=beat['scene']
+            retain_sourced_labels(s,original)
             validate(s)
             shots=[b['direction'] for b in timed]
         from media import finish_timing

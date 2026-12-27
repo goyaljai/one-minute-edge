@@ -491,6 +491,21 @@ class Contracts(unittest.TestCase):
         media.validate(self.story)
         beat.update(label='4 jobs')
         with self.assertRaisesRegex(ValueError,'unsupported screen numbers'): media.validate(self.story)
+    def test_director_recovers_unverified_transition_label_without_losing_board(self):
+        original=copy.deepcopy(self.story['beats'])
+        beat=self.story['beats'][0]
+        beat['visual_ids']=beat['ids']
+        beat['scene']={'after_screen':'Result 987654321','rows_after':['Input','Result']}
+        beat['direction']={'scene':beat['scene']}
+        with self.assertRaisesRegex(ValueError,'unsupported screen numbers'):
+            media.validate(self.story)
+        for other in self.story['beats'][1:]:
+            other['visual_ids']=other['ids']
+        worker.retain_sourced_labels(self.story,original)
+        media.validate(self.story)
+        self.assertNotIn('after_screen',beat['direction']['scene'])
+        self.assertEqual(beat['scene']['rows_after'],['Input','Result'])
+
     def test_english_recognition_preserves_numbers_and_negatives(self):
         expected='Forty runs, eight to twelve hours, exit code zero, one hundred and sixty-six experiments. Trainer dot train.'
         heard='40 runs, 8 to 12 hours, exit code 0, 166 experiments. trainer.train.'

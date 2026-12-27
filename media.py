@@ -91,6 +91,10 @@ def normalized_english(text,dictionary):
     text=re.sub(r'\b(\d+) hundred(?: and)?(?: (\d+))?\b',lambda m:str(int(m[1])*100+int(m[2] or 0)),text)
     return re.findall(r"[a-z0-9]+",text)
 
+def unsupported_numbers(claims, visual_ids, text):
+    allowed=set().union(*(claim_numbers(c['claim']) for c in claims if c['id'] in visual_ids))
+    return {int(n) for n in re.findall(r'\d+',text)}-allowed,allowed
+
 def validate(story):
     ids = {c['id'] for c in story['claims']}
     require(ids and len(ids)==len(story['claims']),'Missing or duplicate claim IDs')
@@ -110,8 +114,7 @@ def validate(story):
         display=' '.join([b['screen'],b['label'],scene.get('after_screen',''),scene.get('after_label',''),scene.get('layer_label','')])
         require(not TOKEN.search(display),'Unresolved scene placeholder')
         if any(ch.isdigit() for ch in display):
-            allowed=set().union(*(claim_numbers(c['claim']) for c in story['claims'] if c['id'] in visual_ids))
-            missing={int(n) for n in re.findall(r'\d+',display)}-allowed
+            missing,allowed=unsupported_numbers(story['claims'],visual_ids,display)
             require(not missing,f'Beat {i+1} has unsupported screen numbers {sorted(missing)}. Supported values: {sorted(allowed)}')
         if b['prop'] in ('slots','one'):
             require(any('quarter' in c['claim'].lower() for c in story['claims'] if c['id'] in b['ids']),'Unverified four-to-one diagram')
