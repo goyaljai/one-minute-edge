@@ -279,7 +279,11 @@ class Run:
             raise Pause
         handoff=response['handoff']
         repairable=role.startswith(('critic','editor','narration','listening','feed')) and handoff.get('approved') is False and (handoff.get('findings') or handoff.get('defects'))
-        if response['status']!='complete' and not repairable:
+        # A writer can request approval for a complete candidate. Let the ordinary
+        # validation and independent reviewers decide whether it can proceed.
+        candidate=(role.startswith('writer') and response['status']=='needs_user_input' and
+                   handoff.get('title') and isinstance(handoff.get('beats'),list) and handoff['beats'])
+        if response['status']!='complete' and not repairable and not candidate:
             raise Block(str(response['handoff'])[:650])
         write(result,response['handoff'])
         state(self.path,assumptions=self.packet['assumptions'])

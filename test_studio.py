@@ -337,6 +337,21 @@ class Contracts(unittest.TestCase):
         worker.validate_response(valid)
         for key in valid:
             with self.assertRaises(Exception): worker.validate_response({k:v for k,v in valid.items() if k!=key})
+    def test_writer_approval_request_reaches_the_script_review(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            studio.write(p/'packet.json',dict(answers={},assumptions=[]))
+            studio.write(p/'state.json',dict(history=[]))
+            run=worker.Run(p)
+            question=dict(question='Approve this opening?',why_material='Opening',default_if_unanswered='Review it')
+            response=dict(status='needs_user_input',assumptions=[],questions=[question],
+                          handoff={'title':'One tap, two orders','beats':[{'text':'Check the logs.'}]})
+            with patch.object(worker,'invoke',return_value=response):
+                self.assertEqual(run.agent('writer-critique-1'),response['handoff'])
+                self.assertEqual(studio.read(p/'packet.json')['assumptions'],['Review it'])
+                response['handoff']={}
+                with self.assertRaises(worker.Block): run.agent('writer-critique-2')
+
     def test_review_cache(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder)
