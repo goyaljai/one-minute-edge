@@ -1,0 +1,329 @@
+const $=s=>document.querySelector(s)
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const labels={intake:'Topic owner',research:'Researcher',audience:'Audience strategist',writer:'Scriptwriter',feed:'First impression',critic:'Script critic',narration:'Spoken answer',audio:'Narration',director:'Creative director',artist:'3D artist',editor:'Board review',render:'Animation & edit',review:'Reviewer',comparison:'Cut selection',listening:'Audio review'}
+const statuses={queued:'Queued',running:'In production',needs_user_input:'Your input needed',failed:'Interrupted',quality_blocked:'Draft · review blocked',needs_visual_review:'Ready for playback',approved:'Approved'}
+const url=new URL(location.href)
+const id=url.searchParams.get('run')
+const library=url.searchParams.has('runs')
+let current, timer, chosen
+function fail(e){$('#error').textContent=e.message;$('#error').hidden=false}
+async function request(endpoint,body){
+  const r=await fetch(endpoint,{method:body?'POST':'GET',body,headers:{'X-Studio':'1'}})
+  if(!r.ok) throw Error(({401:'Open your private studio link to continue.',403:'This link has expired. Open your private studio link again.',404:'This run is no longer available.',413:'The upload is too large.',429:'Three runs are already queued or active.',400:'Check the topic, fields and attachments.'})[r.status]||'The studio returned an error. Try again.')
+  return r.json()
+}
+$('#options').onclick=()=>{
+  $('#advanced').hidden=!$('#advanced').hidden
+  $('#options').setAttribute('aria-expanded',!$('#advanced').hidden)
+}
+$('#listen').onclick=()=>$('#sample').paused?$('#sample').play():$('#sample').pause()
+$('#sample').onplay=()=>$('.sound').textContent='Ⅱ'
+$('#sample').onpause=()=>$('.sound').textContent='▶'
+let voiceState
+function setLanguage(value){
+  const choice={
+    english:['english','eric','English · Eric','static/voice.mp3'],
+    hinglish:['hinglish','indic','Hinglish · IndicF5','api/voice/sample'],
+    rohit:['hinglish','rohit','Hinglish · Rohit','api/parler/sample']
+  }[value]
+  $('#language').value=choice[0]
+  $('#voice').value=choice[1]
+  $('#voice-name').textContent=choice[2]
+  $('#voice-done').textContent='Use '+choice[2]
+  $('#sample').src=choice[3]
+  $('#mixed-sample').src=choice[3]
+  for(const name of ['english','hinglish','rohit']) $('#'+name).classList.toggle('selected',name===value)
+  localStorage.setItem('studio-language',value)
+}
+async function voiceStatus(){
+  voiceState=await request('api/voice')
+  const ready=voiceState.status==='ready'
+  const loading=voiceState.status==='loading'
+  $('#voice-setup').hidden=ready||loading
+  $('#voice-message').textContent=loading?'Downloading IndicF5 and testing the CPU voice. This can take a few minutes.':voiceState.message||''
+  if(ready) $('#voice-message').textContent='Play the selected voice before you start.'
+  const selected=localStorage.getItem('studio-language')
+  setLanguage(ready&&selected==='hinglish'?'hinglish':'english')
+  if(loading)setTimeout(()=>voiceStatus().catch(fail),5000)
+}
+$('#voice-settings').onclick=()=>{
+  $('#sample').pause()
+  $('#voice-dialog').showModal()
+  parlerStatus().catch(fail)
+}
+$('#voice-dialog').onclose=()=>$('#mixed-sample').pause()
+$('#close-voice').onclick=()=>$('#voice-dialog').close()
+$('#voice-done').onclick=()=>$('#voice-dialog').close()
+$('#english').onclick=()=>setLanguage('english')
+$('#rohit').onclick=()=>setLanguage('rohit')
+$('#close-parler').onclick=()=>$('#parler-dialog').close()
+$('#parler-ready').onclick=()=>{
+  setLanguage('rohit')
+  $('#parler-dialog').close()
+  $('#voice-dialog').showModal()
+}
+async function parlerStatus(){
+  const status=await request('api/parler')
+  const ready=status.status==='ready'
+  const loading=status.status==='loading'
+  $('#rohit').hidden=!ready
+  $('#parler-form').hidden=loading||ready
+  $('#parler-ready').hidden=!ready
+  $('#parler-message').textContent=status.message||'The model download is about 3.5 GiB. The token is used for this download only.'
+  if(loading)setTimeout(()=>parlerStatus().catch(fail),5000)
+  if(ready&&localStorage.getItem('studio-language')==='rohit'&&$('#voice').value!=='rohit')setLanguage('rohit')
+}
+$('#parler-form').onsubmit=async e=>{
+  e.preventDefault()
+  const form=e.target
+  const data=new FormData(form)
+  form.reset()
+  form.querySelector('button').disabled=true
+  try{
+    await request('api/parler',data)
+    await parlerStatus()
+  }catch(error){$('#parler-message').textContent=error.message}
+  finally{form.querySelector('button').disabled=false}
+}
+$('#hinglish').onclick=()=>{
+  if(voiceState?.status==='ready')setLanguage('hinglish')
+  else $('#voice-form input').focus()
+}
+$('#voice-form').onsubmit=async e=>{
+  e.preventDefault()
+  const form=e.target
+  const data=new FormData(form)
+  form.reset()
+  form.querySelector('button').disabled=true
+  try{
+    await request('api/voice',data)
+    localStorage.setItem('studio-language','hinglish')
+    await voiceStatus()
+  }catch(error){$('#voice-message').textContent=error.message}
+  finally{form.querySelector('button').disabled=false}
+}
+$('#topic').oninput=()=>$('#chars').textContent=$('#topic').value.length+' / 4,000'
+$('#runs').onclick=()=>location.assign('?runs')
+$('#brief').onsubmit=async e=>{
+  e.preventDefault()
+  const submit=e.target.querySelector('[type=submit]')
+  submit.disabled=true
+  try{
+    const run=await request('api/jobs',new FormData(e.target))
+    location.assign('?run='+run.id)
+  }catch(e){fail(e);submit.disabled=false}
+}
+async function action(name,body={}){
+  try{
+    const result=await request('api/jobs/'+id+'/'+name,JSON.stringify(body))
+    if(['improve','opening','remake'].includes(name)) return location.assign('?run='+result.id)
+    if(name==='delete') location.assign('./')
+    else location.reload()
+  }catch(e){fail(e)}
+}
+function episodeTitle(j){
+  const heading=j.story?.title||j.title
+  if(heading&&heading.length<=65) return heading
+  const first=j.topic.split(/[.!?\n]/)[0].trim()
+  return first.length<=96?first:first.slice(0,94).replace(/\s+\S*$/,'')+'…'
+}
+function rows(jobs){
+  return jobs.map(j=>'<a class="row" href="?run='+j.id+'"><strong>'+esc(episodeTitle(j))+'</strong><span class="tag">'+statuses[j.status]+'</span><span>›</span></a>').join('')
+}
+function clock(){
+  if(!current)return
+  const seconds=Math.floor(((['running','queued'].includes(current.status)?Date.now()/1000:current.updated)-current.created))
+  $('#elapsed').textContent=Math.floor(seconds/60)+'m '+seconds%60+'s'
+}
+function blockedStatus(status){
+  return ['quality_blocked','failed'].includes(status)
+}
+function agents(j){
+  const steps=Object.entries(labels).filter(([key])=>!['feed','comparison','narration','listening'].includes(key)||j.history.some(s=>s.role===key))
+  const index=steps.findIndex(([key])=>key===(j.stage==='board'?'editor':j.stage))
+  const complete=!!j.winner && !blockedStatus(j.status)
+  const completed=complete?steps.length:Math.max(index,0)
+  const percent=Math.round(completed/steps.length*100)
+  const waiting=j.status==='needs_user_input'
+  const blocked=['quality_blocked','failed'].includes(j.status)
+  const active=complete?statuses[j.status]:waiting?'Waiting on you':blocked?'Stopped at '+labels[j.stage]:labels[j.stage]||'Board repair'
+  const work=steps.map(([key,value],n)=>{
+    const done=n<completed
+    const running=n===index&&!complete
+    const state=done?'done':running?(blocked?'blocked':waiting?'waiting':'current'):'pending'
+    const label=done?'Done':running?(blocked?'Blocked':waiting?'Your input':j.status==='queued'?'Queued':'Working'):'Waiting'
+    return '<div class="agent '+state+'"><span class="agent-icon">'+(done?'✓':String(n+1).padStart(2,'0'))+'</span><div><strong>'+value+'</strong>'+(running?'<small>'+esc(j.message)+'</small>':'')+'</div><span class="agent-label">'+label+'</span></div>'
+  }).join('')
+  return '<div class="card agent-view"><div class="agent-heading"><h2>Production team</h2><strong>'+percent+'%</strong></div><progress max="100" value="'+percent+'" aria-label="Completed production stages"></progress><div class="agent-info"><span>'+esc(active)+'</span><span>'+completed+' of '+steps.length+' stages</span></div><details class="activity"><summary>View production team</summary><div class="agents">'+work+'</div></details></div>'
+}
+function draftWarning(j){
+  const review=j.comparison||j.review
+  if(j.status!=='quality_blocked'||!review||!j.files['cut'+(j.winner||1)+'.mp4']) return esc(j.message)
+  if(j.listening?.approved===false){
+    const notes=j.listening.defects.map(d=>'<p>'+esc(d.evidence)+' '+esc(d.repair)+'</p>').join('')
+    return '<strong>'+esc(j.message)+'</strong>'+notes
+  }
+  const low=Object.entries(review.scores||{}).filter(([,score])=>score<4)
+  const ratings=low.map(([key,score])=>esc(key[0].toUpperCase()+key.slice(1))+' '+esc(score)+'/5')
+  const reasons=ratings.length?'<p>'+ratings.join(' · ')+' · Studio requires at least 4/5 in each category.</p>':''
+  const issues=(review.defects||[]).map(d=>'<p><strong>'+esc(d.timestamp||'')+'</strong> '+esc(d.evidence||'')+'</p>').join('')
+  return '<strong>Draft available for playback and download.</strong>'+reasons+issues+'<p>'+esc(review.remaining_caveat||'')+'</p>'
+}
+function render(j){
+  const story=j.story
+  const files=j.files
+  const hasCut=!!files['cut'+(j.winner||1)+'.mp4']
+  const done=['approved','needs_visual_review','quality_blocked','failed'].includes(j.status)
+  const title=episodeTitle(j)
+  const warn=['quality_blocked','failed'].includes(j.status)
+  const role=labels[j.stage]||'Preparing the video'
+  const source=j.source?'<a class="original" href="?run='+esc(j.source)+'">Original video</a>':''
+  const remake=j.remake?'<a class="original" href="?run='+esc(j.remake)+'">View remake</a>':''
+  $('#summary').innerHTML='<div class="tools"><a href="./">← New episode</a><span class="tag">'+statuses[j.status]+'</span>'+source+remake+'</div><h1>'+esc(title)+'</h1><p>'+esc(role)+' · <span id="elapsed"></span> · Updated '+new Date(j.updated*1000).toLocaleTimeString()+'</p>'+(warn?'<div class="warn">'+draftWarning(j)+'</div>':'')
+  clock()
+  let panel=''
+  if(!done&&!j.questions.length){
+    const messages={intake:'Understanding your topic',research:'Checking the facts',audience:'Choosing an angle',writer:'Writing the opening and script',feed:'Testing the first impression',critic:'Checking the story',narration:'Checking the spoken explanation',audio:'Recording and checking the voice',director:'Planning the scenes',artist:'Preparing the animation',editor:'Checking the visuals',render:j.message,review:'Reviewing the video',comparison:'Comparing the cuts',listening:'Checking the final audio'}
+    panel='<p class="production-note" role="status">'+esc(j.status==='queued'?'Waiting for the next production slot':messages[j.stage]||j.message)+'</p>'
+  }
+  if(j.questions.length){
+    panel='<form id="answers" class="card"><h2>One detail before we continue</h2>'+j.questions.map((q,i)=>'<label>'+esc(labels[q.role])+' · '+esc(q.question)+'<small>'+esc(q.why_material)+'</small><textarea rows="2" name="'+i+'" maxlength="1000" required></textarea></label>').join('')+'<button class="primary">Continue production</button></form>'
+  }
+  const download=(name,text)=>files[name]?'<a href="'+esc(files[name])+'?download=1" download>'+text+'</a>':''
+  if(hasCut&&done){
+    chosen=chosen||j.winner||1
+    const cut='cut'+chosen+'.mp4'
+    if(j.revision_message) panel+='<div class="card">'+esc(j.revision_message)+'</div>'
+    const cuts=[1,2,3].filter(n=>files['cut'+n+'.mp4'])
+    const choices=cuts.length>1?'<div class="tools">'+cuts.map(n=>'<button data-cut="'+n+'" class="'+(n===chosen?'selected':'')+'">Cut '+n+(n===j.winner?' · Best':'')+'</button>').join('')+'</div>':''
+    panel+='<div class="card player">'+choices+'<video playsinline controls preload="metadata" src="'+esc(files[cut])+'"></video><div class="tools">'+download('cut'+(j.winner||1)+'.mp4',j.status==='quality_blocked'||!j.winner?'Download draft':'Download MP4')+source+remake+'</div>'
+    panel+='</div>'
+  }else{
+    panel+=agents(j)
+  }
+  if(done&&!hasCut&&files['performance.mp4']) panel+='<div class="card"><h3>Opening test</h3><video controls playsinline preload="metadata" src="'+esc(files['performance.mp4'])+'"></video></div>'
+  const narration=chosen===3&&files['narration3.mp3']?'narration3.mp3':'narration.mp3'
+  if(files[narration]) panel+='<details class="card"><summary>Narration</summary><audio controls preload="none" src="'+esc(files[narration])+'"></audio><div class="tools">'+download(narration,'Download MP3')+'</div></details>'
+  $('#preview').innerHTML=panel
+  if($('#answers')) $('#answers').onsubmit=e=>{
+    e.preventDefault()
+    action('answer',Object.fromEntries(j.questions.map((q,i)=>[q.question,e.target.elements[i].value])))
+  }
+  if($('#approve')) $('#approve').onclick=()=>action('approve')
+  document.querySelectorAll('[data-cut]').forEach(b=>b.onclick=()=>{chosen=Number(b.dataset.cut);render(j)})
+  let details=hasCut&&done?agents(j):''
+  if(j.review){
+    const report=j.comparison||j.review
+    const notes=Array.isArray(report.evidence)?report.evidence:Object.entries(report.evidence||{}).map(([key,value])=>({timestamp:key.replaceAll('_',' '),observation:value}))
+    const scorecard=Object.entries(report.scores||{}).map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+' / 5</strong></div>').join('')
+    const findings=notes.map(n=>'<p><strong>'+esc(n.timestamp||'')+'</strong> '+esc(n.observation||n.evidence||n)+'</p>').join('')
+    const selected=(report.defects||[]).filter(d=>(!d.version||d.version===j.winner)&&(!d.versions||d.versions.includes(j.winner)))
+    const defects=selected.length?'<details><summary>Selected cut notes</summary>'+selected.map(d=>'<p>'+esc(d.timestamp||d.severity||'')+' · '+esc(d.evidence||'')+' '+esc(d.repair||'')+'</p>').join('')+'</details>':''
+    if(j.verification) details+='<details class="card"><summary>Independent check of selected cut</summary><p>'+esc(j.verification.remaining_caveat||'')+'</p></details>'
+    if(j.comparison && j.review.defects?.length) details+='<details class="card"><summary>First cut feedback</summary>'+j.review.defects.map(d=>'<p>'+esc(d.timestamp)+' · '+esc(d.evidence)+' '+esc(d.repair)+'</p>').join('')+'</details>'
+    details+='<div class="card"><h2>Review '+(j.score?j.score.toFixed(1)+' / 5':'')+'</h2><div class="scorecard">'+scorecard+'</div><details><summary>Reviewer notes</summary><p>'+esc(report.remaining_caveat||'')+'</p>'+findings+'</details>'+defects+'</div>'
+  }
+  details+='<details class="card"><summary>Creative brief</summary><p>'+esc(j.topic)+'</p></details>'
+  const boardFile=files['board'+(j.winner||1)+'.png']||files['board1.png']
+  if(story) details+='<div class="card"><h2>Script & storyboard</h2>'+story.beats.map((b,i)=>'<details '+(i===0?'open':'')+'><summary>'+(i+1)+' · '+esc(b.screen)+'</summary><p>'+esc(b.text)+'</p><small>'+esc(b.direction?.bit_action)+' · '+esc(b.label)+'</small></details>').join('')+(boardFile?'<a target="_blank" href="'+esc(boardFile)+'">Open the contact sheet</a>':'')+'</div>'
+  if(j.research)details+='<div class="card"><h2>Source notes</h2>'+j.research.claims.map(c=>'<details><summary>'+esc(c.claim)+'</summary><p>'+esc(c.support_location)+'</p><p>'+esc(c.caveat)+'</p>'+(c.url.startsWith('https://')?'<a rel="noreferrer" target="_blank" href="'+esc(c.url)+'">'+esc(c.source_title)+'</a>':esc(c.source_title))+'</details>').join('')+'</div>'
+  if(j.plan?.series_plan?.length>1) details+='<div class="card"><h2>Series plan</h2>'+j.plan.series_plan.map(ep=>'<p>'+esc(ep.promise)+' · '+esc(ep.standalone_payoff)+'</p>').join('')+'</div>'
+  if(j.spoken_answer?.approved) details+='<details class="card"><summary>Spoken answer</summary><p>'+esc(j.spoken_answer.question)+'</p><p>“'+esc(j.spoken_answer.answer)+'”</p></details>'
+  if(j.spoken_answer?.approved===false) details+='<details class="card"><summary>Spoken answer needs work</summary>'+j.spoken_answer.findings.map(f=>'<p>'+esc(f.evidence)+' '+esc(f.repair)+'</p>').join('')+'</details>'
+  if(j.listening){
+    const notes=[...(j.listening.observations||[]),...(j.listening.limitations||[])]
+    details+='<details class="card"><summary>Audio review · selected MP4</summary>'+notes.map(note=>'<p>'+esc(note)+'</p>').join('')+(j.listening.defects||[]).map(d=>'<p>'+esc(d.evidence)+' '+esc(d.repair)+'</p>').join('')+'</details>'
+  }
+  if(j.speech?.findings?.length){
+    const findings=j.speech.findings.map(f=>'<p><strong>'+esc(f.line||'')+'</strong> '+esc(f.evidence||f)+'</p><p>'+esc(f.repair||'')+'</p>').join('')
+    details+='<div class="card"><h3>Voice review</h3>'+findings+'</div>'
+  }
+  const board=j.latest_editor||j.editor
+  if(board?.approved===false && board.findings?.length){
+    details+='<div class="card"><h3>Storyboard review</h3>'+board.findings.map(f=>'<p><strong>'+esc(f.timestamp)+'</strong> '+esc(f.evidence)+'</p><p>'+esc(f.repair)+'</p>').join('')+'</div>'
+  }
+  if(j.latest_editor && j.editor?.approved===false && j.editor.findings?.length){
+    details+='<details class="card"><summary>Earlier storyboard feedback</summary>'+j.editor.findings.map(f=>'<p>'+esc(f.timestamp)+' · '+esc(f.evidence)+'</p>').join('')+'</details>'
+  }
+  if(j.speech?.differences?.length) details+='<div class="card"><h3>Pronunciation check</h3>'+j.speech.differences.map(item=>'<p>Script “'+esc(item.expected.join(' '))+'” · Heard “'+esc(item.heard.join(' '))+'”</p>').join('')+'</div>'
+  if(j.assumptions.length) details+='<div class="card"><details><summary>Assumptions</summary>'+[...new Set(j.assumptions)].map(a=>'<p>'+esc(a)+'</p>').join('')+'</details></div>'
+  details+='<div class="card"><h3>Run details</h3><details><summary>Agent activity</summary>'+j.history.map(e=>'<p>'+esc(labels[e.role]||'Board repair')+' · '+esc(e.message)+'</p>').join('')+'</details><details><summary>Production files</summary><div class="tools">'+Object.keys(files).filter(n=>!n.endsWith('.mp4')&&!n.endsWith('.mp3')&&!n.endsWith('.zip')).map(n=>download(n,n)).join('')+'</div></details><p>'+(j.expires?'Expires '+new Date(j.expires*1000).toLocaleString():'Kept until 24 hours after your first download.')+'</p><div class="tools">'+(j.status==='failed'?'<button id="retry">Retry</button>':'')+(j.status!=='running'?'<button id="remove">Delete project</button>':'')+'</div></div>'
+  const selected=hasCut&&done
+  $('#details').innerHTML=selected?'<details class="production"><summary>Production details</summary>'+details+'</details>':details
+  $('.workspace').classList.toggle('finished',selected)
+  if($('#remove')) $('#remove').onclick=()=>{if(confirm('Delete this project and all its files?'))action('delete')}
+  if($('#retry')) $('#retry').onclick=()=>action('retry')
+  if(['approved','needs_visual_review'].includes(j.status)&&hasCut&&j.review){
+    const opening=document.createElement('button')
+    opening.textContent=j.revision?'Open revised episode':'Rewrite title and opening'
+    opening.onclick=()=>{opening.disabled=true;action('opening')}
+    $('#details').append(opening)
+  }
+  if(j.status==='quality_blocked'&&hasCut&&j.review){
+    const improve=document.createElement('button')
+    improve.className='primary'
+    improve.textContent=j.revision?'Open improved version':'Improve draft'
+    improve.onclick=()=>{improve.disabled=true;action('improve')}
+    $('#details').append(improve)
+  }
+  if(j.status==='quality_blocked'&&!hasCut){
+    if(!j.review){
+      const retry=document.createElement('button')
+      retry.className='primary'
+      retry.textContent='Retry production'
+      retry.onclick=()=>{retry.disabled=true;action('retry')}
+      $('#preview').append(retry)
+    }
+    const revise=document.createElement('button')
+    revise.textContent='Revise brief'
+    revise.onclick=()=>{
+      sessionStorage.setItem('revise',j.topic)
+      location.assign('./')
+    }
+    $('#preview').prepend(revise)
+  }
+}
+async function refresh(){
+  try{
+    const j=await request('api/jobs/'+id)
+    if(!current||current.revision_message!==j.revision_message||current.status!==j.status||current.message!==j.message||episodeTitle(current)!==episodeTitle(j)||current.history.length!==j.history.length||Object.keys(current.files).length!==Object.keys(j.files).length){
+      if(current?.winner!==j.winner) chosen=j.winner||1
+      current=j
+      render(j)
+    }else current=j
+    if(j.revision_message||['running','queued'].includes(j.status)) timer=setTimeout(refresh,3500)
+  }catch(e){fail(e);timer=setTimeout(refresh,12000)}
+}
+async function init(){
+  if(location.hash.length>1){
+    await request('session',location.hash.slice(1))
+    history.replaceState(null,'',location.pathname+location.search)
+  }
+  const [health,jobs]=await Promise.all([request('health'),request('api/jobs')])
+  const previousVoice=localStorage.getItem('studio-language')
+  const firstRohitVisit=!localStorage.getItem('studio-rohit-enabled')
+  await voiceStatus()
+  await parlerStatus()
+  if(!$('#rohit').hidden){
+    if(firstRohitVisit||previousVoice==='rohit'||url.searchParams.get('voice')==='rohit')setLanguage('rohit')
+    localStorage.setItem('studio-rohit-enabled','1')
+  }
+  if(url.searchParams.has('parler'))$('#parler-dialog').showModal()
+  if(url.searchParams.has('voice')&&url.searchParams.get('voice')!=='rohit')$('#voice-dialog').showModal()
+  $('#health').textContent=health.ready?'Studio online':'Worker offline'
+  $('.status').classList.toggle('online',health.ready)
+  $('#count').textContent=jobs.length||''
+  if(!id&&!library&&sessionStorage.getItem('revise')){
+    $('#topic').value=sessionStorage.getItem('revise')
+    $('#topic').oninput()
+    sessionStorage.removeItem('revise')
+  }
+  $('#compose').hidden=!!(library||id)
+  $('#panel').hidden=!id
+  $('#library').hidden=!library
+  $(library?'#runs':'#new').classList.add('active')
+  if(id){refresh();setInterval(clock,1000)}
+  else if(library) $('#list').innerHTML=rows(jobs)||'<p>Start a new episode in Studio.</p>'
+  else if(jobs.length) $('#recent').innerHTML='<h2>Recent runs</h2>'+rows(jobs.slice(0,3))
+}
+init().catch(e=>{fail(e);$('#compose').hidden=true})

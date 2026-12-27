@@ -1,0 +1,553 @@
+import unittest, tempfile, copy, time, json
+from pathlib import Path
+from unittest.mock import patch
+import media, worker, studio
+import cinema, render, mix, listening
+
+class Contracts(unittest.TestCase):
+    def setUp(self):
+        self.story=media.load(Path('pilot.json'))
+        self.timed=media.load(Path('fixture/storyboard.json'))
+    def test_duration_and_gaps(self):
+        media.timing(self.timed)
+        for n in (1440,1441):
+            beats=copy.deepcopy(self.timed)
+            beats[-1]['end_frame']=n
+            with self.assertRaises(ValueError): media.timing(beats)
+        for delta in [-1,1]:
+            beats=copy.deepcopy(self.timed)
+            beats[2]['start_frame']+=delta
+            with self.assertRaises(ValueError): media.timing(beats)
+    def test_missing_ledger_and_placeholders(self):
+        media.validate(self.story)
+        self.story['beats'][1]['ids']=['invented']
+        with self.assertRaises(ValueError): media.validate(self.story)
+    def test_presenter_without_prop(self):
+        self.story['beats'][-1].update(camera_mode='presenter',prop='none')
+        media.validate(self.story)
+        self.story['beats'][-1]['camera_mode']='insert'
+        with self.assertRaises(ValueError): media.validate(self.story)
+    def test_visual_may_reuse_verified_evidence(self):
+        beat=self.story['beats'][0]
+        source=next(c for c in self.story['claims'] if c['id'] not in beat['ids'])
+        source['claim']+=' The wait was twelve hours.'
+        beat['screen']='12 hours'
+        beat['visual_ids']=[*beat['ids'],source['id']]
+        media.validate(self.story)
+        beat['visual_ids'].append('unknown')
+        with self.assertRaisesRegex(ValueError,'Unverified visual source'): media.validate(self.story)
+        beat['visual_ids']=[source['id']]
+        with self.assertRaisesRegex(ValueError,'Unverified visual source'): media.validate(self.story)
+    def test_spoken_answer_uses_only_dialogue(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run=object.__new__(worker.Run)
+            run.path=Path(folder)
+            self.story['title']='Why is the reply slow?'
+            self.story['language']='english'
+            self.story['beats'][0]['screen']='Only on screen'
+            result={'approved':True,'answer':'Only on screen','answer_beat':0}
+            with patch.object(run,'agent',return_value=result) as agent:
+                with self.assertRaisesRegex(ValueError,'verbatim'):
+                    run.check_narration(self.story)
+                dialogue=agent.call_args.args[1]
+                self.assertEqual(set(dialogue),{'language','title','dialogue'})
+                self.assertNotIn('Only on screen',str(dialogue))
+                result['answer']=self.story['beats'][0]['text']
+                self.assertTrue(run.check_narration(self.story)['approved'])
+    def test_speech_pickup_preserves_presenter(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run=object.__new__(worker.Run)
+            run.path=Path(folder)
+            run.context={}
+            self.story['language']='english'
+            for beat in self.story['beats']:
+                beat.update(prop='none',camera_mode='presenter')
+            correction={'replacements':[{'beat':0,'text':'My phone still keeps me waiting.','speed':1.0}]}
+            with patch.object(run,'agent',side_effect=[correction,{'approved':True}]):
+                run.revise_speech(self.story,{'defects':[{'beat':0}]},None,'payoff')
+            self.assertTrue(all(b['camera_mode']=='presenter' for b in self.story['beats']))
+            media.validate(self.story)
+    def test_listening_samples_target_uncertain_lines_and_refresh_on_new_audio(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            media.save(path/'storyboard.json',self.timed)
+            media.save(path/'speech-check.json',{'findings':[{'line':'Beat 3: disputed','severity':'pronunciation_check'}]})
+            movie=path/'cut1.mp4'
+            movie.write_bytes(b'first')
+            with patch('listening.listen',side_effect=lambda movie,window:dict(window,heard='test')) as listener:
+                report=listening.inspect(path,1,lambda i,n:None)
+                self.assertEqual([c['beat'] for c in report['samples']],[0,2,len(self.timed)-1])
+                listening.inspect(path,1,lambda i,n:None)
+                self.assertEqual(listener.call_count,3)
+                movie.write_bytes(b'changed')
+                listening.inspect(path,1,lambda i,n:None)
+                self.assertEqual(listener.call_count,6)
+    def test_episode_title_replaces_default_branding(self):
+        def headings(title='',series=''):
+            calls=[]
+            canvas=media.Image.new('RGB',(720,1280))
+            cinema.title(canvas,'What changed?','macro',lambda draw,text,*args,**kw:calls.append(text),
+                         render.font,opening_title=title,series=series)
+            return calls
+        self.assertEqual(headings('Why is my phone slow?'),['Why is my phone slow?','What changed?'])
+        self.assertEqual(headings('What changed?'),['What changed?'])
+        self.assertEqual(headings(),['What changed?'])
+        self.assertEqual(headings(series='Android Lab'),['Android Lab','What changed?'])
+    def test_overlong_title_uses_a_readable_alternative(self):
+        story={'title':'A'*56,'titles':['A'*56,'Why did the phone freeze?','A short option']}
+        worker.validate_title(story)
+        self.assertEqual(story['title'],'Why did the phone freeze?')
+        story.update(title='A'*56,titles=['A'*56,'B'*56,'C'*56])
+        with self.assertRaises(ValueError): worker.validate_title(story)
+    def test_selected_cut_includes_shared_and_unscoped_defects(self):
+        issues=[{'version':1},{'versions':[1,2]},{'version':2},{'severity':'major'}]
+        self.assertEqual(worker.selected_defects({'defects':issues},2),issues[1:])
+        self.assertEqual(worker.selected_defects({'defects':issues},1),[issues[0],issues[1],issues[3]])
+    def test_explicit_caveat(self):
+        self.story['beats'][4]['text']='Faster results aren’t guaranteed.'
+        self.story['beats'][4]['screen']='No speed guarantee'
+        media.validate(self.story)
+        self.story['beats'][4]['text']='Faster results guaranteed.'
+        with self.assertRaises(ValueError): media.validate(self.story)
+    def test_reuse_only_matching_speech_timing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            wav=path/'beat0.wav'
+            wav.write_bytes(b'same recording')
+            beat={'speech':'नमस्ते','text':'Namaste'}
+            segment={'expected':beat['speech'],'display':beat['text'],'heard':'नमस्ते'}
+            media.save(path/'beat0.json',{'words':['Namaste']})
+            media.save(path/'beat0.recognition',{'audio':media.hashlib.sha256(wav.read_bytes()).hexdigest(),'segment':segment})
+            with patch('faster_whisper.WhisperModel',side_effect=ValueError('new decode required')):
+                self.assertEqual(media.mixed_timing(path,[beat]),[segment])
+                with self.assertRaisesRegex(ValueError,'new decode required'):
+                    media.mixed_timing(path,[dict(beat,text='Changed')])
+                wav.write_bytes(b'new recording')
+                with self.assertRaisesRegex(ValueError,'new decode required'):
+                    media.mixed_timing(path,[beat])
+    def test_spoken_alias(self):
+        self.story['beats'][0].update(text='Cue Bee is waiting.',screen='QB')
+        self.assertEqual(media.pronunciations(self.story,{'pronunciation':{'QB':'Cue Bee, pronounced as written'}}),{'Cue Bee':'QB'})
+        cues=[{'term':'QB','speech':'क्यू बी','cue':'Say both letters'}]
+        self.assertEqual(media.pronunciations(self.story,{'pronunciation':cues}),{})
+        self.story['beats'][1]['ids']=['Q1']
+        self.story['beats'][-1]['screen']='Get [APP NAME]'
+        with self.assertRaises(ValueError): media.validate(self.story)
+    def test_question_limit(self):
+        packet={'answers':{},'assumptions':[]}
+        q=lambda n:dict(question=str(n),why_material='Changes audience',default_if_unanswered='Students')
+        for n in (0,1,2):
+            self.assertEqual(len(worker.question_set(packet,'writer',{'questions':[q(n),q(n)]})),1)
+        self.assertEqual(worker.question_set(packet,'writer',{'questions':[q(3)]}),[])
+        self.assertEqual(len(packet['assumptions']),1)
+    def test_envelope(self):
+        valid=dict(schema_version=1,status='complete',questions=[],artifacts=[],assumptions=[],handoff={})
+        worker.validate_response(valid)
+        for key in valid:
+            with self.assertRaises(Exception): worker.validate_response({k:v for k,v in valid.items() if k!=key})
+    def test_review_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            studio.write(p/'packet.json',dict(answers={},assumptions=[]))
+            studio.write(p/'state.json',dict(history=[]))
+            response=dict(schema_version=1,status='complete',questions=[],artifacts=[],assumptions=[],handoff={})
+            with patch('worker.invoke',return_value=response) as invoke,patch('studio.DATA',p):
+                for _ in range(2):
+                    run=worker.Run(p)
+                    run.agent('review')
+                    run.agent('comparison')
+                self.assertEqual(invoke.call_count,2)
+    def test_score(self):
+        report={'scores':{k:4 for k in worker.CRITERIA}}
+        self.assertEqual(worker.score(report),4)
+        report['scores']['hook']=6
+        with self.assertRaises(ValueError): worker.score(report)
+    def test_hinglish_caveat(self):
+        story=media.load(Path('hinglish-pilot.json'))
+        media.validate(story)
+        story['beats'][4]['text']='Faster replies ki guarantee hai.'
+        with self.assertRaises(ValueError): media.validate(story)
+    def test_cinematic_framing(self):
+        for mode in ('wide','macro','reverse','insert','presenter'):
+            for pos in (0,.5,1):
+                actor,prop=cinema.layout(mode,pos)
+                if prop:
+                    x,y,scale=prop
+                    self.assertGreaterEqual(x-140*scale,10)
+                    self.assertLessEqual(x+140*scale,710)
+                    self.assertGreaterEqual(y-220*scale,284)
+                    self.assertLessEqual(y+220*scale,965)
+                if actor and prop: self.assertNotEqual(actor[0],prop[0])
+    def test_caption_numbers_and_missing_words(self):
+        text='Base model ke weights four bits mein store hote hain.'
+        words=[dict(text=word,start=i/3,end=(i+1)/3) for i,word in enumerate(text.split())]
+        beat=dict(text=text,words=words,end_frame=120)
+        story=dict(language='hinglish',beats=[beat])
+        with tempfile.TemporaryDirectory() as path:
+            captions=media.write_captions(Path(path),story)
+            self.assertTrue(any('four bits' in caption['text'] for caption in captions))
+            self.assertEqual(' '.join(c['text'] for c in captions),text)
+            beat['words'].pop()
+            with self.assertRaises(ValueError): media.write_captions(Path(path),story)
+    def test_critic_correction_requires_second_verdict(self):
+        run=worker.Run.__new__(worker.Run)
+        story=copy.deepcopy(self.story)
+        story['language']='english'
+        original=copy.deepcopy(story['beats'][1:])
+        feedback={'findings':[dict(line='Beat 1 — opening',severity='blocker')],
+                  'corrected_lines':['The result came early.']}
+        with patch.object(run,'agent',return_value={'approved':True}) as critic:
+            run.repair_rejected_lines(story,feedback,'payoff')
+            critic.assert_called_once()
+        self.assertEqual(story['hook'],feedback['corrected_lines'][0])
+        self.assertEqual(original,story['beats'][1:])
+        with patch.object(run,'agent',return_value={'approved':False,'findings':['Unclear']}):
+            with self.assertRaises(worker.Block):run.repair_rejected_lines(story,feedback,'payoff')
+    def test_critic_line_numbers(self):
+        for line in (1,'1. Opening','Beat 1 — opening'):
+            self.assertEqual(worker.finding_beat({'line':line}),0)
+        self.assertEqual(worker.finding_beat({'beat':0}),0)
+        self.assertIsNone(worker.finding_beat({'line':'Opening'}))
+        beats=[{'text':'Original sentence.'},{'text':'A different ending.'}]
+        self.assertEqual(worker.finding_beat({'line':'Beat 1 · A different ending.'},beats),1)
+    def test_voice_pickup_rebinds_scene_cues(self):
+        before={'prop':'phone','camera_mode':'wide','scene':{'mode':'cards','change_word':3,'pulse_words':[1,3]},
+                'words':[{'text':w} for w in 'The old status changed'.split()]}
+        after={'prop':'phone','words':[{'text':w} for w in 'The status changed'.split()]}
+        worker.preserve_scene(before,after)
+        self.assertEqual(after['scene']['change_word'],2)
+        self.assertEqual(after['scene']['pulse_words'],[2])
+        self.assertEqual(before['scene']['change_word'],3)
+    def test_two_card_visual(self):
+        beat=dict(prop='phone',label='Example',scene={'mode':'cards','rows':['First item','Second item']})
+        frame=render.scene_graphic(beat,.5,0,False)
+        self.assertNotEqual(frame.crop((0,0,280,160)).tobytes(),frame.crop((0,160,280,320)).tobytes())
+        beat['scene']['rows'][1]='123'
+        with self.assertRaises(ValueError): render.scene_graphic(beat,.5,0,False)
+    def test_comparison_preserves_units_and_ignores_non_numeric_labels(self):
+        self.assertEqual(render.comparison_values('42 ms vs 7 ms'),['42 ms','7 ms'])
+        self.assertEqual(render.comparison_values('8 GB → 2 GB'),['8 GB','2 GB'])
+        self.assertIsNone(render.comparison_values('First input vs output'))
+        self.assertIsNone(render.comparison_values('Version 1 vs unknown'))
+        canvas=media.Image.new('RGB',(720,1280))
+        render.comparison_plate(canvas,['42 ms','7 ms'])
+        self.assertEqual(canvas.getpixel((108,380)),(255,253,247))
+        self.assertEqual(canvas.getpixel((108,620)),(245,167,126))
+    def test_visual_change_follows_word(self):
+        beat=dict(prop='phone',label='Result',start_frame=90,end_frame=210,
+                  words=[{'start':3.2},{'start':4.6},{'start':5.5}],
+                  scene=dict(mode='cards',rows=['Original','Pending'],rows_after=['Original','Complete'],change_word=1))
+        self.assertIn(138,render.review_frames(beat))
+        self.assertIn(150,render.review_frames(beat))
+        beat['scene']=render.scene_timing(beat)
+        first=render.scene_graphic(beat,.39,0,False)
+        second=render.scene_graphic(beat,.4,0,False)
+        self.assertEqual(first.crop((0,0,280,165)).tobytes(),second.crop((0,0,280,165)).tobytes())
+        self.assertNotEqual(first.tobytes(),second.tobytes())
+        beat['scene']['change_word']=9
+        with self.assertRaises(ValueError): render.scene_timing(beat)
+    def test_review_samples_cross_shot_boundaries(self):
+        beat=dict(start_frame=96,end_frame=270,words=[{'start':6.52}],
+                  scene=dict(switch_word=0),effects=[dict(type='tap',word=0)])
+        frames=render.review_frames(beat)
+        self.assertTrue({96,150,195,196,240,269}.issubset(frames))
+    def test_illustrative_number_requires_spoken_match(self):
+        beat=dict(text='Chaar baje',screen='4 baje',label='Result')
+        media.spell_example_numbers(beat)
+        self.assertEqual(beat['screen'],'Chaar baje')
+        beat.update(screen='5 baje')
+        media.spell_example_numbers(beat)
+        self.assertEqual(beat['screen'],'5 baje')
+    def test_numbers_in_claims_match_whole_quantities(self):
+        self.assertEqual(media.claim_numbers('Two hours and twelve minutes, forty jobs, one hundred and sixty-six runs, exit code zero.'),{2,12,40,166,0})
+        self.assertEqual(media.claim_numbers('An estimate of eight to twelve hours and 118 configurations.'),{8,12,118})
+        beat=self.story['beats'][0]
+        claim=next(c for c in self.story['claims'] if c['id'] in beat['ids'])
+        claim['claim']='Two hours and twelve minutes for forty jobs.'
+        beat.update(screen='2h 12m',label='40 jobs')
+        media.validate(self.story)
+        beat.update(label='4 jobs')
+        with self.assertRaisesRegex(ValueError,'unsupported screen numbers'): media.validate(self.story)
+    def test_english_recognition_preserves_numbers_and_negatives(self):
+        expected='Forty runs, eight to twelve hours, exit code zero, one hundred and sixty-six experiments. Trainer dot train.'
+        heard='40 runs, 8 to 12 hours, exit code 0, 166 experiments. trainer.train.'
+        self.assertEqual(media.normalized_english(expected,{}),media.normalized_english(heard,{}))
+        self.assertNotEqual(media.normalized_english(expected,{}),media.normalized_english(heard.replace('40','4'),{}))
+        self.assertNotEqual(media.normalized_english('The run did not fail',{}),media.normalized_english('The run did fail',{}))
+        self.assertNotEqual(media.normalized_english('AI can help',{}),media.normalized_english('I can help',{}))
+        self.assertEqual(media.normalized_english('We have two GPUs',{}),['we','have','2','gpus'])
+        self.assertNotEqual(media.normalized_english('We have two GPUs',{}),media.normalized_english('We have to GPUs',{}))
+        self.assertEqual(media.normalized_english('one hundred and sixteen',{}),['116'])
+        self.assertEqual(media.normalized_english('I tried two different settings',{}),media.normalized_english('I tried 2 different settings',{}))
+        self.assertEqual(media.normalized_english('model dot generate',{}),media.normalized_english('model.generate',{}))
+    def test_end_hold_preserves_voice_and_resolves_effect(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            beats=[]
+            for i in range(3):
+                start=i*2
+                beats.append(dict(text='Check',start_frame=start*30,end_frame=(start+2)*30,fps=30,
+                    words=[dict(text='Check',start=start+1,end=start+1.5)],
+                    visemes=[dict(text='aa',start=start+1,end=start+1.5)]))
+            beats[1].update(scene=dict(rows_after=['A','B'],change_word=0),effects=[dict(type='tap',at=.4)])
+            original=np.zeros(6*media.RATE)
+            original[7200:30000]=3000
+            original[5*media.RATE:]=4500
+            mix.apply(path,original,beats,leveled=True)
+            media.save(path/'audio.json',{'duration':6})
+            story=dict(beats=beats)
+            media.finish_timing(path,story)
+            self.assertAlmostEqual(media.load(path/'audio.json')['sfx'][0]['at'],3)
+            self.assertEqual(beats[1]['end_frame'],beats[2]['start_frame'])
+            self.assertGreaterEqual(beats[1]['end_frame']-90,98)
+            self.assertEqual(beats[2]['words'][0]['start'],beats[2]['start_frame']/30+1)
+            with media.wave.open(str(path/'narration.wav')) as f:
+                corrected=f.readframes(f.getnframes())
+            self.assertEqual(corrected[-2*media.RATE:],original.astype('<i2').tobytes()[-2*media.RATE:])
+            end=beats[-1]['end_frame']
+            media.finish_timing(path,story)
+            self.assertEqual(beats[-1]['end_frame'],end)
+    def test_effects_are_separate_from_narration(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as folder:
+            speech=np.zeros(24000)
+            speech[7200:21000]=12000*np.sin(np.arange(13800)*.13)
+            beat=dict(start_frame=0,end_frame=30,fps=30,words=[dict(text='Hello',start=.3,end=.8)],
+                      effects=[dict(type='tap',at=.04),dict(type='tap',at=.18)])
+            report=mix.apply(Path(folder),speech,[beat])
+            self.assertEqual(report['narration']['lead_in'],.3)
+            self.assertEqual(report['mix']['lead_in'],.04)
+            self.assertEqual(report['mix']['clipped_samples'],0)
+            self.assertEqual([event['at'] for event in report['effects']],[.04,.18])
+    def test_headline_with_arrow(self):
+        image=render.Image.new('RGB',(720,1280))
+        render.aligned(render.ImageDraw.Draw(image),'Start → Finish',media.ZONES['headline'],68)
+        self.assertIsNotNone(image.getbbox())
+        with self.assertRaises(ValueError):
+            render.aligned(render.ImageDraw.Draw(image),'\U0010ffff',media.ZONES['headline'],68)
+    def test_subtitle_spans_and_sentence_breaks(self):
+        text='I checked the log. I ran trainer dot train. A I works!'
+        words=[dict(text=w,start=i*.2,end=i*.2+.18) for i,w in enumerate(text.split())]
+        beat=dict(text=text,end_frame=100,words=words)
+        with tempfile.TemporaryDirectory() as path:
+            folder=Path(path)
+            result=media.write_captions(folder,dict(beats=[beat],pronunciations={'trainer dot train':'trainer.train()'}))
+            self.assertEqual([c['text'] for c in result],['I checked the log.','I ran trainer.train().','AI works!'])
+            cues=media.load(folder/'timing.json')['subtitle_cues']
+            self.assertEqual(cues[1]['words'][-1],dict(text='trainer.train().',start=words[6]['start'],end=words[8]['end']))
+            self.assertEqual(cues[2]['words'][1]['start'],words[-1]['start'])
+            self.assertIn('trainer.train().',(folder/'subtitles.srt').read_text())
+    def test_pronunciation_from_reveal(self):
+        story={'beats':[dict(text='Call step dot run.',screen='Start',label='Run',scene={'after_screen':'step.run()'})]}
+        self.assertEqual(media.pronunciations(story,{'pronunciation':{'step.run()':'step dot run'}}),{'step dot run':'step.run()'})
+
+    def test_anchored_mixed_language_timing(self):
+        from types import SimpleNamespace
+        heard=[SimpleNamespace(word=w,start=t,end=t+.1) for w,t in [('एक',0),('तीन',.7),('चार',1.1)]]
+        times=media.align_recognition('ek do teen chaar'.split(),'एक दो तीन चार',heard)
+        self.assertEqual(list(times[:4]),[0,.35,.7,1.1])
+
+    def test_caption_punctuation_before_letter(self):
+        text='First option, A. Next choice, B.'
+        beat=dict(text=text,end_frame=180,words=[dict(text=w,start=i,end=i+1) for i,w in enumerate(text.split())])
+        with tempfile.TemporaryDirectory() as path:
+            result=media.write_captions(Path(path),dict(language='hinglish',beats=[beat]))
+            self.assertEqual([item['text'] for item in result],['First option, A.','Next choice, B.'])
+    def test_animated_stack_and_reply_cues(self):
+        stack={'prop':'stack','label':'Frozen base'}
+        before=render.scene_graphic(stack,.15,0,False)
+        after=render.scene_graphic(stack,.72,0,False)
+        self.assertEqual(before.crop((0,220,280,440)).tobytes(),after.crop((0,220,280,440)).tobytes())
+        self.assertNotEqual(before.tobytes(),after.tobytes())
+        scene={'mode':'replies','names':['Original','Adapted'],'replies':['Send it today.','Please send it.'],
+               'first_word_at':1,'full_reply_at':2}
+        beat={'prop':'timer','label':'Replies','scene':scene,'start_frame':0,'end_frame':120,
+              'words':[{'start':s} for s in (0,1.5,2.5)]}
+        frames=[render.scene_graphic(beat,t,0,False) for t in (.1,.3,.4,.65,.95)]
+        self.assertEqual(len(set(frame.tobytes() for frame in frames)),5)
+        clock=(85,233,195,343)
+        self.assertEqual(frames[2].crop(clock).tobytes(),frames[4].crop(clock).tobytes())
+        self.assertNotEqual(frames[0].crop(clock).tobytes(),frames[1].crop(clock).tobytes())
+    def test_mix(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as folder:
+            speech=np.zeros(24000)
+            speech[7200:21000]=20000*np.sin(np.arange(13800)*.13)
+            report=mix.apply(Path(folder),speech,[{'words':[{'text':'Hello?','start':.3,'end':.8}]}])
+            self.assertEqual(report['mix']['clipped_samples'],0)
+            self.assertAlmostEqual(report['mix']['lead_in'],.3,places=2)
+    def test_review_repair_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            data=copy.deepcopy(self.story)
+            media.save(path/'storyboard.json',data['beats'])
+            for name in ('cut1.mp4','cut2.mp4','narration.mp3'):
+                (path/name).write_bytes(b'x')
+            for n in (1,2): media.Image.new('RGB',(2520,640)).save(path/f'board{n}.png')
+            report={'scores':{k:4 for k in worker.CRITERIA},'defects':[{'severity':'high'}],
+                    'repair':{'shot':0,'screen':'Phone AI?','label':'On device','prop':'phone',
+                              'scene':{'prop':'phone','mode':'single','poses':[0,4]}}}
+            compared={'scores':{k:4 for k in worker.CRITERIA},'best_version':2}
+            run=object.__new__(worker.Run)
+            run.path=path
+            film=type('Film',(),{'beats':data['beats']})()
+            media.save(path/'speech-check.json',{'verified':True})
+            with patch.object(run,'listen_selected',return_value={'approved':True}) as listener,patch.object(run,'render') as render_mock,patch.object(run,'review',side_effect=[report,compared]) as reviewer,patch.object(run,'agent',return_value={'approved':True}),patch('worker.Film') as film_type,patch('worker.state') as state:
+                film_type.return_value.frame.return_value=media.Image.new('RGB',(720,1280))
+                data['beats'][0].update(start_frame=0,end_frame=90)
+                run.finish(film,data)
+                self.assertEqual(render_mock.call_count,2)
+                self.assertEqual(reviewer.call_count,2)
+                listener.assert_called_once_with(2)
+                self.assertEqual(state.call_args.kwargs['winner'],2)
+                self.assertTrue((path/'both.zip').exists())
+    @unittest.skipUnless(Path('fixture/cut1.mp4').exists(),'Full local render fixture required')
+    def test_artifacts(self):
+        for name in ['narration.wav','narration.mp3','voice.json','storyboard.json','timing.json','subtitles.srt','board1.png','performance.mp4','cut1.mp4','checks1.json','speech-check.json','Bit.blend']:
+            self.assertGreater((Path('fixture')/name).stat().st_size,0)
+        self.assertEqual(media.load(Path('fixture/speech-check.json'))['differences'],[])
+
+class Portal(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root=Path(self.tmp.name)
+        self.data=root
+        (root/'access').write_text('test-token')
+        (root/'runs').mkdir()
+        for key,value in [('DATA',root),('RUNS',root/'runs')]:
+            p=patch.object(studio,key,value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.client=studio.app.test_client()
+        self.h={'X-Studio':'1'}
+    def test_voice_selection(self):
+        self.client.set_cookie('studio','test-token')
+        data={'topic':'voice test','language':'hinglish','voice':'male'}
+        result=self.client.post('/api/jobs',data=data,headers=self.h)
+        self.assertEqual(result.status_code,201)
+        packet=studio.read(studio.RUNS/result.json['id']/'packet.json')
+        self.assertEqual((packet['language'],packet['voice']),('hinglish','male'))
+        for voice in ('eric','../male','unknown'):
+            result=self.client.post('/api/jobs',data=dict(data,voice=voice),headers=self.h)
+            self.assertEqual(result.status_code,400)
+    def test_default_hinglish_voice(self):
+        self.client.set_cookie('studio','test-token')
+        studio.write(self.data/'parler-status.json',{'status':'ready'})
+        result=self.client.post('/api/jobs',data={'topic':'demo','language':'hinglish'},headers=self.h)
+        self.assertEqual(result.status_code,201)
+        self.assertEqual(result.json['voice'],'rohit')
+    def test_improve_keeps_evidence_and_reuses_job(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked')
+        story=media.load(Path('pilot.json'))
+        story.update(voice='eric')
+        studio.write(path/'story.json',story)
+        studio.write(path/'review.json',{'defects':[{'evidence':'Unclear action'}]})
+        studio.write(path/'speech-check.json',{'verified':True})
+        studio.write(path/'research.json',{'claims':story['claims']})
+        (path/'beat0.wav').write_bytes(b'sample')
+        url='/api/jobs/'+path.name+'/improve'
+        revision=self.client.post(url,headers=self.h)
+        self.assertEqual(revision.status_code,201)
+        self.assertEqual(self.client.post(url,headers=self.h).json['id'],revision.json['id'])
+        new_path=studio.RUNS/revision.json['id']
+        self.assertEqual(studio.read(new_path/'draft.json')['review']['defects'][0]['evidence'],'Unclear action')
+        self.assertEqual((new_path/'beat0.wav').read_bytes(),b'sample')
+        self.assertEqual(studio.read(path/'state.json')['status'],'quality_blocked')
+        self.assertFalse((new_path/'review.json').exists())
+    def test_rewrite_opening_keeps_source_and_invalidates_timing_review(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        story=media.load(Path('pilot.json'))
+        story.update(voice='eric')
+        studio.write(path/'story.json',story)
+        studio.write(path/'review.json',{'defects':[]})
+        studio.write(path/'speech-check.json',{'verified':True})
+        studio.write(path/'research.json',{'claims':story['claims']})
+        studio.state(path,status='needs_visual_review')
+        studio.write(path/'critic-measured.json',{'approved':True})
+        opening=self.client.post('/api/jobs/'+path.name+'/opening',headers=self.h,json={'notes':'Show the problem first'})
+        self.assertEqual(opening.status_code,201)
+        revised=studio.RUNS/opening.json['id']
+        self.assertEqual(studio.read(revised/'draft.json')['opening'],'Show the problem first')
+        self.assertFalse((revised/'critic-measured.json').exists())
+        self.assertEqual(studio.read(path/'state.json')['status'],'needs_visual_review')
+    def test_remake_is_idempotent_and_keeps_original(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        story=media.load(Path('pilot.json'))
+        story.update(voice='eric')
+        studio.write(path/'story.json',story)
+        studio.write(path/'review.json',{'defects':[]})
+        studio.write(path/'speech-check.json',{'verified':True})
+        studio.write(path/'research.json',{'claims':story['claims']})
+        studio.state(path,status='needs_visual_review')
+        (path/'cut1.mp4').write_bytes(b'original')
+        url='/api/jobs/'+path.name+'/remake'
+        remake=self.client.post(url,headers=self.h)
+        self.assertEqual(remake.status_code,201)
+        self.assertEqual(self.client.post(url,headers=self.h).json['id'],remake.json['id'])
+        self.assertEqual(studio.read(path/'state.json')['remake'],remake.json['id'])
+        self.assertEqual((path/'cut1.mp4').read_bytes(),b'original')
+        self.assertTrue(studio.read(studio.RUNS/remake.json['id']/'draft.json')['remake'])
+    def test_material_audio_defect_queues_one_targeted_retry(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        story=media.load(Path('pilot.json'))
+        story.update(voice='eric')
+        studio.write(path/'story.json',story)
+        studio.write(path/'speech-check.json',{'verified':True})
+        studio.write(path/'research.json',{'claims':story['claims']})
+        report={'scores':{k:4 for k in worker.CRITERIA},'defects':[]}
+        studio.write(path/'review.json',report)
+        studio.write(path/'critic-measured.json',{'approved':True})
+        (path/'cut1.mp4').write_bytes(b'original')
+        (path/'beat0.wav').write_bytes(b'unchanged')
+        (path/'beat0.source').write_text('voice cache key')
+        run=worker.Run(path)
+        verdict={'approved':False,'defects':[{'beat':1,'evidence':'Missing negation','repair':'Repeat the condition'}]}
+        with patch.object(run,'listen_selected',return_value=verdict):
+            run.select(report,1,[])
+            run.select(report,1,[])
+        state=studio.read(path/'state.json')
+        self.assertEqual(state['status'],'quality_blocked')
+        self.assertEqual(len(studio.jobs()),2)
+        child=studio.RUNS/state['revision']
+        self.assertTrue(studio.read(child/'draft.json')['audio_retry'])
+        self.assertEqual(studio.read(child/'draft.json')['review'],verdict)
+        self.assertEqual((child/'beat0.source').read_text(),'voice cache key')
+        self.assertFalse((child/'critic-measured.json').exists())
+        self.assertEqual((path/'cut1.mp4').read_bytes(),b'original')
+    def test_parler_setup(self):
+        self.assertEqual(self.client.get('/api/parler').status_code,401)
+        self.client.set_cookie('studio','test-token')
+        self.assertEqual(self.client.post('/api/parler',data={'token':'bad'},headers=self.h).status_code,400)
+        self.assertEqual(self.client.post('/api/jobs',data={'topic':'demo','voice':'rohit','language':'hinglish'},headers=self.h).status_code,409)
+        self.assertEqual(self.client.get('/api/parler/sample').status_code,404)
+    def test_private(self):
+        self.assertEqual(self.client.get('/api/jobs').status_code,401)
+        self.assertEqual(self.client.post('/session',data='invalid').status_code,403)
+        self.client.set_cookie('studio','test-token')
+        self.assertEqual(self.client.post('/api/jobs',data={'topic':'test'}).status_code,403)
+        r=self.client.post('/api/jobs',data={'topic':'test'},headers=self.h)
+        self.assertEqual(r.status_code,201)
+        p=studio.RUNS/r.json['id']
+        (p/'cut1.mp4').write_bytes(b'video')
+        studio.state(p,status='quality_blocked')
+        url='/'+self.client.get('/api/jobs/'+p.name).json['files']['cut1.mp4']
+        self.client.get(url).close()
+        self.assertNotIn('expires',studio.read(p/'state.json'))
+        self.client.get(url+'?download=1').close()
+        self.assertAlmostEqual(studio.read(p/'state.json')['expires']-time.time(),86400,delta=2)
+        studio.state(p,expires=0)
+        studio.cleanup()
+        self.assertFalse(p.exists())
+
+if __name__=='__main__': unittest.main()

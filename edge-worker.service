@@ -1,0 +1,21 @@
+[Unit]
+Description=One-Minute Edge production worker
+After=network-online.target
+[Service]
+User=edge-studio
+Group=edge-studio
+WorkingDirectory=/opt/edge-studio
+Environment=STUDIO_DATA=/var/lib/edge-studio
+Environment=PATH=/opt/edge-studio/cli/bin:/opt/edge-studio/.venv/bin:/usr/bin:/bin
+Environment=OMP_NUM_THREADS=1
+ExecStart=/opt/edge-studio/.venv/bin/python worker.py
+Restart=on-failure
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/edge-studio /opt/edge-studio/models/runtime
+CPUQuota=300%
+MemoryMax=10G
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,382 @@
+import os, json, re, time, secrets, shutil, fcntl, hmac, hashlib, tempfile, zipfile
+import subprocess
+from pathlib import Path
+from contextlib import contextmanager
+from flask import Flask, request, send_file, abort, jsonify
+from itsdangerous import URLSafeTimedSerializer, BadSignature
+
+ROOT = Path(__file__).resolve().parent
+DATA = Path(os.getenv('STUDIO_DATA',ROOT/'data')).resolve()
+RUNS = DATA/'runs'
+RUNS.mkdir(parents=True,exist_ok=True)
+app = Flask(__name__,static_folder=None)
+app.config.update(MAX_CONTENT_LENGTH=12*1024*1024,MAX_FORM_MEMORY_SIZE=256*1024)
+ROLES = ['intake','research','audience','writer','critic','audio','director','artist','editor','render','review','comparison']
+TERMINAL = {'failed','quality_blocked','needs_visual_review','approved'}
+def read(path):
+    return json.loads(path.read_text())
+def write(path,data):
+    with tempfile.NamedTemporaryFile(mode='w',dir=path.parent,delete=False) as tmp:
+        json.dump(data,tmp,ensure_ascii=False,indent=2)
+    os.replace(tmp.name,path)
+
+@contextmanager
+def locked():
+    with (DATA/'state.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        yield
+
+def state(path,**fields):
+    with locked():
+        data = read(path/'state.json')
+        data.update(fields,updated=time.time())
+        write(path/'state.json',data)
+        return data
+
+def jobs():
+    return sorted((p.parent for p in RUNS.glob('*/state.json')),key=lambda p:p.stat().st_mtime,reverse=True)
+
+def runpath(id):
+    if not re.fullmatch('[a-f0-9]{32}',id) or not (RUNS/id/'state.json').is_file():
+        abort(404)
+    return RUNS/id
+
+def cleanup():
+    with locked():
+        for path in jobs():
+            info=read(path/'state.json')
+            if info.get('expires',float('inf'))<=time.time() and info['status'] in TERMINAL:
+                shutil.rmtree(path)
+
+def key():
+    return (DATA/'access').read_text().strip()
+def signer():
+    return URLSafeTimedSerializer(key(),salt='studio-media-v1')
+
+@app.before_request
+def auth():
+    if request.path in ('/','/session','/health') or request.path.startswith('/static/'):
+        return
+    if not hmac.compare_digest(request.cookies.get('studio',''),key()):
+        abort(401)
+    if request.method!='GET' and request.headers.get('X-Studio')!='1':
+        abort(403)
+
+@app.after_request
+def headers(response):
+    response.headers['Cache-Control']='private, no-store'
+    response.headers['Referrer-Policy']='no-referrer'
+    response.headers['X-Content-Type-Options']='nosniff'
+    response.headers['Content-Security-Policy']="default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    return response
+
+@app.get('/health')
+def health():
+    return {'ready':(DATA/'ready').exists() and time.time()-(DATA/'ready').stat().st_mtime<120}
+
+@app.get('/api/parler')
+def parler_status():
+    return voice_status('parler')
+
+@app.get('/api/voice')
+def voice_status(provider='voice'):
+    file=DATA/(provider+'-status.json')
+    if not file.exists(): return {'status':'setup'}
+    info=read(file)
+    if info['status']=='loading' and time.time()-file.stat().st_mtime> (2400 if provider=='parler' else 1200):
+        return {'status':'error','message':'Setup timed out. Try again.'}
+    return info
+
+@app.post('/api/parler')
+def setup_parler():
+    return setup_voice('parler')
+
+@app.post('/api/voice')
+def setup_voice(provider='voice'):
+    token=request.form.get('token','').strip()
+    if not re.fullmatch('hf_[A-Za-z0-9]{20,160}',token): abort(400)
+    with locked():
+        if voice_status(provider)['status'] in ('loading','ready'): abort(409)
+        write(DATA/(provider+'-status.json'),{'status':'loading'})
+        args=[ROOT/'parler-venv/bin/python',ROOT/'parler.py','setup'] if provider=='parler' else [ROOT/'indic-venv/bin/python',ROOT/'voice_setup.py']
+        proc=subprocess.Popen(args,
+            stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+            cwd=ROOT,start_new_session=True)
+        proc.stdin.write(token.encode())
+        proc.stdin.close()
+    return {'status':'loading'},202
+
+@app.get('/api/parler/sample')
+def parler_sample():
+    if parler_status()['status']!='ready': abort(404)
+    return send_file(DATA/'parler-sample/beat0.wav')
+
+@app.get('/api/voice/sample')
+def voice_sample():
+    if voice_status()['status']!='ready': abort(404)
+    return send_file(DATA/'audition/beat0.wav')
+
+@app.get('/')
+def index():
+    return send_file(ROOT/'static/index.html')
+
+@app.get('/static/<name>')
+def static(name):
+    if name not in ('app.js','style.css','workshop.webp','voice.mp3','male.mp3','omega.mp3','icons.svg','inter.woff2','Roboto.ttf'):
+        abort(404)
+    return send_file(ROOT/'static'/name)
+
+@app.post('/session')
+def session():
+    if not hmac.compare_digest(request.get_data(),key().encode()):
+        abort(403)
+    response=jsonify(ok=True)
+    response.set_cookie('studio',key(),secure=True,httponly=True,samesite='Strict',path='/studio/',max_age=86400*30)
+    return response
+
+@app.get('/api/jobs')
+def list_jobs():
+    results=[]
+    for p in jobs():
+        item=read(p/'state.json')
+        if (p/'story.json').exists():
+            item['title']=read(p/'story.json').get('title')
+        results.append(item)
+    return results
+
+@app.post('/api/jobs')
+def create():
+    def clean(name,limit,default=''):
+        value=request.form.get(name,'').strip() or default
+        if len(value)>limit or any(ord(c)<32 and c not in '\r\n\t' for c in value):
+            abort(400)
+        return value
+    topic=clean('topic',4000)
+    if not topic: abort(400)
+    language=clean('language',20,'english')
+    if language not in ('english','hinglish'): abort(400)
+    default_voice='eric'
+    if language=='hinglish':
+        default_voice='rohit' if parler_status()['status']=='ready' else 'indic'
+    voice=clean('voice',20,default_voice)
+    if (language,voice) not in (('english','eric'),('hinglish','indic'),('hinglish','male'),('hinglish','omega'),('hinglish','rohit')): abort(400)
+    if voice=='indic' and voice_status()['status']!='ready': abort(409)
+    if voice=='rohit' and parler_status()['status']!='ready': abort(409)
+    if voice in ('male','omega'):
+        name='hm_psi.bin' if voice=='male' else 'hm_omega.bin'
+        if not (ROOT/'models/mixed'/name).is_file(): abort(409)
+    packet=dict(topic=topic,language=language,voice=voice,audience=clean('audience',140,'Infer from topic'),goal=clean('goal',500),
+        series=clean('series',32),
+        lane=clean('lane',30,'Auto'),app=clean('app',40,'the Play Store app'),
+        offer=clean('offer',180,'curated learning, practical AI projects and interview preparation'),
+        sources=clean('sources',12000),references=clean('references',2000),target_seconds=50,
+        answers={},documents=[],assumptions=[],version=1)
+    if packet['lane'] not in ['Auto','Build','Get Hired','Level Up']: abort(400)
+    for file in request.files.getlist('files'):
+        if not file.filename: continue
+        if len(packet['documents'])>=4 or Path(file.filename).suffix.lower() not in ('.txt','.md'): abort(400)
+        raw=file.read(48001)
+        if len(raw)>48000 or b'\0' in raw: abort(400)
+        try: body=raw.decode('utf-8')
+        except UnicodeDecodeError: abort(400)
+        packet['documents'].append({'id':str(len(packet['documents'])+1),'name':Path(file.filename).name,'text':body})
+    with locked():
+        if sum(read(p/'state.json')['status'] in ('queued','running') for p in jobs())>=3: abort(429)
+        id=secrets.token_hex(16)
+        path=RUNS/id
+        path.mkdir(mode=0o700)
+        packet['run_id']=id
+        write(path/'packet.json',packet)
+        info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[])
+        write(path/'state.json',info)
+    return info,201
+
+def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False):
+    """Create a revision while the caller holds the job lock."""
+    id=p.name
+    link='remake' if remake else 'revision'
+    if info.get(link) and (RUNS/info[link]/'state.json').is_file():
+        return read(RUNS/info[link]/'state.json')
+    if audio_review is None and sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=3: abort(429)
+    packet=read(p/'packet.json')
+    story=read(p/'story.json')
+    if remake and story['voice'] in ('male','omega'):
+        story['voice']='rohit'
+    report=read(p/'comparison.json' if (p/'comparison.json').exists() else p/'review.json')
+    visual_retry=audio_review is None and not opening and (p/'review-verification.json').is_file()
+    if audio_review is not None:
+        report=audio_review
+    if visual_retry:
+        report=read(p/'review-verification.json')
+    new_id=secrets.token_hex(16)
+    path=RUNS/new_id
+    path.mkdir(mode=0o700)
+    try:
+        packet.update(run_id=new_id,voice=story['voice'],assumptions=[],asked={})
+        write(path/'packet.json',packet)
+        draft={'story':story,'review':report,'speech':read(p/'speech-check.json')}
+        if opening:
+            draft['opening']=notes
+        if remake:
+            draft['remake']=True
+            if (p/'board1.png').is_file():
+                shutil.copy(p/'board1.png',path/'previous-board.png')
+        if audio_review is not None:
+            draft['audio_retry']=True
+        if visual_retry:
+            draft['visual_retry']=True
+            for name in ('speech-pass.json','speech-check.json','audio.json','narration.wav','narration.mp3','mix.wav','mix-check.json','timing.json','subtitles.srt','storyboard.json','story.json','voice.json'):
+                if (p/name).is_file(): shutil.copy(p/name,path/name)
+        write(path/'draft.json',draft)
+        for name in ('research.json','audio-direction.json','critic-measured.json'):
+            if (opening or audio_review is not None) and name=='critic-measured.json': continue
+            if (p/name).is_file(): shutil.copy(p/name,path/name)
+        segments=draft['speech'].get('segments',[])
+        for n in range(len(story['beats'])):
+            for ext in ('wav','parler','indic','recognition','json','source'):
+                file=p/f'beat{n}.{ext}'
+                if file.is_file(): shutil.copy(file,path/file.name)
+            # Older jobs have a complete recognition report but no per-line cache.
+            cache=path/f'beat{n}.recognition'
+            wav=path/f'beat{n}.wav'
+            if not cache.exists() and wav.exists() and n<len(segments) and draft['speech'].get('verified'):
+                write(cache,dict(audio=hashlib.sha256(wav.read_bytes()).hexdigest(),segment=segments[n]))
+        now=time.time()
+        result=dict(id=new_id,topic=packet['topic'],title=story['title'],voice=packet['voice'],
+                    language=packet['language'],created=now,updated=now,status='queued',stage='writer' if opening else 'audio',
+                    message='Queued to rewrite the opening' if opening else 'Queued to improve the draft',history=[],questions=[],assumptions=[],source=id)
+        write(path/'state.json',result)
+        info[link]=new_id
+        if audio_review is not None:
+            info.update(status='quality_blocked',message='A new recording is queued for the disputed line.')
+        write(p/'state.json',info)
+        return result,201
+    except Exception:
+        shutil.rmtree(path)
+        raise
+
+def restart_script(p,info,error):
+    """Return a rejected pre-render script to the writer with the actual feedback."""
+    info.update(script_retry=info.get('script_retry',0)+1,script_error=error[:800],
+                stage='writer',status='queued',message='Revising the script from review feedback',updated=time.time())
+    info.pop('working_title',None)
+    info.pop('title',None)
+    for name in ('speech-pass.json','story.json','narration-review.json','audio.json','speech-check.json'):
+        (p/name).unlink(missing_ok=True)
+    write(p/'state.json',info)
+
+@app.post('/api/jobs/<id>/<action>')
+def action(id,action):
+    p=runpath(id)
+    with locked():
+        info=read(p/'state.json')
+        if action=='delete' and info['status']!='running':
+            shutil.rmtree(p)
+            return {'deleted':True}
+        if action=='polish' and info['status']=='needs_visual_review' and info.get('winner')==1 and not (p/'cut2.mp4').exists():
+            notes=request.get_json(silent=True)
+            if not isinstance(notes,dict) or not isinstance(notes.get('notes'),str) or not 0<len(notes['notes'])<=2000: abort(400)
+            write(p/'polish.json',notes)
+            info.update(status='queued',stage='editor',message='Preparing a second cut from the review',updated=time.time())
+            write(p/'state.json',info)
+            return info
+        if action=='remake' and info['status'] in ('needs_visual_review','approved') and (p/'review.json').is_file():
+            return queue_revision(p,info,True,'Open on the surprising result. Keep effective scenes and preserve any explicitly requested title.',remake=True)
+        opening=action=='opening' and info['status'] in ('needs_visual_review','approved')
+        if (opening or action=='improve' and info['status']=='quality_blocked') and (p/'review.json').is_file():
+            notes=''
+            if opening:
+                body=request.get_json(silent=True)
+                if not isinstance(body,dict) or not isinstance(body.get('notes',''),str) or len(body.get('notes',''))>500: abort(400)
+                notes=body.get('notes','').strip()
+            return queue_revision(p,info,opening,notes)
+        if action=='answer' and info['status']=='needs_user_input':
+            packet=read(p/'packet.json')
+            answers=request.get_json()
+            if not isinstance(answers,dict): abort(400)
+            for q in info['questions']:
+                raw=answers.get(q['question'],'')
+                if not isinstance(raw,str): abort(400)
+                value=raw.strip()
+                if not value or len(value)>1000: abort(400)
+                packet['answers'][q['question']]=value
+            write(p/'packet.json',packet)
+        elif action=='verify' and info['status']=='quality_blocked' and info.get('winner') in (1,2) and (p/'comparison.json').is_file():
+            info.update(verify_selected=True,stage='review')
+        elif action=='retry' and (info['status']=='failed' or
+                                 info['status']=='quality_blocked' and (not (p/'review.json').exists() or (p/'polish.json').exists())):
+            info.pop('production_started',None)
+            if info['status']=='quality_blocked' and info['stage'] in ('writer','feed','critic','narration','audio') and not (p/'draft.json').exists() and not (p/'cut1.mp4').exists():
+                restart_script(p,info,info['message'])
+                return info
+        elif action=='approve' and info['status']=='needs_visual_review':
+            info.update(status='approved',message='Approved by operator after playback')
+            write(p/'state.json',info)
+            return info
+        else: abort(409)
+        info.update(status='queued',questions=[],message='Queued to resume',updated=time.time())
+        write(p/'state.json',info)
+        return info
+
+@app.get('/api/jobs/<id>')
+def detail(id):
+    p=runpath(id)
+    info=read(p/'state.json')
+    revision=p/'revision-3'
+    if (revision/'state.json').is_file():
+        latest_revision=read(revision/'state.json')
+        if latest_revision['status']=='running':
+            info['revision_message']='Cut 3 · '+latest_revision['message']
+    if info['status']=='running' and info['stage']=='audio' and info.get('voice')=='rohit' and (p/'lines.json').exists():
+        lines=read(p/'lines.json')
+        completed=sum((p/f'beat{i}.parler').is_file() and (p/f'beat{i}.wav').is_file() for i in range(len(lines)))
+        info['message']=f'Rohit · {completed} of {len(lines)} lines recorded' if completed<len(lines) else 'Checking speech and timing'
+    for label,name in [('story','story.json'),('research','research-repair.json' if (p/'research-repair.json').exists() else 'research.json'),('plan','audience.json'),('review','review.json'),('comparison','comparison.json'),('checks','checks1.json'),('speech','speech-check.json'),('editor','editor.json')]:
+        if (p/name).exists(): info[label]=read(p/name)
+    if info.get('winner')==2 and (p/'checks2.json').is_file():
+        info['checks']=read(p/'checks2.json')
+    for label,name in [('spoken_answer','narration-review.json'),('listening','listening-review.json')]:
+        if (p/name).is_file(): info[label]=read(p/name)
+    if (p/'review-verification.json').is_file():
+        info['verification']=read(p/'review-verification.json')
+    revisions=[p/(name+'.json') for name in ('editor-board','editor-repair','editor-final','editor-recheck')]
+    latest=max((path for path in revisions if path.is_file()),key=lambda path:path.stat().st_mtime_ns,default=None)
+    if latest:
+        info['latest_editor']=read(latest)
+    names=['cut1.mp4','cut2.mp4','narration.mp3','board1.png','board2.png','performance.mp4','character.png','subtitles.srt','storyboard.json','speech-check.json','checks1.json','checks2.json','review.json','comparison.json','research.json','story.json','voice.json','job.log','timing.json','audio.json','audio-direction.json','both.zip','frame-manifest1.json','frame-manifest2.json']
+    names.extend(('narration-review.json','listening-review.json','listening1.json','listening2.json'))
+    if (p/'checks3.json').exists():
+        names.extend(('cut3.mp4','checks3.json','board3.png','review3.json','narration3.mp3','cuts.zip'))
+        info['checks']=read(p/'checks3.json')
+        if (p/'review3.json').exists():
+            info['comparison']=read(p/'review3.json')
+        if info.get('winner')==3:
+            info['story']=read(p/'story3.json')
+            info['speech']=read(p/'speech-check3.json')
+            info['editor']=read(revision/'editor-repair.json')
+            info.pop('latest_editor',None)
+    if info['status'] in ('running','queued'):
+        # Only expose a cut once the encoder has closed it and QA has decoded it.
+        for cut in (1,2):
+            if not (p/f'checks{cut}.json').exists():
+                names.remove(f'cut{cut}.mp4')
+        if not (p/'motion.json').exists() or info['stage']=='artist':
+            names.remove('performance.mp4')
+    info['files']={name: 'media/'+signer().dumps([id,name]) for name in names if (p/name).is_file()}
+    return info
+
+@app.get('/media/<token>')
+def download(token):
+    try: id,name=signer().loads(token,max_age=1800)
+    except BadSignature: abort(403)
+    p=runpath(id)
+    if not (p/name).is_file(): abort(404)
+    attachment=request.args.get('download')=='1'
+    result=send_file(p/name,conditional=True,as_attachment=attachment,download_name=name)
+    if attachment and name in ('cut1.mp4','cut2.mp4','cut3.mp4','both.zip','cuts.zip','narration.mp3','narration3.mp3') and result.status_code in (200,206):
+        with locked():
+            data=read(p/'state.json')
+            if data['status'] in TERMINAL and 'expires' not in data:
+                data['expires']=time.time()+86400
+                write(p/'state.json',data)
+    return result

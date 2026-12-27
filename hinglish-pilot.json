@@ -1,0 +1,240 @@
+{
+  "title": "Model fit hai. Reply kahan hai?",
+  "titles": [
+    "Model fit hai. Reply kahan hai?",
+    "QLoRA ki asli trick",
+    "Android par pehla token"
+  ],
+  "language": "hinglish",
+  "app": "the Play Store app",
+  "beats": [
+    {
+      "text": "Model fit hai. Par reply kahan hai?",
+      "speech": "मॉडल फिट है। पर रिप्लाई कहाँ है?",
+      "screen": "Reply kahan hai?",
+      "label": "Android",
+      "prop": "phone",
+      "ids": [
+        "C4",
+        "C5"
+      ],
+      "speed": 1.07,
+      "scene": {
+        "mode": "pair",
+        "prop": "phone",
+        "secondary": "timer",
+        "poses": [
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "text": "Android pe small language model chala diya. Ab user ko wait kyun karna pad raha hai?",
+      "speech": "एंड्रॉयड पे स्मॉल लैंग्वेज मॉडल चला दिया। अब यूज़र को वेट क्यों करना पड़ रहा है?",
+      "screen": "First token delay",
+      "label": "On device",
+      "prop": "timer",
+      "ids": [
+        "C3",
+        "C4"
+      ],
+      "speed": 1.03,
+      "scene": {
+        "mode": "pair",
+        "prop": "timer",
+        "secondary": "phone",
+        "poses": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "text": "QLoRA fine-tuning mein memory bachata hai. Kaise?",
+      "speech": "क्यू लोरा फाइन ट्यूनिंग में मेमरी बचाता है। कैसे?",
+      "screen": "QLoRA",
+      "label": "Fine-tuning",
+      "prop": "chip",
+      "ids": [
+        "C1"
+      ],
+      "speed": 0.96,
+      "scene": {
+        "mode": "single",
+        "prop": "chip",
+        "poses": [
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "text": "Base model ke weights frozen hain. Sirf chhote adapters train hote hain.",
+      "speech": "बेस मॉडल के वेट्स फ्रोज़न हैं। सिर्फ़ छोटे अडैप्टर्स ट्रेन होते हैं।",
+      "screen": "Only adapters train",
+      "label": "Frozen base",
+      "prop": "stack",
+      "ids": [
+        "C2"
+      ],
+      "speed": 0.94,
+      "scene": {
+        "mode": "single",
+        "prop": "stack",
+        "poses": [
+          0,
+          5
+        ]
+      }
+    },
+    {
+      "text": "Base ke weights kam bits mein store hote hain. Lekin faster replies ki guarantee nahi hai.",
+      "speech": "बेस के वेट्स कम बिट्स में स्टोर होते हैं। लेकिन फास्टर रिप्लाइज़ की गारंटी नहीं है।",
+      "screen": "Speed guarantee?",
+      "label": "Fewer bits",
+      "prop": "chip",
+      "ids": [
+        "C2",
+        "C5"
+      ],
+      "speed": 1,
+      "scene": {
+        "mode": "pair",
+        "prop": "chip",
+        "secondary": "timer",
+        "pair": [
+          "phone",
+          "timer"
+        ],
+        "switch_at": 0.55,
+        "poses": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "text": "Same phone pe dono ko ye prompt do. Politely rewrite. Send the file today.",
+      "speech": "सेम फ़ोन पे दोनों को ये प्रॉम्प्ट दो। पोलाइटली री राइट। सेंड द फ़ाइल टुडे।",
+      "screen": "Same prompt",
+      "label": "Same phone",
+      "prop": "chat",
+      "ids": [
+        "C4"
+      ],
+      "speed": 1.06,
+      "scene": {
+        "mode": "comparison",
+        "prop": "chat",
+        "names": [
+          "Original",
+          "Adapted"
+        ],
+        "prompt": "Politely rewrite: Send the file today.",
+        "poses": [
+          0,
+          4
+        ]
+      }
+    },
+    {
+      "text": "Prompt bhejo. Pehla token aate hi timer roko. Reply polite hai? Aaj ki deadline bachi?",
+      "speech": "प्रॉम्प्ट भेजो। पहला टोकन आते ही टाइमर रोको। रिप्लाई पोलाइट है? आज की डेडलाइन बची?",
+      "screen": "Time to first token",
+      "label": "Deadline?",
+      "prop": "timer",
+      "ids": [
+        "C3",
+        "C4"
+      ],
+      "speed": 1.04,
+      "scene": {
+        "mode": "replies",
+        "prop": "timer",
+        "names": [
+          "Original",
+          "Adapted"
+        ],
+        "replies": [
+          "Could you send the file today?",
+          "Please send the file today."
+        ],
+        "poses": [
+          4,
+          0
+        ]
+      }
+    },
+    {
+      "text": "AI projects aur interview prep ke liye, download the Play Store app.",
+      "speech": "ए आई प्रोजेक्ट्स और इंटरव्यू प्रेप के लिए, डाउनलोड द प्ले स्टोर ऐप।",
+      "screen": "the Play Store app",
+      "label": "Download",
+      "prop": "book",
+      "ids": [],
+      "speed": 1.02,
+      "scene": {
+        "mode": "pair",
+        "prop": "book",
+        "secondary": "phone",
+        "poses": [
+          2,
+          1
+        ]
+      }
+    }
+  ],
+  "claims": [
+    {
+      "id": "C1",
+      "claim": "QLoRA reduces memory requirements during fine-tuning.",
+      "source_title": "QLoRA: Efficient Finetuning of Quantized LLMs",
+      "url": "https://arxiv.org/abs/2305.14314",
+      "accessed_at": "2026-12-26",
+      "support_location": "Abstract, opening sentence. Exact passage: “an efficient finetuning approach that reduces memory usage”",
+      "caveat": "The paper’s training-memory results do not establish Android inference latency.",
+      "confidence": "high"
+    },
+    {
+      "id": "C2",
+      "claim": "QLoRA trains low-rank adapters while keeping the pretrained base model frozen and quantized to four bits.",
+      "source_title": "QLoRA: Efficient Finetuning of Quantized LLMs",
+      "url": "https://arxiv.org/abs/2305.14314",
+      "accessed_at": "2026-12-26",
+      "support_location": "Abstract, second sentence. Exact passage: “QLoRA backpropagates gradients through a frozen, 4-bit quantized pretrained language model into Low Rank Adapters~(LoRA).”",
+      "caveat": "Frozen means the base weights remain unchanged during fine-tuning. Four bits describes the quantized base weights, not every computation or adapter weight.",
+      "confidence": "high"
+    },
+    {
+      "id": "C3",
+      "claim": "Time to first token measures the delay between submitting a request and receiving the first generated token.",
+      "source_title": "AIPerf Metrics Reference | NVIDIA AIPerf Documentation",
+      "url": "https://docs.nvidia.com/aiperf/dev/reference/ai-perf-metrics-reference",
+      "accessed_at": "2026-12-26",
+      "support_location": "Time to First Token (TTFT). Exact passage: “Measures how long it takes to receive the first token (or chunk of tokens) after sending a request.”",
+      "caveat": "A streaming callback may return several tokens together. This metric differs from total generation time.",
+      "confidence": "high"
+    },
+    {
+      "id": "C4",
+      "claim": "An Android developer can benchmark a deployed model on the target phone to assess device-specific performance.",
+      "source_title": "Google AI Edge Gallery",
+      "url": "https://github.com/google-ai-edge/gallery",
+      "accessed_at": "2026-12-26",
+      "support_location": "README, Model Management & Benchmark. Exact passage: “run benchmark tests to understand exactly how each model performs on your specific hardware.”",
+      "caveat": "Results from one phone and runtime cannot establish performance across all Android devices.",
+      "confidence": "high"
+    },
+    {
+      "id": "C5",
+      "claim": "QLoRA fine-tuning does not guarantee faster Android inference.",
+      "source_title": "QLoRA: Efficient Finetuning of Quantized LLMs",
+      "url": "https://arxiv.org/abs/2305.14314",
+      "accessed_at": "2026-12-26",
+      "support_location": "Abstract, opening sentence. Exact passage: “reduces memory usage enough to finetune”. See C4 for device-specific benchmarking guidance.",
+      "caveat": "This is a scope distinction inferred from the training objective and the need for device measurements. It does not imply that QLoRA always slows inference or that quantization cannot improve speed.",
+      "confidence": "high"
+    }
+  ]
+}

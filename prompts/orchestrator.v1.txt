@@ -1,0 +1,1 @@
+Check the approved handoffs for missing evidence or unresolved questions. Return approved (boolean), findings and assumptions. Block unsupported facts. The deterministic worker owns state transitions and final release.

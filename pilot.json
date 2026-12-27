@@ -1,0 +1,108 @@
+{
+  "topic": "Can a small language model fit on a phone?",
+  "lane": "Build",
+  "audience": "Students, developers and career switchers",
+  "goal": "Benchmark a quantized model on the target device",
+  "app": "the Play Store app",
+  "offer": "curated learning, AI projects and interview practice",
+  "title": "Could your phone run its own AI? The four-bit trade-off",
+  "titles": [
+    "Could your phone run its own AI? The four-bit trade-off",
+    "What happens when AI weights shrink?",
+    "Four slots to one: how quantization saves space"
+  ],
+  "thumbnail": "AI on your phone?",
+  "claims": [
+    {
+      "id": "Q1",
+      "claim": "Weight-only quantization stores model weights at lower precision. Some small models can run on mobile devices.",
+      "url": "https://huggingface.co/docs/transformers/main/en/quantization/concept_guide",
+      "source_title": "Quantization concepts",
+      "support_location": "Quantize weights or activations, Weight-only methods store the weights in low precision",
+      "caveat": "Device and runtime support required",
+      "confidence": "high"
+    },
+    {
+      "id": "Q2",
+      "claim": "4 bits instead of 16 use one quarter of the raw weight storage for an equal number of weights.",
+      "url": "https://huggingface.co/docs/transformers/main/en/quantization/bitsandbytes",
+      "source_title": "Bitsandbytes",
+      "support_location": "4-bit, reducing memory usage by 4x. Arithmetic 4/16 = 1/4.",
+      "caveat": "Excludes scales, activations and runtime overhead",
+      "confidence": "high"
+    },
+    {
+      "id": "Q3",
+      "claim": "Accuracy may fall. Latency depends on the hardware and software.",
+      "url": "https://ai.google.dev/edge/litert/models/post_training_quantization",
+      "source_title": "Post-training quantization",
+      "support_location": "Quantization options and expected benefits",
+      "caveat": "Benchmark the actual workload",
+      "confidence": "high"
+    }
+  ],
+  "beats": [
+    {
+      "text": "Could your phone run its own artificial intelligence? Look at the weights.",
+      "screen": "AI on your phone?",
+      "prop": "phone",
+      "label": "On device",
+      "ids": [
+        "Q1"
+      ],
+      "speed": 1.05
+    },
+    {
+      "text": "A small language model stores what it learned in numbers called weights. Quantization lets us store those numbers with fewer bits.",
+      "speed": 0.93, "screen": "Fewer bits per weight",
+      "prop": "chip",
+      "label": "Weights",
+      "ids": [
+        "Q1"
+      ]
+    },
+    {
+      "text": "Imagine four slots for one weight. At sixteen bits, it fills all four. At four bits, the same weight takes just one slot.",
+      "speed": 0.93, "screen": "Four slots to one",
+      "prop": "slots",
+      "label": "16 bits",
+      "ids": [
+        "Q2"
+      ]
+    },
+    {
+      "text": "That is a quarter of the raw weight storage. Your phone still needs extra memory to run the model.",
+      "speed": 0.93, "screen": "Raw weights only",
+      "prop": "one",
+      "label": "4 bits",
+      "ids": [
+        "Q2"
+      ]
+    },
+    {
+      "text": "The catch? Lower precision can hurt answer quality. And speed depends on your hardware and software.",
+      "speed": 0.93, "screen": "Check the trade-off",
+      "prop": "gauge",
+      "label": "Quality",
+      "ids": [
+        "Q3"
+      ]
+    },
+    {
+      "text": "Try both versions on your phone. Compare the answers to the same prompts, and time each response.",
+      "speed": 0.93, "screen": "Test it on your phone",
+      "prop": "timer",
+      "label": "Latency",
+      "ids": [
+        "Q3"
+      ]
+    },
+    {
+      "text": "Download the Play Store app for hand picked lessons, practical artificial intelligence projects and interview practice.",
+      "speed": 0.93, "screen": "Get the Play Store app",
+      "prop": "book",
+      "label": "Learn & build",
+      "ids": []
+    }
+  ]
+}
