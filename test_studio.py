@@ -82,6 +82,21 @@ class Contracts(unittest.TestCase):
                 movie.write_bytes(b'changed')
                 listening.inspect(path,1,lambda i,n:None)
                 self.assertEqual(listener.call_count,6)
+    def test_feed_rechecks_changed_openings_without_prior_context(self):
+        run=object.__new__(worker.Run)
+        run.packet={'topic':'A story about express trains'}
+        story={'title':'What went wrong?', 'beats':[{'text':'The express arrived last.', 'screen':'Two trains'}]}
+        with patch.object(run,'agent',return_value={'approved':False}) as agent:
+            run.check_feed(story)
+            role,preview=agent.call_args.args
+            self.assertEqual(set(preview),{'title','opening','headline'})
+            story['title']='Why did the express arrive last?'
+            run.check_feed(story)
+            self.assertNotEqual(agent.call_args.args[0],role)
+            run.packet['topic']=story['title']+' Show the two routes.'
+            run.check_feed(story)
+            self.assertTrue(agent.call_args.args[1]['title_from_brief'])
+
     def test_episode_title_replaces_default_branding(self):
         def headings(title='',series=''):
             calls=[]

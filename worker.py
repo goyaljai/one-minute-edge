@@ -130,6 +130,7 @@ def invoke(path,role,packet,extra,images,deadline):
     if role.startswith('audio-') and role=='audio-draft':
         prompt+='\nThis is a targeted pickup request. Return replacements instead of a full script. Correct only disputed lines. Keep every clear line intact. Verify the spoken text itself contains the requested technical term. When the previous review identifies an essential part only in the visuals, give it a short spoken role if the existing claim ledger explicitly supports it.'
     if role.startswith('writer-opening'):
+        prompt+='\nOnly the original user brief can require an exact title. A title chosen by an earlier agent or approved in a prior cut is editable. If a feed review rejected it, replace it with a concrete contrast grounded in the story.'
         prompt+='\nUse delivery exactly one of surprise, question, explanation, conversational, invitation. No prose directions in delivery. The prior draft is context, never a constraint to repeat an ineffective opening. Replace the old opening when it misses the strongest detail. For comparisons, put the actual and expected measurements in the screen, separated by vs. Keep their units.'
         prompt+='\nThis is a targeted opening edit. Return title, titles (three choices including title), hook_options (three alternatives), text, speech, screen, speed and delivery for the first beat only. Keep the original claim links and visual action. You may retain the original spoken line if it is already strong. For a supplied exact title use it verbatim. The spoken opening must lead directly into beat two. Do not change the rest of the episode.'
     if role=='critic-draft':
@@ -324,12 +325,11 @@ class Run:
                 if attempt==4: raise Block(str(error))
                 c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':'Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text.'})
                 continue
-            opening=s['beats'][0]
-            if attempt==0:
-                feed=self.agent('feed'+suffix+'-0',{'title':s['title'],'opening':opening['text'],'headline':opening['screen']})
-                if not feed['approved']:
-                    c['writer']=self.agent('writer-feed'+suffix+'-0',{'feedback':feed['findings'],'request':'Improve the title and first five seconds for a stranger. Name the subject, specific surprising outcome and real stakes in everyday language. Make the voice add a fresh detail. Keep the supported payoff and any exact requested title. Return the complete script.'})
-                    continue
+            feed=self.check_feed(s)
+            if not feed['approved']:
+                if attempt==4: raise Block(str(feed['findings'])[:650])
+                c['writer']=self.agent('writer-feed'+suffix+'-'+str(attempt),{'feedback':feed['findings'],'request':'Improve the title and first five seconds for a stranger. Name the subject, specific surprising outcome and real stakes in everyday language. Make the voice add a fresh detail. Keep the supported payoff and any exact requested title. Return the complete script.'})
+                continue
             c['critic']=self.agent('critic'+suffix+'-'+str(attempt))
             if c['critic']['approved'] is True: break
             if attempt==4: raise Block(str(c['critic']['findings'])[:650])
@@ -394,6 +394,15 @@ class Run:
         validate(s)
         write(self.path/'story.json',s)
 
+    def check_feed(self,story):
+        """Review each distinct opening without exposing the brief or earlier decisions."""
+        opening=story['beats'][0]
+        preview=dict(title=story['title'],opening=opening['text'],headline=opening['screen'])
+        if story['title'].casefold() in self.packet['topic'].casefold():
+            preview['title_from_brief']=True
+        digest=hashlib.sha256(json.dumps(preview,sort_keys=True).encode()).hexdigest()[:16]
+        return self.agent('feed-'+digest,preview)
+
     def rewrite_opening(self,s):
         c=self.context
         original=s['beats'][0].copy()
@@ -442,6 +451,10 @@ class Run:
                 validate(s)
             except ValueError as error:
                 feedback=str(error)+' Use qualitative terms if quantities are only illustrative. Do not add unverified numeric values.'
+                continue
+            feed=self.check_feed(s)
+            if not feed['approved']:
+                feedback=feed['findings']
                 continue
             result=self.agent('critic-opening'+suffix,{'request':'Check only the new title and opening against the approved episode. Does the title identify the subject and stakes without context? Does the first line lead into the next beat? Check the verified claims. Leave duration to the measured pass.'})
             if result['approved']:
