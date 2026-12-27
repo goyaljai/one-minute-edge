@@ -1296,6 +1296,15 @@ class Run:
         score(review)
         return review
 
+def recover_before_render(path,notes):
+    """Offer one fresh attempt from the brief without recycling a failed script."""
+    with locked():
+        info=read(path/'state.json')
+        if not info.get('visual') or info.get('source') or info.get('remake'): return
+        if (path/'cut1.mp4').exists(): return
+        if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: return
+        queue_remake(path,info,notes,automatic=True)
+
 def loop():
     with (DATA/'worker.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -1335,6 +1344,7 @@ def loop():
                     state(path,status='quality_blocked',winner=cut,message='The review reached the production limit. You can watch and download the last checked cut.')
                 else:
                     state(path,status='failed',timed_out=True,message='The 45-minute production limit was reached before rendering. Your brief and completed recordings are saved.')
+                    recover_before_render(path,'The previous attempt exceeded the production limit. Use a compact script with one example, short sentences and a single practical test. Preserve the requested topic and voice.')
             except Block as e:
                 info=read(path/'state.json')
                 if info['stage'] in ('writer','feed','critic','narration','audio') and not (path/'draft.json').exists() and not (path/'cut1.mp4').exists() and info.get('script_retry',0)<3:
@@ -1342,6 +1352,7 @@ def loop():
                         restart_script(path,info,str(e))
                 else:
                     state(path,status='quality_blocked',message=str(e)[:800])
+                    recover_before_render(path,'Rebuild the story around the skill in the brief. Keep the example in a supporting role. The last review identified these issues: '+str(e)[:900])
             except Exception as e:
                 state(path,status='failed',message=f'{type(e).__name__}: {str(e)[:400]}')
             finally:

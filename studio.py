@@ -147,6 +147,8 @@ def visible_job(path):
     for key in ('source','remake','revision'):
         if info.get(key) and not (RUNS/info[key]/'state.json').is_file():
             info.pop(key)
+    if info.get('status')=='quality_blocked' and not info.get('winner') and info.get('message','').startswith(('[{','{')):
+        info['message']='The script review found a problem before recording. The original brief is saved.'
     if info.get('message')=='ValueError: Episode exceeded 45 minutes':
         info.update(message='Narration checks reached the 45-minute production limit before rendering. Your original brief is saved.',timed_out=True)
     return info
@@ -301,6 +303,35 @@ def restart_script(p,info,error):
         (p/name).unlink(missing_ok=True)
     write(p/'state.json',info)
 
+def queue_remake(p,info,notes,automatic=False):
+    id=p.name
+    # A story-level remake starts from the original brief and preserves the prior cut.
+    if info.get('remake') and (RUNS/info['remake']/'state.json').is_file():
+        return read(RUNS/info['remake']/'state.json')
+    if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
+    packet=read(p/'packet.json')
+    new_id=secrets.token_hex(16)
+    target=RUNS/new_id
+    target.mkdir(mode=0o700)
+    try:
+        packet.update(run_id=new_id,asked={},assumptions=[],review_notes=notes)
+        write(target/'packet.json',packet)
+        result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],
+                    created=time.time(),updated=time.time(),status='queued',stage='intake',
+                    message='Reworking the original brief',history=[],questions=[],assumptions=[],
+                    source=id,visual=info['visual'])
+        if automatic:
+            result.update(automatic_remake=True,message='Reworking the opening from the review')
+        write(target/'state.json',result)
+        info['remake']=new_id
+        if automatic:
+            info['message']='Studio is reworking the original brief after review.'
+        write(p/'state.json',info)
+        return result,201
+    except Exception:
+        shutil.rmtree(target)
+        raise
+
 def queue_visual(p,info,mode,overrides,repair=False,presenter=None):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
@@ -373,31 +404,10 @@ def action(id,action):
             write(p/'state.json',info)
             return info
         if action=='remake' and info.get('visual') and info['status'] in TERMINAL:
-            # A story-level remake starts from the original brief and preserves the prior cut.
-            if info.get('remake') and (RUNS/info['remake']/'state.json').is_file():
-                return read(RUNS/info['remake']/'state.json')
-            if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
             body=request.get_json(silent=True) or {}
             notes=body.get('notes','') if isinstance(body,dict) else None
             if not isinstance(notes,str) or len(notes)>1200: abort(400)
-            packet=read(p/'packet.json')
-            new_id=secrets.token_hex(16)
-            target=RUNS/new_id
-            target.mkdir(mode=0o700)
-            try:
-                packet.update(run_id=new_id,asked={},assumptions=[],review_notes=notes)
-                write(target/'packet.json',packet)
-                result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],
-                            created=time.time(),updated=time.time(),status='queued',stage='intake',
-                            message='Reworking the original brief',history=[],questions=[],assumptions=[],
-                            source=id,visual=info['visual'])
-                write(target/'state.json',result)
-                info['remake']=new_id
-                write(p/'state.json',info)
-                return result,201
-            except Exception:
-                shutil.rmtree(target)
-                raise
+            return queue_remake(p,info,notes)
         if action=='remake' and info['status'] in ('needs_visual_review','approved') and (p/'review.json').is_file():
             return queue_revision(p,info,True,'Open on the surprising result. Keep effective scenes and preserve any explicitly requested title.',remake=True)
         opening=action=='opening' and info['status'] in ('needs_visual_review','approved')

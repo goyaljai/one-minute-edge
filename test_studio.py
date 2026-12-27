@@ -638,6 +638,21 @@ class Portal(unittest.TestCase):
         worker.Run(child).queue_visual_repair()
         self.assertEqual(len(studio.jobs()),2)
 
+    def test_pre_render_recovery_links_one_new_job_without_reusing_failed_dialogue(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'An example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',stage='editor',message='Review failed')
+        worker.recover_before_render(path,'Keep the opening about the intended topic.')
+        worker.recover_before_render(path,'Duplicate')
+        new=studio.RUNS/studio.read(path/'state.json')['remake']
+        packet=studio.read(new/'packet.json')
+        self.assertEqual(packet['topic'],'An example')
+        self.assertEqual(packet['review_notes'],'Keep the opening about the intended topic.')
+        self.assertFalse((new/'story.json').exists())
+        worker.recover_before_render(new,'No recursion')
+        self.assertEqual(len(studio.jobs()),2)
+
     def test_limit_is_distinct_from_a_failed_script(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
