@@ -37,8 +37,11 @@ function FlightDiagram({diagram}){
   const challenge=diagram.challenge;
   const asking=challenge&&frame>=challenge.frame;
   const answer=asking&&frame>=challenge.answer;
+  const reducing=diagram.flight==='spin'&&diagram.afterFlight==='slow';
+  const fastFrames=reducing?Math.min(frame,diagram.cue):0;
+  const spinTime=reducing?fastFrames+.5*(frame-fastFrames):frame*(slowing?.5:1);
   const angle=asking?(challenge.side==='left'?-12:12)*ease(frame,challenge.frame,challenge.frame+6):
-    spinning?-24*t*(slowing?.55:1):phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
+    spinning?-.16*spinTime:phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
   const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
   const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):diagram.labels[changed?1:0];
@@ -50,7 +53,7 @@ function FlightDiagram({diagram}){
         const clockwise=spinning||i===0||i===3;
         const low=asking?(challenge.side==='left'?x<0:x>0):x>0;
         const speed=slowing?5:phase==='roll'&&low&&(!asking||answer)?16:10;
-        const turn=phase==='assembly'?0:elapsed*speed*(clockwise?1:-1);
+        const turn=phase==='assembly'?0:(spinning?spinTime*10:elapsed*speed)*(clockwise?1:-1);
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>
           <image href={staticFile('blade.png')} x="-71" y="-71" width="142" height="142" transform={'scale(1 '+(side?.4:1)+') rotate('+turn+')'}/>

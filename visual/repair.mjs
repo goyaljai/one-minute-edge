@@ -79,6 +79,11 @@ export function revise(original, repairs) {
       diagram.labels=fix.stepLabels;
     }
     if(!diagram||diagram.type!=='comparison'){
+      if(diagram?.flight&&fix.labels){
+        if(!Array.isArray(fix.labels)||fix.labels.length!==diagram.labels.length)throw Error('Keep the existing flight stages');
+        diagram.labels=fix.labels;
+        continue;
+      }
       if(diagram?.branch&&fix.accents)diagram.accents=fix.accents;
       if(fix.labels||fix.after||fix.accents&&!diagram?.branch)throw Error('Use stepLabels for a timed process');
       continue;
