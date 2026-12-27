@@ -45,7 +45,9 @@ def inspect(folder, filename='final.mp4'):
         duration=scene['frames']
         samples.extend(start+min(duration-1,int(duration*f)) for f in (0,.32,.66,.95))
         diagram=scene.get('diagram',{})
-        for cue in [scene.get('titleCue'),diagram.get('cue'),diagram.get('finalCue'),diagram.get('resultCue'),*diagram.get('presses',[])]:
+        cues=[scene.get('titleCue'),diagram.get('cue'),diagram.get('finalCue'),diagram.get('resultCue'),*diagram.get('presses',[])]
+        cues.extend(step['frame'] for step in diagram.get('steps',[]))
+        for cue in cues:
             if cue is not None and 0<cue<duration: boundaries.add(start+cue)
         start+=duration
     boundary_frames=[frame for cue in sorted(boundaries) for frame in (cue-1,cue)]

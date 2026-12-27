@@ -96,3 +96,15 @@ test('approved caption groups stay together in scene-local time',()=>{
   assert.equal(result.scenes[1].captions[0].words.length,2);
   assert.equal(result.scenes[1].captions[0].start,.5);
 });
+test('process diagrams use the actual word onsets and retain legacy fallback',()=>{
+  const beat={text:'Send receive confirm',screen:'A process',label:'Action',camera_mode:'insert',prop:'phone',
+    fps:30,start_frame:90,end_frame:240,
+    words:['Send','receive','confirm'].map((text,i)=>({text,start:3.1+i,end:3.5+i})),
+    scene:{mode:'single',steps:['Send','Receive','Confirm'].map((label,word)=>({label,word}))}};
+  const diagram=fromStoryboard([beat]).scenes[0].diagram;
+  assert.deepEqual(diagram.steps.map(step=>step.frame),[3,33,63]);
+  beat.scene.steps[1].word=0;
+  assert.equal(fromStoryboard([beat]).scenes[0].diagram.steps,undefined);
+  beat.scene.steps[1].word=99;
+  assert.equal(fromStoryboard([beat]).scenes[0].diagram.steps,undefined);
+});

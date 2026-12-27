@@ -16,6 +16,7 @@ const diagram = z.object({
   accents,afterAccents:accents,finalAccents:accents,
   layout:z.enum(['stack','pair']).optional(),
   control:brief.optional(),
+  steps:z.array(z.object({label:brief.max(24),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
   presses:z.array(z.number().int().nonnegative()).max(3).optional(),
   icon:z.enum(['mug','box','book','chip','phone','timer','chat','target']).optional(),
   values:z.array(z.number().finite()).max(6).optional(),
@@ -38,6 +39,9 @@ export const scene=z.object({
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
+  const steps=s.diagram?.steps;
+  if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
+    ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
   if(s.words.some(w=>w.start>=w.end||w.end>s.frames/30+.001))ctx.addIssue({code:'custom',message:'Speech outside scene'});
 });
@@ -93,6 +97,14 @@ export function fromStoryboard(beats,title){
       diagram.icon=b.scene.icon;
       diagram.cue=cue(b.scene.change_word);
       diagram.presses=(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);
+    }
+    if(diagram?.type==='flow'&&Array.isArray(b.scene?.steps)){
+      const steps=b.scene.steps.map(step=>({label:step?.label,frame:cue(step?.word)}));
+      if(steps.length>=2&&steps.length<=3&&steps.every((step,i)=>typeof step.label==='string'&&step.label.trim()&&
+        step.label.length<=24&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
+        diagram.steps=steps;
+        diagram.labels=steps.map(step=>step.label);
+      }
     }
     if(diagram?.type==='rotors'||diagram?.type==='balance'){
       diagram.labels=['Motor direction',b.label,b.scene?.after_label??b.screen];

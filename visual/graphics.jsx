@@ -116,8 +116,34 @@ export function ComparisonBoard({diagram}){
   </svg>
 }
 
+function ProcessDiagram({steps}){
+  const frame=useCurrentFrame();
+  const gap=steps.length===3?130:176;
+  const start=210-(steps.length-1)*gap/2;
+  return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect width="760" height="420" rx="28" fill={paper}/>
+    {steps.map(({label:name,frame:cue},i)=>{
+      const y=start+i*gap;
+      const revealed=frame>=cue;
+      const current=revealed&&(!steps[i+1]||frame<steps[i+1].frame);
+      const progress=ease(frame,cue,cue+8);
+      return <g key={i}>
+        {i>0&&<path d={'M380 '+(y-gap+42)+' v'+(gap-88)+' m-10 -10 l10 10 10 -10'}
+          stroke={revealed?green:'#BCCDC8'} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>}
+        <rect x="84" y={y-42} width="592" height="84" rx="22" fill={revealed?(current?'#F5A77E':surfaces.mint):surfaces.neutral}/>
+        {revealed&&<g transform={'translate(0 '+(1-progress)*6+')'}>
+          <circle cx="132" cy={y} r="24" fill={current?ink:green}/>
+          <text {...label} x="132" y={y+10} fill={paper}>{i+1}</text>
+          <text {...label} x="406" y={y+12} fontSize={Math.min(36,750/name.length)}>{name}</text>
+        </g>}
+      </g>;
+    })}
+  </svg>;
+}
+
 export function Diagram({diagram}){
   const f=useCurrentFrame();
+  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;
