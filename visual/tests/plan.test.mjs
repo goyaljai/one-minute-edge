@@ -1,10 +1,19 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('opening rooms are topic-aware, deterministic and backed by registered artwork',()=>{
+  const registry=JSON.parse(readFileSync(new URL('../assets/manifest.json',import.meta.url)));
+  for(const name of Object.keys(backdrops))assert.ok(registry.assets.some(a=>a.id===name+'-reel.webp'&&a.status==='approved'));
+  const seed=new Uint8Array([2,4,6,8]);
+  assert.equal(selectTheme('Observation and astronomy',seed).backdrop,'observatory');
+  assert.equal(selectTheme('A hardware repair',seed).backdrop,'workbench');
+  assert.deepEqual(selectTheme('hiring',seed),selectTheme('Hiring!',seed));
+  assert.doesNotThrow(()=>plan.parse({...demo,width:1080,height:1920,theme:selectTheme('?',seed)}));
+});
 test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
   const before=plan.parse(demo);
   const current=structuredClone(before);

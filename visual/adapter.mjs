@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -32,7 +32,7 @@ if(process.argv[3]==='reel'){
   if(policy.rivePilot===packet.run_id&&packet.run_id||policy.mascot==='rive'&&!existing)initial.mascot='rive';
   if(policy.topicThemes&&packet.topic&&!initial.theme){
     const seed=createHash('sha256').update(packet.topic.trim().toLowerCase()).digest();
-    initial.theme={color:seed.readUInt16BE(0)%360,backdrop:seed[2]%2?'reading':'hangar'};
+    initial.theme=selectTheme(packet.topic,seed);
   }
 }else delete initial.theme;
 let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(initial):initial;

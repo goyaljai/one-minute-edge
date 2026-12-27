@@ -7,6 +7,32 @@ export const environments = {
   stage: {name: 'Presentation stage', tags: ['takeaway','conclusion','summary','result','lesson','invitation','test','verify','check','compare','proof'], reason: 'The warm background separates the takeaway from the demonstration.'}
 };
 const brief = z.string().trim().min(1).max(86);
+// Reel establishing plates have different lighting from the demonstration
+// rooms. These tags describe the artwork, independently of episode titles.
+export const backdrops={
+  hangar:{color:204,tags:['drone','propeller','flight','aircraft','aerodynamics','rotor','motor','aviation']},
+  reading:{color:33,tags:['books','experience','teaching','story','education','reading','literature','history']},
+  interview:{color:335,tags:['résumé','resume','recruiter','candidate','interview','portfolio','hiring','recruitment']},
+  terrace:{color:16,tags:['career','job','jobs','layoff','laid','transition','opportunity','change','future','city']},
+  archive:{color:114,tags:['promotion','promoted','ownership','leadership','records','decisions','management','review']},
+  workbench:{color:25,tags:['repair','debug','debugging','troubleshooting','tools','maintenance','hardware','broken']},
+  observatory:{color:243,tags:['learning','knowledge','curiosity','science','deeply','research','astronomy','observation']},
+  lab:{color:192,tags:['model','artificial','inference','training','machine','network','computing','ai']},
+  workspace:{color:164,tags:['development','project','architecture','design','software','tutorial','building','code']},
+  studio:{color:275,tags:['presentation','communication','media','creative','video','art','music','photography','coding','verification','judgement','judgment','write']},
+  stage:{color:308,tags:['users','production','scalability','monitoring','load','traffic','performance','uptime']}
+};
+export function selectTheme(topic,seed){
+  const words=new Set(topic.toLowerCase().match(/[\p{L}]+/gu)??[]);
+  const headline=new Set(topic.split('\n')[0].toLowerCase().match(/[\p{L}]+/gu)??[]);
+  const ranked=Object.entries(backdrops).map(([name,entry])=>({
+    name,score:entry.tags.filter(tag=>words.has(tag)).length+2*entry.tags.filter(tag=>headline.has(tag)).length
+  })).sort((a,b)=>b.score-a.score);
+  const matches=ranked.filter(item=>item.score===ranked[0].score);
+  const backdrop=matches[seed[2]%matches.length].name;
+  const color=(backdrops[backdrop].color+seed[3]%31-15+360)%360;
+  return {backdrop,color};
+}
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
 const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({
@@ -93,7 +119,7 @@ export const plan=z.object({
   scenes:z.array(scene).min(1).max(24),
   mascot:z.enum(['illustrated','rive']).default('illustrated'),
   reelStyle:z.literal('editorial').optional(),
-  theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(['reading','hangar'])}).optional(),
+  theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(Object.keys(backdrops))}).optional(),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.scenes.every((s,i)=>!s.openingFocus||i===0&&p.height===1920),'Opening focus is reserved for the first Reel shot')
   .refine(p=>!p.reelStyle||p.height===1920,'Editorial styling requires a Reel')

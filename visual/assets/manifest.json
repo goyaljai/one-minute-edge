@@ -419,6 +419,101 @@
       "provider": "Blender",
       "model": null,
       "description": "Side view of the airframe"
+    },
+    {
+      "id": "interview-reel.webp",
+      "type": "environment",
+      "identity": "interview",
+      "file": "interview-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "41770899a7377e390b6400c8d14318bf244172dd6fab2d818b4dd232081536c4",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "A quiet, high-end interview office. Deep aubergine acoustic felt wall with very subtle panel joints, warm amber morning sun from a side window. A low matte walnut conference table in the bottom quarter and an empty single teal task chair partially visible on the far left.",
+      "prompt": "Portrait 9:16 clean editorial illustration for a premium animated explainer. A quiet, high-end interview office. Deep aubergine acoustic felt wall with very subtle panel joints, warm amber morning sun from a side window. A low matte walnut conference table in the bottom quarter and an empty single teal task chair partially visible on the far left. Stylized polished 2.5D animated film production painting, subtle material grain, uncluttered leading lines and gentle directional light. At eye level, clear horizontal surface at 75% frame height. The central 80 percent of the top two thirds should be dark calm negative space for white headings and diagrams. Everything is background, muted exposure, low contrast in center. No writing, no numbers, no labels, no logos, no typography, no characters, no floating or luminous objects. No graphics overlays. Full bleed background only."
+    },
+    {
+      "id": "terrace-reel.webp",
+      "type": "environment",
+      "identity": "terrace",
+      "file": "terrace-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "efe2839d1508d73f22441a44790fac262cbe7d5c40be9c8b24aec45865ac00b4",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "An urban rooftop studio looking toward a distant American city skyline at golden hour. A short sandstone parapet across the bottom quarter. Muted brick and warm sienna with deep midnight-blue silhouettes. Wide empty sky behind the title, a sense of looking ahead.",
+      "prompt": "Portrait 9:16 clean editorial illustration for a premium animated explainer. An urban rooftop studio looking toward a distant American city skyline at golden hour. A short sandstone parapet across the bottom quarter. Muted brick and warm sienna with deep midnight-blue silhouettes. Wide empty sky behind the title, a sense of looking ahead. Stylized polished 2.5D animated film production painting, subtle material grain, uncluttered leading lines and gentle directional light. At eye level, clear horizontal surface at 75% frame height. The central 80 percent of the top two thirds should be dark calm negative space for white headings and diagrams. Everything is background, muted exposure, low contrast in center. No writing, no numbers, no labels, no logos, no typography, no characters, no floating or luminous objects. No graphics overlays. Full bleed background only."
+    },
+    {
+      "id": "observatory-reel.webp",
+      "type": "environment",
+      "identity": "observatory",
+      "file": "observatory-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "24e67065e4934fc6429d6d8d3b9268288cf1181f92f3629e222442a3e53633b8",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "A calm observatory interior with broad window overlooking a soft indigo mountain ridge and a pale moon behind vapor haze, distant telescope silhouette tucked into the right edge, an empty deep blue tabletop in the bottom quarter.",
+      "prompt": "Portrait 9:16 clean editorial illustration for a premium animated explainer. A calm observatory interior with broad window overlooking a soft indigo mountain ridge and a pale moon behind vapor haze, distant telescope silhouette tucked into the right edge, an empty deep blue tabletop in the bottom quarter. Stylized polished 2.5D animated film production painting, subtle material grain, uncluttered leading lines and gentle directional light. At eye level, clear horizontal surface at 75% frame height. The central 80 percent of the top two thirds should be dark calm negative space for white headings and diagrams. Everything is background, muted exposure, low contrast in center. No writing, no numbers, no labels, no logos, no typography, no characters, no floating or luminous objects. No graphics overlays. Full bleed background only."
+    },
+    {
+      "id": "workbench-reel.webp",
+      "type": "environment",
+      "identity": "workbench",
+      "file": "workbench-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "6cef38a665970d0493c0fb096e8e7f3bac7b0ebf58022d2f4bd66efe89ad8f63",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "A detailed electronics repair workshop with dark rust-colored pegboard, one neatly organized cluster of tools on the far right margin, side light across a broad industrial oak work surface, charcoal and burnt orange. Keep the main space very quiet.",
+      "prompt": "Portrait 9:16 clean editorial illustration for a premium animated explainer. A detailed electronics repair workshop with dark rust-colored pegboard, one neatly organized cluster of tools on the far right margin, side light across a broad industrial oak work surface, charcoal and burnt orange. Keep the main space very quiet. Stylized polished 2.5D animated film production painting, subtle material grain, uncluttered leading lines and gentle directional light. At eye level, clear horizontal surface at 75% frame height. The central 80 percent of the top two thirds should be dark calm negative space for white headings and diagrams. Everything is background, muted exposure, low contrast in center. No writing, no numbers, no labels, no logos, no typography, no characters, no floating or luminous objects. No graphics overlays. Full bleed background only."
+    },
+    {
+      "id": "archive-reel.webp",
+      "type": "environment",
+      "identity": "archive",
+      "file": "archive-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "d7dc5aba6643080859a965f060ed2387ad13d23a2f6019760c58200803fd383a",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "A midcentury-modern design archive. Desaturated sage green, birchwood, deep teal. A few restrained file drawers and slim library shelves around the edges. A polished writing table across the lower quarter with an empty surface.",
+      "prompt": "Portrait 9:16 clean editorial illustration for a premium animated explainer. A midcentury-modern design archive. Desaturated sage green, birchwood, deep teal. A few restrained file drawers and slim library shelves around the edges. A polished writing table across the lower quarter with an empty surface. Stylized polished 2.5D animated film production painting, subtle material grain, uncluttered leading lines and gentle directional light. At eye level, clear horizontal surface at 75% frame height. The central 80 percent of the top two thirds should be dark calm negative space for white headings and diagrams. Everything is background, muted exposure, low contrast in center. No writing, no numbers, no labels, no logos, no typography, no characters, no floating or luminous objects. No graphics overlays. Full bleed background only."
     }
   ]
 }
