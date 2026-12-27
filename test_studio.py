@@ -493,6 +493,12 @@ class Contracts(unittest.TestCase):
         media.spell_example_numbers(beat)
         self.assertEqual(beat['screen'],'5 baje')
     def test_numbers_in_claims_match_whole_quantities(self):
+        self.assertEqual(media.claim_numbers('1,000,000 rows, 1,20,000 users and 10,000 sessions'),{1000000,120000,10000})
+        self.assertEqual(media.display_numbers('1, 2 and 3,4'),{1,2,3,4})
+        claims=[{'id':'a','claim':'Ten thousand requests.'}]
+        self.assertEqual(media.unsupported_numbers(claims,['a'],'10,000 requests')[0],set())
+        self.assertEqual(media.unsupported_numbers(claims,['a'],'10 requests')[0],{10})
+        self.assertEqual(media.unsupported_numbers(claims,['a'],'1,000 requests')[0],{1000})
         self.assertEqual(media.claim_numbers('Two hours and twelve minutes, forty jobs, one hundred and sixty-six runs, exit code zero.'),{2,12,40,166,0})
         self.assertEqual(media.claim_numbers('An estimate of eight to twelve hours and 118 configurations.'),{8,12,118})
         beat=self.story['beats'][0]

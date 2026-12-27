@@ -43,9 +43,14 @@ def spell_example_numbers(beat):
 def command(*cmd,timeout=180):
     return subprocess.run(cmd,check=True,timeout=timeout,stdout=subprocess.PIPE,stderr=subprocess.PIPE).stdout
 
+def display_numbers(text):
+    """Treat grouped thousands and lakhs as single quantities, including on screen."""
+    numbers=re.findall(r'\d{1,3}(?:,\d{3})+(?!\d)|\d{1,2}(?:,\d{2})+,\d{3}(?!\d)|\d+',text)
+    return {int(n.replace(',','')) for n in numbers}
+
 def claim_numbers(text):
     """Match whole quantities, including English numbers written as words."""
-    values={int(n) for n in re.findall(r'\d+',text)}
+    values=display_numbers(text)
     units='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
     tens='twenty thirty forty fifty sixty seventy eighty ninety'.split()
     words={word:i for i,word in enumerate(units)}
@@ -93,7 +98,7 @@ def normalized_english(text,dictionary):
 
 def unsupported_numbers(claims, visual_ids, text):
     allowed=set().union(*(claim_numbers(c['claim']) for c in claims if c['id'] in visual_ids))
-    return {int(n) for n in re.findall(r'\d+',text)}-allowed,allowed
+    return display_numbers(text)-allowed,allowed
 
 def validate(story):
     ids = {c['id'] for c in story['claims']}
