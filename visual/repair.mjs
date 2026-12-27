@@ -81,9 +81,10 @@ export function revise(original, repairs) {
     if(diagram?.steps&&(fix.before!==undefined||fix.beforeWord!==undefined)){
       if(fix.before===null)delete diagram.setup;
       else{
-        if(typeof fix.before!=='string'||!Number.isInteger(fix.beforeWord))
+        const label=Array.isArray(fix.before)&&fix.before.length===1?fix.before[0]:fix.before;
+        if(typeof label!=='string'||!Number.isInteger(fix.beforeWord))
           throw Error('Use one setup label and a word before the first step');
-        diagram.setup={label:fix.before,frame:at(fix.beforeWord)};
+        diagram.setup={label,frame:at(fix.beforeWord)};
       }
     }
     if(!diagram||diagram.type!=='comparison'){
