@@ -1097,8 +1097,18 @@ class Run:
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
         if (p/'visual-feedback.json').is_file():
             request['instruction']='Do not regress an earlier fix. Audit the full sequence of row colors in all states, including unchanged records and the last color pair, before returning the smallest complete patch. Omit titleWord unless the current finding explicitly identifies a faulty headline cue. A question and its answer are different events. Preserve the exact existing titleCue frame when revising rows or units.'
+        # A reviewer may count punctuation as a token. Supply the authoritative
+        # index-to-frame map instead of asking the repair agent to count again.
+        offset=0
+        request['word_cues']=[]
+        for shot,scene in enumerate(plan['scenes']):
+            request['word_cues'].append({'shot':shot,'start_frame':offset,'words':[
+                [index,word['text'],offset+int(word['start']*30+.5)]
+                for index,word in enumerate(scene['words'])]})
+            offset+=scene['frames']
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
         request['timing']='Use titleWord independently for the headline change. Use changeWord for the first state change and finalWord only when a second row change is necessary. Use finalAccents for the last pair of colors. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence. Do not assume every change occurs on the same word.'
+        request['timing']+=' Each word_cues entry lists [index, word, absolute frame]. Match the requested frame against this table. A question ending in ? is not the onset of its answer. If a finding names the correct frame but supplies a conflicting index, use the index for that frame.'
         for attempt in range(2):
             images=[p/'contact.jpg'] if (p/'contact.jpg').exists() else []
             response=self.agent(role if not attempt else role+'-retry',request,images)
