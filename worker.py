@@ -1046,6 +1046,8 @@ class Run:
             shot.pop('captions',None)
         request={'request':'Direct a more realistic version of the recorded story. Return repairs, a list of {shot,environment,route,identifiers,afterIdentifiers,finalIdentifiers} using only needed fields. Use studio, workspace, lab or stage for environment. Separate the new example, actual demonstration and closing with motivated setting changes. Keep the recorded scene, voice, title, labels, row fills and all cues. Use identity markers for objects identified by named colors only. A route is optional and applies only to a two-row board demonstrating a real transmission. Supply {from,to,sendWord,replyWord,lost} using short endpoint names and exact zero-based indices from the words. Never invent a request or response. Use an empty list for a plan that already works.',
                  'shots':shots,'approved_claims':read(p/'story.json')['claims']}
+        request['marker_palette']=['blue','gold','green','red','yellow','mint','neutral']
+        request['marker_rule']='Use lowercase palette values, one for each row. Use neutral when there is no named identity. Avoid empty strings.'
         for attempt in range(2):
             result=self.agent('editor-restage'+('-retry' if attempt else ''),request)
             changes=result['repairs']
