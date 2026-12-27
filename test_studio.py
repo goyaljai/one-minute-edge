@@ -5,6 +5,21 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_role_prompts_match_the_renderer_and_voice(self):
+        packet={'language':'hinglish','voice':'rohit','visual':'reel'}
+        director=worker.role_prompt('director',packet,{})
+        self.assertIn('digits with units',director)
+        self.assertNotIn('night workshop',director)
+        self.assertNotIn('no digits',director)
+        legacy=worker.role_prompt('director',dict(packet,visual=None),{})
+        self.assertIn('card rows free of digits',legacy)
+        self.assertNotIn('digits with units',legacy)
+        self.assertIn('115–125',worker.role_prompt('writer',packet,{}))
+        self.assertNotIn('115–125',worker.role_prompt('writer',dict(packet,voice='eric'),{}))
+        research=worker.role_prompt('research',packet,{})
+        self.assertNotIn('required closing invitation',research)
+        self.assertIn('required closing invitation',worker.role_prompt('writer',packet,{}))
+
     def test_sentence_pickup_reuses_unchanged_clips(self):
         from narration.pickups import sentences,key,join
         import numpy as np, wave
