@@ -318,12 +318,13 @@ class Contracts(unittest.TestCase):
             run.context={}
             self.story['language']='english'
             same={'beat':0,'text':self.story['beats'][0]['text'],'speech':'Different note','speed':1.0}
-            new=dict(same,text='My phone still keeps me waiting.')
-            responses=[{'replacements':[same]},{'replacements':[new]},{'approved':True}]
+            lines=[beat['text'] for beat in self.story['beats']]
+            lines[0]='My phone still keeps me waiting.'
+            responses=[{'replacements':[same]},{'corrected_lines':lines},{'approved':True}]
             with patch.object(run,'agent',side_effect=responses) as agent:
                 run.revise_speech(self.story,{'defects':[{'beat':0}]},None,'pickup')
                 self.assertEqual(agent.call_args_list[1].args[0],'audio-pickup-spoken')
-            self.assertEqual(self.story['beats'][0]['text'],new['text'])
+            self.assertEqual(self.story['beats'][0]['text'],lines[0])
 
     def test_feed_rechecks_changed_openings_without_prior_context(self):
         run=object.__new__(worker.Run)

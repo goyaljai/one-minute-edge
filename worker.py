@@ -643,7 +643,20 @@ class Run:
         revision=hashlib.sha256(json.dumps([s['title'],[b['text'] for b in s['beats']],findings],sort_keys=True).encode()).hexdigest()[:12]
         role='audio-'+tag+'-'+revision if tag=='payoff' else 'audio-'+tag
         changes=self.agent(role,{'request':request+' Return replacements, an array of objects with zero-based beat, text, speech, speed and delivery. Preserve all other recordings, the language, claims and invitation.','findings':findings,'speech':speech,'beats':s['beats']})
-        replacements=changes['replacements']
+        def patches(response):
+            if 'replacements' in response: return response['replacements']
+            # Some audio agents return a full read. Extract only changed
+            # lines and pass them through the same scope and evidence checks.
+            lines=response.get('corrected_lines')
+            beats=s['beats']
+            require(isinstance(lines,list) and len(lines)==len(beats),'Invalid pickup script')
+            spoken=response.get('corrected_speech') if s['language']=='hinglish' else lines
+            speeds=response.get('speeds',[b['speed'] for b in beats])
+            require(isinstance(spoken,list) and len(spoken)==len(beats) and len(speeds)==len(beats),'Invalid pickup timing')
+            return [dict(beat=i,text=line,speech=spoken[i],speed=speeds[i],delivery=b.get('delivery','explanation'))
+                    for i,(b,line) in enumerate(zip(beats,lines,strict=True))
+                    if b['text']!=line or (s['language']=='hinglish' and b.get('speech')!=spoken[i])]
+        replacements=patches(changes)
         if tag in ('payoff','pickup'):
             targets={f['beat'] for f in findings}
             def within_scope(items):
@@ -652,7 +665,7 @@ class Run:
             if not within_scope(replacements):
                 changes=self.agent(role+'-scope',{'request':'The previous proposal tried to change unrelated lines. Return replacements for only the exact indices in allowed_beats. Keep the sequence, surrounding words and all other beats unchanged. Put any needed condition within the flagged line, without moving a later beat. Return beat, text, speech, speed and delivery.',
                     'allowed_beats':sorted(targets),'findings':findings,'beats':s['beats'],'previous':replacements})
-                replacements=changes['replacements']
+                replacements=patches(changes)
             require(within_scope(replacements),'Unexpected narration change')
             def changed(items):
                 return any(change['text']!=s['beats'][change['beat']]['text'] or
@@ -661,7 +674,7 @@ class Run:
             if not changed(replacements):
                 retry=self.agent(role+'-spoken',{'request':'The proposed correction would repeat the same recording. Change the actual words in text for English or speech for Hinglish. Rephrase the clause around the disputed term, preserving the narrow claim. Give replacements only for the allowed beats. Do not change the next sentence or add facts.',
                     'allowed_beats':sorted(targets),'findings':findings,'beats':s['beats'],'previous':replacements})
-                replacements=retry['replacements']
+                replacements=patches(retry)
                 require(within_scope(replacements),'Unexpected narration change')
             require(changed(replacements),'No spoken correction')
         require(isinstance(replacements,list) and len(replacements)<=len(s['beats']),'Invalid voice pickups')
