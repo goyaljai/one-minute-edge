@@ -197,6 +197,22 @@ class Contracts(unittest.TestCase):
                 movie.write_bytes(b'changed')
                 listening.inspect(path,1,lambda i,n:None)
                 self.assertEqual(listener.call_count,6)
+    def test_out_of_scope_pickup_is_retried_before_touching_approved_lines(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run=object.__new__(worker.Run)
+            run.path=Path(folder)
+            run.context={}
+            self.story['language']='english'
+            original=self.story['beats'][1]['text']
+            repair={'beat':0,'text':'My phone still keeps me waiting.','speed':1.0}
+            extra={'beat':1,'text':'A different answer.','speed':1.0}
+            responses=[{'replacements':[repair,extra]},{'replacements':[repair]},{'approved':True}]
+            with patch.object(run,'agent',side_effect=responses) as agent:
+                run.revise_speech(self.story,{'defects':[{'beat':0}]},None,'payoff')
+                self.assertEqual(agent.call_args_list[1].args[1]['allowed_beats'],[0])
+            self.assertEqual(self.story['beats'][0]['text'],repair['text'])
+            self.assertEqual(self.story['beats'][1]['text'],original)
+
     def test_feed_rechecks_changed_openings_without_prior_context(self):
         run=object.__new__(worker.Run)
         run.packet={'topic':'A story about express trains'}

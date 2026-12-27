@@ -62,6 +62,16 @@ export const plan=z.object({
 }).refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
 
+export function transmissionAt(route,frame){
+  // The spoken reply times the arrival, including a lost reply that stops mid-route.
+  const hasReply=route.reply!==undefined;
+  const leg=hasReply?Math.min(18,(route.reply-route.send)/2):18;
+  const returning=hasReply&&frame>=route.reply-leg;
+  const elapsed=returning?frame-route.reply+leg:frame-route.send;
+  const t=Math.min(1,Math.max(0,elapsed/leg));
+  return {visible:frame>=route.send,returning,progress:t*t*(3-2*t),lost:!!(route.lost&&returning&&t===1)};
+}
+
 export function speechMotion(beat,rate){
   const origin=beat.start_frame/rate;
   const duration=(beat.end_frame-beat.start_frame)/rate;

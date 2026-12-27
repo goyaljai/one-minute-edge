@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
@@ -125,6 +125,16 @@ test('a lost response follows the actual send and does not overwrite the saved r
   assert.equal(change.scenes[0].environment,'workspace');
   assert.deepEqual(change.scenes[0].diagram.after,base.scenes[0].diagram.after);
   assert.throws(()=>revise(base,[{shot:0,route:{from:'Client',to:'Service',sendWord:2,replyWord:0}}]),/Invalid transmission timing/);
+});
+test('a response reaches its endpoint on the spoken result, even for a short exchange',()=>{
+  for(const reply of [4,100]){
+    const route={send:2,reply};
+    assert.equal(transmissionAt(route,1).visible,false);
+    assert.equal(transmissionAt(route,2).progress,0);
+    assert.ok(transmissionAt(route,reply-1).progress<1);
+    assert.deepEqual(transmissionAt(route,reply),{visible:true,returning:true,progress:1,lost:false});
+    assert.equal(transmissionAt({...route,lost:true},reply).lost,true);
+  }
 });
 test('invitation is opt-in and confined to the closing presenter shot',()=>{
   const b={text:'Try it',screen:'App',label:'Try',camera_mode:'presenter',start_frame:0,end_frame:90,words:[]};

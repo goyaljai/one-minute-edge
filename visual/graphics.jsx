@@ -1,5 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,interpolate,staticFile} from 'remotion';
+import {transmissionAt} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -74,10 +75,7 @@ export function LiftDiagram({diagram}){
 }
 
 function Transmission({route,frame}){
-  const sending=frame>=route.send;
-  const returning=route.reply!==undefined&&frame>=route.reply;
-  const start=returning?route.reply:route.send;
-  const travel=ease(frame,start,start+Math.min(18,returning?18:(route.reply??start+18)-start));
+  const {visible:sending,returning,progress:travel,lost}=transmissionAt(route,frame);
   const location=returning?500-(route.lost?125:240)*travel:260+240*travel;
   return <g>
     <rect x="46" y="15" width="46" height="76" rx="10" fill={ink}/>
@@ -91,7 +89,7 @@ function Transmission({route,frame}){
     </g>)}
     <path d="M260 53H500" stroke="#93B2AD" strokeWidth="4" strokeDasharray="7 9"/>
     {sending&&<g transform={'translate('+location+' 53)'}>
-      {returning&&route.lost&&travel===1?<path d="M-10 -10L10 10 M10 -10L-10 10" stroke={orange} strokeWidth="6" strokeLinecap="round"/>:
+      {lost?<path d="M-10 -10L10 10 M10 -10L-10 10" stroke={orange} strokeWidth="6" strokeLinecap="round"/>:
         <rect x="-14" y="-10" width="28" height="20" rx="6" fill={returning?orange:green}/>}
     </g>}
   </g>;

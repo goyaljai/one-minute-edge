@@ -551,12 +551,20 @@ class Run:
         role='audio-'+tag+'-'+revision if tag=='payoff' else 'audio-'+tag
         changes=self.agent(role,{'request':request+' Return replacements, an array of objects with zero-based beat, text, speech, speed and delivery. Preserve all other recordings, the language, claims and invitation.','findings':findings,'speech':speech,'beats':s['beats']})
         replacements=changes['replacements']
-        require(isinstance(replacements,list) and len(replacements)<=len(s['beats']),'Invalid voice pickups')
         if tag in ('payoff','pickup'):
-            require(replacements and all(change['beat'] in [f['beat'] for f in review['defects']] for change in replacements),'Unexpected narration change')
+            targets={f['beat'] for f in findings}
+            def within_scope(items):
+                return isinstance(items,list) and bool(items) and all(
+                    type(item.get('beat')) is int and item['beat'] in targets for item in items)
+            if not within_scope(replacements):
+                changes=self.agent(role+'-scope',{'request':'The previous proposal tried to change unrelated lines. Return replacements for only the exact indices in allowed_beats. Keep the sequence, surrounding words and all other beats unchanged. Put any needed condition within the flagged line, without moving a later beat. Return beat, text, speech, speed and delivery.',
+                    'allowed_beats':sorted(targets),'findings':findings,'beats':s['beats'],'previous':replacements})
+                replacements=changes['replacements']
+            require(within_scope(replacements),'Unexpected narration change')
             require(any(change['text']!=s['beats'][change['beat']]['text'] or
                         (s['language']=='hinglish' and change['speech']!=s['beats'][change['beat']]['speech'])
                         for change in replacements),'No spoken correction')
+        require(isinstance(replacements,list) and len(replacements)<=len(s['beats']),'Invalid voice pickups')
         for change in replacements:
             index=change['beat']
             require(type(index)==int and 0<=index<len(s['beats']),'Invalid pickup index')
