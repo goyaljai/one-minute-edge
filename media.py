@@ -298,6 +298,14 @@ def write_captions(folder,story):
     (folder/'subtitles.srt').write_text(''.join(f"{i+1}\n{stamp(c['start'])} --> {stamp(c['end'])}\n{c['text']}\n\n" for i,c in enumerate(captions)))
     return captions
 
+def opening_lead(samples):
+    """Spend spare lead-in time on speech before requesting a faster take."""
+    preferred=round(.29*RATE)
+    minimum=round(.21*RATE)
+    available=5*RATE-samples-round(.13*RATE)
+    return max(minimum,min(preferred,available))
+
+
 def narrate(folder,story):
     validate(story)
     beats = story['beats']
@@ -338,7 +346,7 @@ def narrate(folder,story):
         require(len(active)>0,'No speech')
         left = max(0,active[0]-int(.08*RATE))
         right = min(len(samples),active[-1]+int(.12*RATE))
-        lead = int((.29 if i==0 else .08)*RATE)
+        lead = opening_lead(right-left) if i==0 else int(.08*RATE)
         offset = cursor*SAMPLES + lead-left
         # Preserve the audible lead-in. Mixed-language ASR may start at zero,
         # so anchor its approximate word clock to the first active sample.

@@ -93,6 +93,13 @@ class Contracts(unittest.TestCase):
     def setUp(self):
         self.story=media.load(Path('pilot.json'))
         self.timed=media.load(Path('fixture/storyboard.json'))
+    def test_opening_fits_by_reducing_padding_only(self):
+        rate=media.RATE
+        self.assertEqual(media.opening_lead(4*rate),round(.29*rate))
+        length=round(4.64*rate)
+        self.assertEqual(media.opening_lead(length)+length+round(.13*rate),5*rate)
+        self.assertEqual(media.opening_lead(5*rate),round(.21*rate))
+
     def test_duration_and_gaps(self):
         media.timing(self.timed)
         for n in (1440,1441):
