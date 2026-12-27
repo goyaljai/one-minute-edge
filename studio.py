@@ -260,6 +260,18 @@ def create():
         write(path/'state.json',info)
     return info,201
 
+def recording_source(p,info):
+    """Older visual-only revisions may have retained the mix but no raw takes."""
+    seen=set()
+    while p.name not in seen:
+        seen.add(p.name)
+        if (p/'beat0.wav').is_file(): return p
+        parent=info.get('source','')
+        if not re.fullmatch('[a-f0-9]{32}',parent) or not (RUNS/parent/'state.json').is_file(): break
+        p=RUNS/parent
+        info=read(p/'state.json')
+    return None
+
 def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,recheck=False):
     """Create a revision while the caller holds the job lock."""
     id=p.name
@@ -302,9 +314,11 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
             if (opening or audio_review is not None) and name=='critic-measured.json': continue
             if (p/name).is_file(): shutil.copy(p/name,path/name)
         segments=draft['speech'].get('segments',[])
+        recording=recording_source(p,info) if audio_review is not None else p
         for n in range(len(story['beats'])):
             for ext in ('wav','parler','indic','recognition','json','source'):
-                file=p/f'beat{n}.{ext}'
+                if recording is None: break
+                file=recording/f'beat{n}.{ext}'
                 if file.is_file(): shutil.copy(file,path/file.name)
             # Older jobs have a complete recognition report but no per-line cache.
             cache=path/f'beat{n}.recognition'

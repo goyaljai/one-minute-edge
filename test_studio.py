@@ -1065,6 +1065,11 @@ class Portal(unittest.TestCase):
         studio.write(path/'research.json',{'claims':story['claims']})
         studio.write(path/'speech-check.json',{'verified':True})
         studio.write(path/'review.json',{'approved':True})
+        previous=studio.RUNS/('f'*32)
+        previous.mkdir()
+        studio.write(previous/'state.json',{'id':previous.name,'status':'needs_visual_review'})
+        (previous/'beat0.wav').write_bytes(b'cached take')
+        studio.state(path,source=previous.name)
         studio.state(path,status='needs_visual_review')
         url='/api/jobs/'+path.name+'/pickup'
         bad=self.client.post(url,json={'beat':-1,'notes':'Review'},headers=self.h)
@@ -1076,6 +1081,7 @@ class Portal(unittest.TestCase):
         draft=studio.read(child/'draft.json')
         self.assertTrue(draft['audio_retry'])
         self.assertEqual([d['beat'] for d in draft['review']['defects']],[1])
+        self.assertEqual((child/'beat0.wav').read_bytes(),b'cached take')
         self.assertEqual(studio.read(path/'story.json'),story)
 
     def test_material_audio_defect_queues_one_targeted_retry(self):
