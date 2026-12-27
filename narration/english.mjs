@@ -1,5 +1,5 @@
 // Keep the recorded word clock and the display token joined across letter names.
-const spellings={IDs:'eye dees',APIs:'A P eyez',GPUs:'G P youz',CPUs:'C P youz',
+const spellings={IDs:'I D S',APIs:'A P eyez',GPUs:'G P youz',CPUs:'C P youz',
   URLs:'U R ells',SDKs:'S D kays',LLMs:'L L ems',SLMs:'S L ems'};
 export function spokenEnglish(text){
   return text.replace(/\b[A-Z]{2,}s\b/g,word=>spellings[word]??word);

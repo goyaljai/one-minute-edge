@@ -6,8 +6,8 @@ import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
 test('plural acronyms retain the complete spoken time under the original spelling',()=>{
-  assert.equal(spokenEnglish('IDs, APIs, GPUs.'),'eye dees, A P eyez, G P youz.');
-  const timing={words:['eye ','dees,','eye ','dees.'],wtimes:[10,50,120,150],wdurations:[40,70,30,90]};
+  assert.equal(spokenEnglish('IDs, APIs, GPUs.'),'I D S, A P eyez, G P youz.');
+  const timing={words:['I ','D ','S,','I ','D ','S.'],wtimes:[10,50,80,120,150,190],wdurations:[40,30,40,30,40,50]};
   restoreDisplay(timing,'IDs, IDs.');
   assert.deepEqual(timing.words,['IDs,','IDs.']);
   assert.deepEqual(timing.wtimes,[10,120]);

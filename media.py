@@ -77,7 +77,7 @@ def normalized_english(text,dictionary):
     text=text.lower().replace('’',"'")
     text=re.sub(r'\b(?:a i|a\.i\.)\b','ai',text)
     text=re.sub(r'\b([a-z_][a-z_0-9]*)\s+dot\s+([a-z_][a-z_0-9]*)\b',r'\1.\2',text)
-    text=re.sub(r'\b(?:eye dees|idds)\b','ids',text)
+    text=re.sub(r'\b(?:eye dees|(?:eye|i)[ .-]+(?:d|dee)[ .-]+(?:s|ess))\b','ids',text)
     small='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
     tens='twenty thirty forty fifty sixty seventy eighty ninety'.split()
     words={word:str(i) for i,word in enumerate(small)}
@@ -301,6 +301,11 @@ def write_captions(folder,story):
 def narrate(folder,story):
     validate(story)
     beats = story['beats']
+    if story.get('language')=='hinglish' and not story.get('voice_production'):
+        from narration.production import pronounce_ids
+        for beat in beats:
+            if beat.get('speech'):
+                beat['speech']=pronounce_ids(beat['text'],beat['speech'])
     if story.get('voice_production') and story.get('voice')=='rohit':
         for beat in beats: beat['sentence_cache']=True
     save(folder/'lines.json',beats)

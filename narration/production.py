@@ -17,6 +17,12 @@ GLOBAL=json.loads((ROOT/'narration/technical.json').read_text())
 NUMBERS=('शून्य','एक','दो','तीन','चार','पाँच','छह','सात','आठ','नौ','दस')
 DIRECTIONS={'hook','introduction','explanation','technical detail','storytelling','emphasis','question','transition','conclusion'}
 
+def pronounce_ids(text,spoken,pronunciation=GLOBAL['IDs']):
+    """Respect the display spelling and keep the singular ID separate."""
+    if not re.search(r'(?<!\w)IDs(?!\w)',text): return spoken
+    pattern=r'(?<!\w)(?:आ[ईइ]\s*डी(?:\s*एस|[जज़]़?|\s*स)|I[. -]*D[. -]*s)(?!\w)'
+    return re.sub(pattern,lambda _:pronunciation,spoken,flags=re.I)
+
 
 def prepare(text,spoken=None,overrides=None):
     """Use the approved phonetic spelling as the authority for mixed-language dialogue."""
@@ -31,8 +37,10 @@ def prepare(text,spoken=None,overrides=None):
     else:
         # Only replace a matching spoken form of a term present in the display line.
         voice_terms={'LLM':'लार्ज लैंग्वेज मॉडल','SLM':'स्मॉल लैंग्वेज मॉडल',
-                     'ID':'आई डी','IDs':'आई डीज़',**(overrides or {})}
+                     'ID':GLOBAL['ID'],**(overrides or {})}
+        speech=pronounce_ids(text,speech,dictionary['IDs'])
         for term,value in sorted(voice_terms.items(),key=lambda pair:-len(pair[0])):
+            if term=='IDs': continue
             if not re.search(r'(?<!\w)'+re.escape(term)+r'(?!\w)',text,flags=re.I): continue
             pronunciation=GLOBAL.get(term,term)
             pattern=r'(?<!\w)'+r'\s*'.join(map(re.escape,pronunciation.split()))+r'(?!\w)'
