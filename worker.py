@@ -133,8 +133,11 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\nReturn replacements as an array of targeted patches with zero-based beat, text, speech, speed and delivery. Resolve the missing spoken answer from the supported claims. Keep unchanged lines untouched and ensure the dialogue answers the title without showing the video. Do not add any unsupported fact.'
     if role.startswith('audio-') and role=='audio-draft':
         prompt+='\nThis is a targeted pickup request. Return replacements instead of a full script. Correct only disputed lines. Keep every clear line intact. Verify the spoken text itself contains the requested technical term. When the previous review identifies an essential part only in the visuals, give it a short spoken role if the existing claim ledger explicitly supports it.'
+    if core=='critic' and not role.startswith(('critic-speech','critic-audio')):
+        prompt+='\nCheck the viewer’s original decision against the full script. If the example took over the story, require the writer to demonstrate the requested skill in the first third and return to it in the payoff. The example should explain the lesson. A line mentioning the main topic only at the end is insufficient.'
     if core=='writer':
         prompt+='\nVary the invitation across topics. Use the requested closing angle when it fits the evidence. The closing should feel like the next step after the demonstration. Say the benefit and the download request in one breath.'
+        prompt+='\nKeep the viewer’s original decision in the headline. A worked example is supporting evidence. Do not promote the example to the subject of the episode. If the title already passed, keep it when revising the opening. Show the observable consequence in the first line and reserve the mechanism for the next line. Give the opening headline a different job from the voice. If a beat uses no prop, put camera_mode presenter on that beat.'
     if role.startswith('writer-opening'):
         prompt+='\nOnly the original user brief can require an exact title. A title chosen by an earlier agent or approved in a prior cut is editable. If a feed review rejected it, replace it with a concrete contrast grounded in the story.'
         prompt+='\nUse delivery exactly one of surprise, question, explanation, conversational, invitation. No prose directions in delivery. The prior draft is context, never a constraint to repeat an ineffective opening. Replace the old opening when it misses the strongest detail. For comparisons, put the actual and expected measurements in the screen, separated by vs. Keep their units.'
@@ -356,7 +359,7 @@ class Run:
             feed=self.check_feed(s)
             if not feed['approved']:
                 if attempt==4: raise Block(str(feed['findings'])[:650])
-                c['writer']=self.agent('writer-feed'+suffix+'-'+str(attempt),{'feedback':feed['findings'],'request':'Improve the title and first five seconds for a stranger. Name the subject, specific surprising outcome and real stakes in everyday language. Make the voice add a fresh detail. Keep the supported payoff and any exact requested title. Return the complete script.'})
+                c['writer']=self.agent('writer-feed'+suffix+'-'+str(attempt),{'feedback':feed['findings'],'previous_opening':{'title':s['title'],'text':s['beats'][0]['text'],'screen':s['beats'][0]['screen']},'request':'Repair only the rejected part of the first five seconds. Keep the main subject of the supplied brief visible. Preserve the previous title when the finding concerns only the opening. The spoken line adds a fresh detail and the screen illustrates the consequence. Keep the supported payoff and any exact requested title. Return the complete script.'})
                 continue
             c['critic']=self.agent('critic'+suffix+'-'+str(attempt))
             if c['critic']['approved'] is True: break
