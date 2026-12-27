@@ -416,7 +416,7 @@ class Run:
                 previous=s['beats']
                 if draft.get('audio_retry') and self.packet.get('visual'):
                     previous=[dict(b) for b in s['beats']]
-                    c['pickup_scenes']=previous
+                    c['pickup_scenes']=draft.get('pickup_scenes',previous)
                 self.revise_speech(s,draft['review'],draft['speech'],'pickup' if draft.get('audio_retry') else 'draft')
                 if draft.get('audio_retry') and self.packet.get('visual'):
                     for old,beat in zip(previous,s['beats'],strict=True):

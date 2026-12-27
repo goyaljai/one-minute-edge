@@ -38,10 +38,19 @@ if(process.argv[3]==='reel'){
 let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(initial):initial;
 const draftPath=resolve(folder,'draft.json');
 if(!existing&&existsSync(draftPath)&&JSON.parse(readFileSync(draftPath)).audio_retry){
-  const source=JSON.parse(readFileSync(resolve(folder,'state.json'))).source;
-  if(/^[a-f0-9]{32}$/.test(source)){
-    const previous=resolve(folder,'..',source,'plan.json');
-    if(existsSync(previous))directed=retainPickupScenes(directed,JSON.parse(readFileSync(previous)));
+  let source=JSON.parse(readFileSync(resolve(folder,'state.json'))).source;
+  const seen=new Set();
+  while(/^[a-f0-9]{32}$/.test(source)&&!seen.has(source)){
+    seen.add(source);
+    const parent=resolve(folder,'..',source);
+    const previous=resolve(parent,'plan.json');
+    if(existsSync(previous)){
+      directed=retainPickupScenes(directed,JSON.parse(readFileSync(previous)));
+      break;
+    }
+    const state=resolve(parent,'state.json');
+    if(!existsSync(state))break;
+    source=JSON.parse(readFileSync(state)).source;
   }
 }
 if(directed.scenes.length===input.length){

@@ -1106,6 +1106,18 @@ class Portal(unittest.TestCase):
         self.assertEqual([d['beat'] for d in draft['review']['defects']],[1])
         self.assertEqual((child/'beat0.wav').read_bytes(),b'cached take')
         self.assertEqual(studio.read(path/'story.json'),story)
+        studio.state(child,status='quality_blocked')
+        studio.write(child/'story.json',story)
+        studio.write(child/'speech-check.json',{'verified':False})
+        retry='/api/jobs/'+child.name+'/pickup'
+        payload={'beat':0,'notes':'Clarify the first word'}
+        self.assertEqual(self.client.post(retry,json=payload,headers=self.h).status_code,409)
+        studio.write(child/'narration-review.json',{'approved':True})
+        response=self.client.post(retry,json=payload,headers=self.h)
+        self.assertEqual(response.status_code,201)
+        again=studio.RUNS/response.json['id']
+        self.assertEqual(studio.read(again/'draft.json')['pickup_scenes'],story['beats'])
+        self.assertEqual((again/'beat0.wav').read_bytes(),b'cached take')
 
     def test_material_audio_defect_queues_one_targeted_retry(self):
         self.client.set_cookie('studio','test-token')

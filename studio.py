@@ -283,7 +283,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
     story=read(p/'story.json')
     if remake and story['voice'] in ('male','omega'):
         story['voice']='rohit'
-    report={} if recheck else read(p/'comparison.json' if (p/'comparison.json').exists() else p/'review.json')
+    report={} if recheck or audio_review is not None else read(p/'comparison.json' if (p/'comparison.json').exists() else p/'review.json')
     visual_retry=audio_review is None and not opening and (p/'review-verification.json').is_file()
     if audio_review is not None:
         report=audio_review
@@ -305,6 +305,10 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
                 shutil.copy(p/'board1.png',path/'previous-board.png')
         if audio_review is not None:
             draft['audio_retry']=True
+            if not (p/'plan.json').exists() and (p/'draft.json').exists():
+                prior=read(p/'draft.json')
+                if prior.get('audio_retry'):
+                    draft['pickup_scenes']=prior.get('pickup_scenes',prior['story']['beats'])
         if visual_retry:
             draft['visual_retry']=True
             for name in ('speech-pass.json','speech-check.json','audio.json','narration.wav','narration.mp3','mix.wav','mix-check.json','timing.json','subtitles.srt','storyboard.json','story.json','voice.json'):
@@ -452,15 +456,20 @@ def action(id,action):
             if not all((p/name).is_file() for name in ('story.json','speech-check.json','research.json','narration-review.json')):abort(409)
             if read(p/'speech-check.json').get('verified') is not False or not read(p/'narration-review.json').get('approved'):abort(409)
             return queue_revision(p,info,recheck=True)
-        if action=='pickup' and info.get('visual') and info['status'] in ('approved','needs_visual_review'):
+        if action=='pickup' and info.get('visual') and info['status'] in ('approved','needs_visual_review','quality_blocked'):
             body=request.get_json(silent=True)
             if not isinstance(body,dict): abort(400)
             index=body.get('beat')
             notes=body.get('notes')
             if type(index) is not int or not isinstance(notes,str) or not 0<len(notes.strip())<=600:abort(400)
-            if not all((p/name).is_file() for name in ('story.json','speech-check.json','review.json','research.json')):abort(409)
+            if not all((p/name).is_file() for name in ('story.json','speech-check.json','research.json')):abort(409)
             if not 0<=index<len(read(p/'story.json')['beats']):abort(400)
-            if not read(p/'speech-check.json').get('verified'):abort(409)
+            speech=read(p/'speech-check.json')
+            if info['status']=='quality_blocked':
+                if (speech.get('verified') is not False or not (p/'narration-review.json').is_file()
+                        or not read(p/'narration-review.json').get('approved') or not (p/f'beat{index}.wav').is_file()):
+                    abort(409)
+            elif not speech.get('verified') or not (p/'review.json').is_file():abort(409)
             if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:abort(429)
             return queue_revision(p,info,audio_review={'approved':False,'defects':[dict(beat=index,evidence=notes.strip(),
                 repair='Rephrase this line for clarity and record it again. Preserve its meaning, voice and the other lines.')]})
