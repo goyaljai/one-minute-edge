@@ -65,6 +65,7 @@ export function revise(original, repairs) {
     }
     if(fix.surface!==undefined){
       if(diagram?.type!=='comparison')throw Error('Surface needs a comparison');
+      if(diagram.icon&&fix.surface)delete diagram.icon;
       diagram.surface=fix.surface;
     }
     if(fix.stepWords!==undefined){

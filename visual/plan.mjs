@@ -132,6 +132,19 @@ export function headingAt(scene,frame){
   return scene.title;
 }
 
+export function measurementRows(rows){
+  // Only compare explicitly labeled, nonnegative readings on the same scale.
+  if(rows.length!==2)return null;
+  const data=rows.map(row=>{
+    const match=row.trim().match(/^([^\d]{1,34}?)\s*[:•]?\s*((?:≈|~)?\s*([0-9]+(?:\.[0-9]+)?)\s*(ms|s|sec|seconds|minutes|hours|%|KB|MB|GB|fps|px|Hz))$/i);
+    if(!match||/[-−–+]\s*$/.test(match[1]))return null;
+    return {name:match[1].trim(),display:match[2],value:Number(match[3]),unit:match[4].toLowerCase()};
+  });
+  if(data.some(d=>!d||!Number.isFinite(d.value))||data[0].unit!==data[1].unit)return null;
+  const maximum=Math.max(...data.map(d=>d.value));
+  return data.map(d=>({...d,ratio:maximum?d.value/maximum:0}));
+}
+
 export function comparisonLines(row){
   const parts=row.split(/\s*•\s*|\n|:\s+/).filter(Boolean);
   const lines=[];

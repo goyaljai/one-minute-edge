@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonAccents,comparisonLines} from './plan.mjs';
+import {transmissionAt,comparisonAccents,comparisonLines,measurementRows} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -173,6 +173,21 @@ function ComparisonText({row,icon,dark=false}){
 }
 
 function EvidenceBoard({surface,rows,accents}){
+  const metrics=surface==='metrics'&&measurementRows(rows);
+  if(metrics)return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect width="760" height="420" rx="28" fill={paper}/>
+    {metrics.map((metric,i)=>{
+      const y=70+i*177;
+      const color=surfaces[accents?.[i]]??(i===0?surfaces.blue:surfaces.mint);
+      return <g key={i} transform={'translate(0 '+y+')'}>
+        <text {...label} textAnchor="start" x="46" y="0" fontSize={Math.min(34,596/metric.name.length)}>{metric.name}</text>
+        <text {...label} textAnchor="end" x="714" y="0" fontSize={Math.min(46,360/metric.display.length)}>{metric.display}</text>
+        <rect x="46" y="29" width="668" height="52" rx="12" fill="#E4EBE8"/>
+        <rect x="46" y="29" width={668*metric.ratio} height="52" rx="12" fill={color}/>
+        <path d="M46 19V91" stroke={ink} strokeWidth="4"/>
+      </g>;
+    })}
+  </svg>;
   const consoleView=surface==='console';
   const receipt=surface==='receipt';
   const timeline=surface==='timeline';

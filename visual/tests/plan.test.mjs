@@ -1,10 +1,20 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops,comparisonLines} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops,comparisonLines,measurementRows} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('measured comparisons use an honest shared scale and never chart a blank trial',()=>{
+  const data=measurementRows(['Total: ≈940 ms','Delay: 900 ms']);
+  assert.equal(data[0].ratio,1);
+  assert.equal(data[1].ratio,900/940);
+  assert.equal(data[0].display,'≈940 ms');
+  assert.equal(measurementRows(['A: 12 ms','B: ___ ms']),null);
+  assert.equal(measurementRows(['A: 12 ms','B: 12 s']),null);
+  assert.equal(measurementRows(['A: -12 ms','B: 14 ms']),null);
+  assert.equal(measurementRows(['A: 0 ms','B: 0 ms'])[0].ratio,0);
+});
 test('mobile comparison cards wrap long property paths without dropping characters',()=>{
   assert.deepEqual(comparisonLines('response.accessToken').lines,['response.','accessToken']);
   assert.deepEqual(comparisonLines('App • 2.5 seconds').lines,['App','2.5 seconds']);
@@ -137,6 +147,11 @@ test('controls and outcomes follow measured word times in the new format',()=>{
   assert.equal(scene.title,'Why did the file save twice?');
   assert.equal(scene.afterTitle,'Only one copy');
   const result=scene.diagram;
+  assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,surface:'metrics'}]),/plain comparison/);
+  const plain=fromStoryboard([{...beat,scene:{...beat.scene,control:undefined,pulse_words:[]}}]);
+  const chart=revise(plain,[{shot:0,surface:'metrics'}]);
+  assert.equal(chart.scenes[0].diagram.icon,undefined);
+  assert.equal(plain.scenes[0].diagram.icon,'book');
   assert.deepEqual(result.afterAccents,beat.scene.accents_after);
   assert.deepEqual(result.presses,[0,12]);
   const disabled=revise(fromStoryboard([beat]),[{shot:0,controlDisabled:true}]);
