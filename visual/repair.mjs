@@ -18,7 +18,10 @@ export function revise(original, repairs) {
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.environment)scene.environment=fix.environment;
-    if(fix.title)scene.title=fix.title;
+    if(fix.title&&scene.invitation&&fix.title!==scene.invitation.app){
+      if(fix.invitation)throw Error('Use just the invitation hook for the closing question');
+      scene.invitation.hook=fix.title.trim().replace(/\s+/g,' ');
+    }else if(fix.title)scene.title=fix.title;
     if(fix.openingFocus!==undefined)scene.openingFocus=fix.openingFocus;
     if(fix.invitation!==undefined){
       if(!scene.invitation||!fix.invitation||Object.keys(fix.invitation).length!==1||!fix.invitation.hook?.trim())

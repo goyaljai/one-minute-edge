@@ -301,6 +301,10 @@ test('invitation is opt-in and confined to the closing presenter shot',()=>{
   assert.deepEqual(episode.scenes[1].invitation,invitation);
   const result=revise(episode,[{shot:1,invitation:{hook:'What will you test?'}}]);
   assert.deepEqual(result.scenes[1].invitation,{...invitation,hook:'What will you test?'});
+  const heading=revise(episode,[{shot:1,title:'What will you\ntest?'}]);
+  assert.equal(heading.scenes[1].invitation.hook,'What will you test?');
+  assert.equal(heading.scenes[1].title,episode.scenes[1].title);
+  assert.throws(()=>revise(episode,[{shot:1,title:'A'.repeat(45)}]));
   assert.throws(()=>revise(episode,[{shot:1,invitation:{hook:'Try now',app:'Different'}}]),/Only the invitation hook/);
   assert.throws(()=>revise(episode,[{shot:0,invitation:{hook:'New'}}]),/Only the invitation hook/);
   assert.equal(fromStoryboard([b]).scenes[0].invitation,undefined);

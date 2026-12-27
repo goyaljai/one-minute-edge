@@ -1162,7 +1162,7 @@ class Run:
                     shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
                 plan=read(p/'plan.json')
                 closing=plan['scenes'][-1]
-                if closing.get('character',{}).get('position')=='center' and not closing.get('invitation'):
+                if closing.get('character',{}).get('position')=='center' and not closing.get('invitation',{}).get('hook'):
                     story=read(p/'story.json')
                     cta=self.agent('editor-invitation',{'request':'Write a short question or challenge for the final image that builds on the practical takeaway. Use the language of the episode and Roman script. No new claims, product names or extra CTA. Return only hook, a string of at most 44 characters.','takeaway':story['beats'][-2]['text'],'spoken_invitation':story['beats'][-1]['text']})
                     hook=cta.get('hook','')
@@ -1276,6 +1276,7 @@ class Run:
             request['opening']='For shot 0 use openingFocus, up to 34 characters of Roman script above the title. Show the skill or decision the viewer will learn. Use the supplied brief, actual lesson and language. Keep the title, words and recorded cues intact. This also gives Bit a larger opening reaction.'
             request['surfaces']='For a two-row comparison without a route or control, use surface: document for a written claim, receipt for a price, timeline for events, console for code or logs, metrics for measurements. This replaces redundant icons. For a chart use one label and one value with its unit per row. Use the same units and preserve approximation signs. A blank worksheet field stays neutral. Show red for a failure and mint for confirmed success. Use stepWords to retime flow steps in speaking order.'
         request['narration']=[b['text'] for b in read(p/'story.json')['beats']]
+        request['closing']='When changing the final question use invitation: {hook: "..."}, up to 44 characters. This is the only heading displayed above the invitation. Keep the app descriptor and the spoken benefit.'
         if any(s.get('diagram',{}).get('route') for s in plan['scenes']):
             request['route']='For an existing route, use route {from,to,sendWord,replyStartWord,replyWord,lost}. Send is departure from the first endpoint. replyStartWord is departure from the second endpoint. replyWord is arrival back at the first endpoint. When the reply must reach the browser at the cut, set arrivalAtCut:true instead of replyWord. Keep waiting visible during transit. Preserve the existing send cue and press.'
         request['controls']='For a button disabled for the entire shot set controlDisabled:true. For a button that becomes available, use enableWord with its zero-based activation word. It stays gray before that cue and keeps existing presses. For a before state use beforeAccents separately from accents for the next rows. Return a patch for every blocker.'
