@@ -23,7 +23,7 @@ const diagram = z.object({
   cue:z.number().int().nonnegative().optional(),
   resultCue:z.number().int().nonnegative().optional()
 });
-const character=z.object({id:z.literal('bit'),position:z.enum(['left','right','center']),gesture:z.enum(['Greet','Talk','PointRight','PointLeft','Celebrate','Idle']),cue:z.number().int().nonnegative().default(0)});
+const character=z.object({id:z.literal('bit'),guide:z.boolean().optional(),position:z.enum(['left','right','center']),gesture:z.enum(['Greet','Talk','PointRight','PointLeft','Celebrate','Idle']),cue:z.number().int().nonnegative().default(0)});
 export const scene=z.object({
   type:z.enum(['establishing','presenter','explanation','detail','comparison','conclusion']),
   frames:z.number().int().positive().max(1800),
@@ -52,6 +52,19 @@ export const plan=z.object({
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
+
+export function directPresenter(input){
+  // The plan explicitly assigns Bit. Existing hand-authored plans retain their own cast.
+  const result=plan.parse(input);
+  for(const scene of result.scenes){
+    const d=scene.diagram;
+    if(!scene.character){
+      const position=d?'left':'center';
+      scene.character={id:'bit',position,gesture:d?'PointRight':'Talk',cue:d?.cue??0,guide:!!d};
+    }
+  }
+  return plan.parse(result);
+}
 
 export function chooseEnvironment(type,text){
   const words=new Set(text.toLowerCase().match(/[a-z]+/g));

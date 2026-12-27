@@ -191,7 +191,9 @@ def create():
     if packet['lane'] not in ['Auto','Build','Get Hired','Level Up']: abort(400)
     visual=clean('visual',16)
     if visual not in ('','editorial','reel'): abort(400)
-    if visual: packet['visual']=visual
+    if visual:
+        packet['visual']=visual
+        packet['presenter']='mixed'
     production=clean('voice_production',16)
     if production:
         if production!='master' or voice not in ('rohit','indic'): abort(400)
@@ -299,7 +301,7 @@ def restart_script(p,info,error):
         (p/name).unlink(missing_ok=True)
     write(p/'state.json',info)
 
-def queue_visual(p,info,mode,overrides,repair=False):
+def queue_visual(p,info,mode,overrides,repair=False,presenter=None):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
     if repair and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
@@ -325,9 +327,13 @@ def queue_visual(p,info,mode,overrides,repair=False):
             shutil.copyfile(p/'comparison.json',target/'visual-feedback.json')
         if repair:
             write(target/'visual-feedback.json',report)
-        write(target/'packet.json',dict(read(p/'packet.json'),run_id=new_id,visual=mode))
+        packet=dict(read(p/'packet.json'),run_id=new_id,visual=mode)
+        if presenter: packet['presenter']=presenter
+        write(target/'packet.json',packet)
         write(target/'visual-overrides.json',overrides)
         result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
+        if presenter:
+            result.update(presenter_update=True,message='Adding Bit to the demonstrations')
         if repair:
             result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,message='Fixing the scenes flagged in review')
         write(target/'state.json',result)
@@ -353,7 +359,9 @@ def action(id,action):
             mode=body.get('format',info.get('visual','editorial')) if isinstance(body,dict) else None
             if mode not in ('editorial','reel'): abort(400)
             if not isinstance(overrides,dict) or any(not index.isdigit() or int(index)>=len(read(p/'storyboard.json')) or value not in ('studio','stage','lab') for index,value in overrides.items()): abort(400)
-            return queue_visual(p,info,mode,overrides)
+            presenter=body.get('presenter')
+            if presenter not in (None,'mixed'): abort(400)
+            return queue_visual(p,info,mode,overrides,presenter=presenter)
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
@@ -25,6 +25,17 @@ test('only explicitly requested characters are present',()=>{
   assert.equal(result.scenes[0].character,undefined);
   assert.equal(result.scenes[1].character.id,'bit');
   assert.equal(original[0].scene,undefined);
+});
+test('mixed presenter direction stages a small guide without replacing approved actors',()=>{
+  const original=structuredClone(demo);
+  delete original.scenes[1].character;
+  const cast=directPresenter(original);
+  assert.ok(cast.scenes.every(s=>s.character?.id==='bit'));
+  assert.equal(cast.scenes[1].character.guide,true);
+  assert.deepEqual(cast.scenes[0].character,plan.parse(original).scenes[0].character);
+  assert.deepEqual(cast.scenes[1].diagram,plan.parse(original).scenes[1].diagram);
+  assert.equal(original.scenes[1].character,undefined);
+  assert.deepEqual(directPresenter(cast),cast);
 });
 test('reject missing assets and out-of-range action times',()=>{
   const example=structuredClone(demo);
