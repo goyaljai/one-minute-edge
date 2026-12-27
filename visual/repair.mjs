@@ -104,8 +104,11 @@ export function revise(original, repairs) {
       if(fix.controlDisabled)diagram.presses=[];
     }
     if(fix.route){
-      const {from,to,sendWord,replyWord,lost}=fix.route;
-      diagram.route={from,to,send:at(sendWord),reply:replyWord===undefined?undefined:at(replyWord),lost};
+      const {from,to,sendWord,replyStartWord,replyWord,arrivalAtCut,lost}=fix.route;
+      if(arrivalAtCut!==undefined&&(arrivalAtCut!==true||replyWord!==undefined||replyStartWord===undefined||lost))
+        throw Error('A cut arrival needs a return cue and no other arrival');
+      diagram.route={from,to,send:at(sendWord),replyStart:replyStartWord===undefined?undefined:at(replyStartWord),
+        reply:arrivalAtCut?scene.frames-1:replyWord===undefined?undefined:at(replyWord),lost};
     }
     for(const key of ['before','labels','after','final','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers']){
       if(fix[key]===undefined)continue;

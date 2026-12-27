@@ -53,7 +53,7 @@ const diagram = z.object({
   control:brief.optional(),
   controlDisabled:z.boolean().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
-    reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
+    replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
   setup:z.object({label:brief.max(36),frame:z.number().int().nonnegative()}).optional(),
   branch:z.boolean().optional(),
@@ -99,6 +99,7 @@ export const scene=z.object({
   if(s.diagram?.controlDisabled&&(!s.diagram.control||s.diagram.presses?.length))
     ctx.addIssue({code:'custom',message:'A disabled control cannot be pressed'});
   if(route&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||route.send>=s.frames||
+      (route.replyStart!==undefined&&(route.reply===undefined||route.replyStart<=route.send||route.replyStart>=route.reply))||
       (route.reply!==undefined&&(route.reply<=route.send||route.reply>=s.frames))||route.lost&&route.reply===undefined))
     ctx.addIssue({code:'custom',message:'Invalid transmission timing'});
   const steps=s.diagram?.steps;
@@ -180,9 +181,11 @@ export function transmissionAt(route,frame){
   // The spoken reply times the arrival, including a lost reply that stops mid-route.
   const hasReply=route.reply!==undefined;
   const leg=hasReply?Math.min(18,(route.reply-route.send)/2):18;
-  const returning=hasReply&&frame>=route.reply-leg;
-  const elapsed=returning?frame-route.reply+leg:frame-route.send;
-  const t=Math.min(1,Math.max(0,elapsed/leg));
+  const start=route.replyStart??(hasReply?route.reply-leg:Infinity);
+  const returning=hasReply&&frame>=start;
+  const duration=route.replyStart===undefined?leg:returning?route.reply-start:Math.min(18,start-route.send);
+  const elapsed=returning?frame-start:frame-route.send;
+  const t=Math.min(1,Math.max(0,elapsed/duration));
   return {visible:frame>=route.send,returning,progress:t*t*(3-2*t),lost:!!(route.lost&&returning&&t===1)};
 }
 
@@ -287,7 +290,9 @@ export function fromStoryboard(beats,title){
         const reply=cue(route.reply_word);
         if(send!==undefined&&(!route.lost||reply!==undefined)&&(reply===undefined||reply>send)&&
           [route.from,route.to].every(v=>typeof v==='string'&&v.trim()&&v.length<=16)){
+          const replyStart=cue(route.reply_start_word);
           diagram.route={from:route.from,to:route.to,send,reply,lost:route.lost===true};
+          if(replyStart>send&&replyStart<reply)diagram.route.replyStart=replyStart;
         }
       }
       diagram.icon=b.scene.icon;

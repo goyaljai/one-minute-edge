@@ -178,7 +178,8 @@ function EvidenceBoard({surface,rows,accents}){
     <rect width="760" height="420" rx="28" fill={paper}/>
     {metrics.map((metric,i)=>{
       const y=70+i*177;
-      const color=surfaces[accents?.[i]]??(i===0?surfaces.blue:surfaces.mint);
+      const state=accents?.[i];
+      const color=!state||state==='neutral'?(i===0?'#81BBE3':'#54BC9B'):surfaces[state];
       return <g key={i} transform={'translate(0 '+y+')'}>
         <text {...label} textAnchor="start" x="46" y="0" fontSize={Math.min(34,596/metric.name.length)}>{metric.name}</text>
         <text {...label} textAnchor="end" x="714" y="0" fontSize={Math.min(46,360/metric.display.length)}>{metric.display}</text>

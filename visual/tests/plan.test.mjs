@@ -247,6 +247,17 @@ test('a lost response follows the actual send and does not overwrite the saved r
   assert.equal(change.scenes[0].environment,'workspace');
   assert.deepEqual(change.scenes[0].diagram.after,base.scenes[0].diagram.after);
   assert.throws(()=>revise(base,[{shot:0,route:{from:'Client',to:'Service',sendWord:2,replyWord:0}}]),/Invalid transmission timing/);
+  const route={from:'Client',to:'Service',sendWord:0,replyStartWord:1,arrivalAtCut:true};
+  const scene=revise(base,[{shot:0,route}]).scenes[0];
+  const changed=scene.diagram.route;
+  assert.equal(changed.reply,scene.frames-1);
+  assert.equal(transmissionAt(changed,changed.replyStart-1).returning,false);
+  assert.equal(transmissionAt(changed,changed.replyStart).progress,0);
+  assert.equal(transmissionAt(changed,changed.replyStart).returning,true);
+  assert.ok(transmissionAt(changed,changed.reply-1).progress<1);
+  assert.equal(transmissionAt(changed,changed.reply).progress,1);
+  assert.throws(()=>revise(base,[{shot:0,route:{...route,replyStartWord:0}}]),/Invalid transmission timing/);
+  assert.throws(()=>revise(base,[{shot:0,route:{...route,replyWord:2}}]),/cut arrival/);
 });
 test('a response reaches its endpoint on the spoken result, even for a short exchange',()=>{
   for(const reply of [4,100]){
