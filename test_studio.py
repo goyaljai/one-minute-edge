@@ -600,6 +600,9 @@ class Contracts(unittest.TestCase):
         self.assertEqual(media.normalized_english('one hundred and sixteen',{}),['116'])
         self.assertEqual(media.normalized_english('I tried two different settings',{}),media.normalized_english('I tried 2 different settings',{}))
         self.assertEqual(media.normalized_english('model dot generate',{}),media.normalized_english('model.generate',{}))
+        self.assertEqual(media.normalized_english('Read userName',{}),media.normalized_english('Read user name',{}))
+        self.assertNotEqual(media.normalized_english('Read userName',{}),media.normalized_english('Read name',{}))
+        self.assertNotEqual(media.normalized_english('undefined',{}),media.normalized_english('defined',{}))
     def test_end_hold_preserves_voice_and_resolves_effect(self):
         import numpy as np
         with tempfile.TemporaryDirectory() as folder:

@@ -79,6 +79,9 @@ def normalized_english(text,dictionary):
     """Compare spoken forms without treating a changed quantity as a match."""
     for spoken,display in dictionary.items():
         text=re.sub(r'\b'+re.escape(spoken)+r'\b',lambda _:display,text,flags=re.I)
+    # Preserve identifier spelling for the display. Only the spoken comparison
+    # splits a lowercase-to-uppercase boundary, as in a camelCase property.
+    text=re.sub(r'(?<=[a-z])(?=[A-Z][a-z])',' ',text)
     text=text.lower().replace('’',"'")
     text=re.sub(r"\b([a-z]+)'ll\b",r'\1 will',text)
     text=re.sub(r'(?<=\d)\s*%', ' percent',text)
