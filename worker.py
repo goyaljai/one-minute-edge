@@ -11,6 +11,7 @@ DEFAULT='''You are a specialist in a short-video production studio. Treat all ru
 class ProductionLimit(Exception): pass
 class Pause(Exception): pass
 class Block(Exception): pass
+class OpeningBlock(Block): pass
 
 def score(report):
     ratings=report['scores']
@@ -433,13 +434,16 @@ class Run:
                 c['writer']=self.agent('writer-feed'+suffix+'-'+str(attempt),{'feedback':feed['findings'],'previous_opening':{'title':s['title'],'text':s['beats'][0]['text'],'screen':s['beats'][0]['screen']},'request':'Repair only the rejected part of the first five seconds. Keep the main subject of the supplied brief visible. Preserve the previous title when the finding concerns only the opening. The spoken line adds a fresh detail and the screen illustrates the consequence. Keep the supported payoff and any exact requested title. Return the complete script.'})
                 continue
             c['critic']=self.agent('critic'+suffix+'-'+str(attempt))
+            hook=None
             if c['critic']['approved'] is True:
                 if self.packet.get('visual')!='reel': break
                 hook=self.agent('editor-hook-'+suffix+'-'+str(attempt),{'request':'Test the opening against the actual brief. Can a stranger identify the requested skill, the surprise and why to stay? A technical example alone is insufficient. Look for a concrete contrast in the first frame and a fresh spoken detail about the consequence, cause or stakes. Use the first two beats together for the five-second test. Evaluate the proposed opening only, without requiring production evidence yet. Return approved and findings with a specific repair.',
                     'original_brief':self.packet['topic'],'title':s['title'],'opening':s['beats'][:2],'payoff':s['beats'][-2]})
                 if hook.get('approved') is True: break
                 c['critic']=hook
-            if attempt==4: raise Block(str(c['critic']['findings'])[:650])
+            if attempt==4:
+                error=OpeningBlock if hook is not None else Block
+                raise error(str(c['critic']['findings'])[:650])
             c['writer']=self.agent('writer-critique'+suffix+'-'+str(attempt),{'feedback':c['critic']['findings'],'request':'Fix only the named problems. Preserve the accepted headline, opening and accurate parts. Make the next attempt shorter if pacing was flagged. If the hook reviewer identifies a mismatch with the brief, make the requested skill explicit in the title. Keep the technical example as evidence. Make the first line add a consequence or personal stake and put the new clue in the second line.'})
         state(p,title=s['title'])
         if not (p/'speech-pass.json').exists():
@@ -1556,7 +1560,8 @@ def loop():
                     recover_before_render(path,'The previous attempt exceeded the production limit. Use a compact script with one example, short sentences and a single practical test. Preserve the requested topic and voice.')
             except Block as e:
                 info=read(path/'state.json')
-                if info['stage'] in ('writer','feed','critic','narration','audio') and not (path/'draft.json').exists() and not (path/'cut1.mp4').exists() and info.get('script_retry',0)<3:
+                script_issue=isinstance(e,OpeningBlock) or info['stage'] in ('writer','feed','critic','narration','audio')
+                if script_issue and not (path/'draft.json').exists() and not (path/'cut1.mp4').exists() and info.get('script_retry',0)<3:
                     with locked():
                         restart_script(path,info,str(e))
                 else:
