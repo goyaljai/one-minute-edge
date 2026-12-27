@@ -84,6 +84,7 @@ def normalized_english(text,dictionary):
     text=re.sub(r'(?<=\d)\s*%', ' percent',text)
     text=re.sub(r'\bper cent\b','percent',text)
     text=re.sub(r'\bcheck[ -]out\b','checkout',text)
+    text=re.sub(r'\b(back|front)[ -]end\b',r'\1end',text)
     text=re.sub(r'\btoo\b','to',text)
     text=re.sub(r'\b\d{1,3}(?:,\d{3})+\b',lambda m:m.group().replace(',',''),text)
     text=re.sub(r'\b(?:a i|a\.i\.)\b','ai',text)
@@ -100,6 +101,9 @@ def normalized_english(text,dictionary):
     pattern=r'\b(?:'+'|'.join(sorted(words,key=len,reverse=True))+r')\b'
     text=re.sub(pattern,lambda m:words[m.group()],text)
     text=re.sub(r'\b(\d+) hundred(?: and)?(?: (\d+))?\b',lambda m:str(int(m[1])*100+int(m[2] or 0)),text)
+    # Spoken status codes often arrive as individual digits. Restrict joining
+    # to code contexts so separate counts, ranges and lists stay separate.
+    text=re.sub(r'\b(code|status|returns?|expects?|http) ([1-5]) ([0-9]) ([0-9])\b',r'\1 \2\3\4',text)
     return re.findall(r"[a-z0-9]+",text)
 
 def unsupported_numbers(claims, visual_ids, text):

@@ -573,6 +573,10 @@ class Contracts(unittest.TestCase):
     def test_english_recognition_preserves_numbers_and_negatives(self):
         self.assertEqual(media.normalized_english('To review the checkout',{}),media.normalized_english('Too review the check out',{}))
         self.assertNotEqual(media.normalized_english('Two orders',{}),media.normalized_english('Too orders',{}))
+        self.assertEqual(media.normalized_english('The backend expects four zero four',{}),media.normalized_english('The back end expects 404',{}))
+        self.assertNotEqual(media.normalized_english('Return four zero four',{}),media.normalized_english('Return 403',{}))
+        self.assertNotEqual(media.normalized_english('Read 4 0 4',{}),media.normalized_english('Read 404',{}))
+        self.assertNotEqual(media.normalized_english('Return four zero four',{}),media.normalized_english('Return for offer',{}))
         self.assertEqual(media.normalized_english('What’ll happen at twelve percent?',{}),media.normalized_english('What will happen at 12%?',{}))
         self.assertNotEqual(media.normalized_english('12%',{}),media.normalized_english('12',{}))
         self.assertEqual(media.normalized_english('10,000 users',{}),media.normalized_english('10000 users',{}))
