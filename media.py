@@ -103,7 +103,7 @@ def normalized_english(text,dictionary):
     text=re.sub(r'\b(\d+) hundred(?: and)?(?: (\d+))?\b',lambda m:str(int(m[1])*100+int(m[2] or 0)),text)
     # Spoken status codes often arrive as individual digits. Restrict joining
     # to code contexts so separate counts, ranges and lists stay separate.
-    text=re.sub(r'\b(code|status|returns?|expects?|http) ([1-5]) ([0-9]) ([0-9])\b',r'\1 \2\3\4',text)
+    text=re.sub(r'\b(code(?: of)?|status|returns?|expects?|http) ([1-5]) ([0-9]) ([0-9])\b',r'\1 \2\3\4',text)
     return re.findall(r"[a-z0-9]+",text)
 
 def unsupported_numbers(claims, visual_ids, text):

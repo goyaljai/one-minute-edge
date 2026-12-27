@@ -574,6 +574,7 @@ class Contracts(unittest.TestCase):
         self.assertEqual(media.normalized_english('To review the checkout',{}),media.normalized_english('Too review the check out',{}))
         self.assertNotEqual(media.normalized_english('Two orders',{}),media.normalized_english('Too orders',{}))
         self.assertEqual(media.normalized_english('The backend expects four zero four',{}),media.normalized_english('The back end expects 404',{}))
+        self.assertEqual(media.normalized_english('Return a status code of five zero three',{}),media.normalized_english('Return a status code of 503',{}))
         self.assertNotEqual(media.normalized_english('Return four zero four',{}),media.normalized_english('Return 403',{}))
         self.assertNotEqual(media.normalized_english('Read 4 0 4',{}),media.normalized_english('Read 404',{}))
         self.assertNotEqual(media.normalized_english('Return four zero four',{}),media.normalized_english('Return for offer',{}))
