@@ -1,8 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {currentWord, timedWords} from './timing.mjs';
+import {currentWord, pageAtFrame, timedWords} from './timing.mjs';
 import {layoutCues} from './layout.mjs';
 import {geometry, subtitleSettings} from './settings.mjs';
+
+test('caption pages change on the nearest diagram cue frame', () => {
+  const pages = [{start:0, end:1.01}, {start:1.01, end:2}];
+  assert.equal(pageAtFrame(pages, 29, 30), pages[0]);
+  assert.equal(pageAtFrame(pages, 30, 30), pages[1]);
+  assert.equal(pageAtFrame(pages, 60, 30), undefined);
+});
 
 test('respect exact starts, ends and gaps at each frame rate', () => {
   const words = timedWords({start:0, end:1, words:[

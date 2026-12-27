@@ -50,6 +50,11 @@ export function timedWords(cue, fallbackTiming) {
   return result;
 }
 
+// A page and a diagram driven by the same word must switch on the same frame.
+export function pageAtFrame(pages, frame, fps) {
+  return pages.find(p => Math.round(p.start * fps) <= frame && frame < Math.round(p.end * fps));
+}
+
 export function currentWord(words, seconds) {
   const index = words.findLastIndex(word => word.start <= seconds);
   if (index < 0) return -1;

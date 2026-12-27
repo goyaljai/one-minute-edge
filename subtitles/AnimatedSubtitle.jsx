@@ -3,7 +3,7 @@ import {AbsoluteFill, interpolate, useCurrentFrame, useDelayRender, useVideoConf
 import '@fontsource/nunito/800.css';
 import {subtitleSettings, geometry} from './settings.mjs';
 import {layoutCues} from './layout.mjs';
-import {currentWord} from './timing.mjs';
+import {currentWord, pageAtFrame} from './timing.mjs';
 
 function useFont(settings, cues) {
   const {delayRender, continueRender, cancelRender} = useDelayRender();
@@ -36,7 +36,7 @@ export function AnimatedSubtitle({cues, settings: overrides, canvasHeight}) {
     return layoutCues(cues, width, fullHeight, settings, context);
   }, [ready, cues, width, fullHeight, settings]);
   const seconds = frame / fps;
-  const page = pages.find(p => p.start <= seconds && seconds < p.end);
+  const page = pageAtFrame(pages, frame, fps);
   if (!page) return null;
   const words = page.rows.flat();
   const active = settings.highlightWords===false ? -1 : currentWord(words, seconds);
