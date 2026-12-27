@@ -29,12 +29,13 @@ export const scene=z.object({
   environment:z.enum(['studio','lab','stage']), reason:brief,
   camera:z.enum(['locked','push','pan']), title:brief,
   wordHighlights:z.boolean().optional(),
-  subtitle:brief.optional(), afterTitle:brief.optional(), character:character.optional(),diagram:diagram.optional(),
+  subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
 }).superRefine((s,ctx)=>{
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
+  if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
   if(s.words.some(w=>w.start>=w.end||w.end>s.frames/30+.001))ctx.addIssue({code:'custom',message:'Speech outside scene'});
 });
 export const plan=z.object({
@@ -64,7 +65,7 @@ export function fromStoryboard(beats,title){
     const position=({wide:'left',reverse:'right',presenter:'center'})[b.camera_mode];
     const character=actor?{id:'bit',position,gesture:position==='left'?'PointRight':position==='right'?'PointLeft':'Talk'}:undefined;
     const labels=b.scene?.rows??[b.label,b.screen];
-    const cue=index=>Number.isInteger(index)&&b.words[index]?Math.min(frames-1,Math.max(0,Math.ceil(b.words[index].start*30-1e-8)-start)):undefined;
+    const cue=index=>Number.isInteger(index)&&b.words[index]?Math.min(frames-1,Math.max(0,Math.round(b.words[index].start*30)-start)):undefined;
     const diagram=position==='center'?undefined:{type:b.prop==='quad'?(b.scene?.flight==='balanced'?'balance':b.scene?.flight==='lift'?'lift':'rotors'):b.scene?.mode==='cards'?'comparison':'flow',labels};
     if(diagram&&b.scene?.mode==='cards'){
       diagram.after=b.scene.rows_after;
@@ -83,7 +84,7 @@ export function fromStoryboard(beats,title){
     if(diagram?.type==='lift')Object.assign(diagram,{labels:['Air down','Lift up'],cue:cue(b.scene?.reveal_word)??0});
     const heading=i===0&&title?.trim()&&title.length<=86?title:b.screen;
     return {type,environment,reason:environments[environment].reason,camera:actor?'locked':'push',
-      title:heading,afterTitle:b.scene?.after_screen,frames,character,diagram,
+      title:heading,afterTitle:b.scene?.after_screen,titleCue:cue(b.scene?.title_word??b.scene?.change_word??b.scene?.switch_word),frames,character,diagram,
       wordHighlights:b.timing_quality!=='estimated',
       words:b.words.map(w=>({text:w.text,start:Math.max(0,w.start-start/30),end:Math.min(frames/30,w.end-start/30)}))};
   });

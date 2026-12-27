@@ -318,6 +318,9 @@ def action(id,action):
                     for item in read(p/'voice-production.json')['sections']:
                         name=f"beat{item['index']}.wav"
                         shutil.copyfile(p/name,target/name)
+                if info['status']=='quality_blocked' and (p/'comparison.json').is_file() and (p/'plan-repaired.json').is_file():
+                    shutil.copyfile(p/'plan-repaired.json',target/'plan.json')
+                    shutil.copyfile(p/'comparison.json',target/'visual-feedback.json')
                 write(target/'packet.json',dict(read(p/'packet.json'),run_id=new_id,visual=mode))
                 write(target/'visual-overrides.json',overrides)
                 result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
@@ -420,7 +423,7 @@ def detail(id):
         info['latest_editor']=read(latest)
     names=['cut1.mp4','cut2.mp4','narration.mp3','board1.png','board2.png','performance.mp4','character.png','subtitles.srt','storyboard.json','speech-check.json','checks1.json','checks2.json','review.json','comparison.json','research.json','story.json','voice.json','job.log','timing.json','audio.json','audio-direction.json','both.zip','frame-manifest1.json','frame-manifest2.json']
     names.extend(('narration-review.json','listening-review.json','listening1.json','listening2.json'))
-    names.extend(('plan.json','preview.mp4','contact.jpg'))
+    names.extend(('plan.json','preview.mp4','contact.jpg','boundaries.jpg'))
     if info.get('voice_production'):
         names.extend(['master.wav','voice-production.json'])
         names.extend(item['raw'] for item in info['voice_production']['sections'])

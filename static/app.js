@@ -154,12 +154,12 @@ function blockedStatus(status){
 function agents(j){
   const steps=Object.entries(labels).filter(([key])=>!['feed','comparison','narration','listening'].includes(key)||j.history.some(s=>s.role===key))
   const index=steps.findIndex(([key])=>key===(j.stage==='board'?'editor':j.stage))
-  const complete=!!j.winner && !blockedStatus(j.status)
+  const complete=!!j.winner && ['approved','needs_visual_review'].includes(j.status)
   const completed=complete?steps.length:Math.max(index,0)
   const percent=Math.round(completed/steps.length*100)
   const waiting=j.status==='needs_user_input'
   const blocked=['quality_blocked','failed'].includes(j.status)
-  const active=complete?statuses[j.status]:waiting?'Waiting on you':blocked?'Stopped at '+labels[j.stage]:labels[j.stage]||'Board repair'
+  const active=complete?statuses[j.status]:waiting?'Waiting on you':blocked?'Stopped at '+labels[j.stage]:j.visual&&j.stage==='render'?j.message:labels[j.stage]||'Board repair'
   const work=steps.map(([key,value],n)=>{
     const done=n<completed
     const running=n===index&&!complete

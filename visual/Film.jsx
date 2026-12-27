@@ -60,7 +60,7 @@ export function VisualScene({scene,layers,mascot}){
   const portrait=useVideoConfig().height===1920;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
-  const title=scene.afterTitle&&f>=(scene.diagram?.cue??scene.frames)?scene.afterTitle:scene.title;
+  const title=scene.afterTitle&&f>=(scene.titleCue??scene.diagram?.cue??scene.frames)?scene.afterTitle:scene.title;
   const width=portrait?840:position?680:860;
   const left=portrait?72:position==='left'?495:position==='right'?105:210;
   const titleLeft=portrait?80:left;

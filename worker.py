@@ -926,6 +926,12 @@ class Run:
         if not (p/'plan.json').exists() or not (p/'visual-ready.json').exists():
             subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet['visual']],input=(p/'visual-overrides.json').read_bytes(),
                            cwd=ROOT,check=True,timeout=25)
+            if (p/'visual-feedback.json').is_file():
+                previous=read(p/'visual-feedback.json')
+                proposal=self.agent('editor-visual-repair-continuation',{'request':'Repair only the remaining issues before rendering. Return repairs with zero-based shot and changed fields, using titleWord for the headline, changeWord for rows and finalWord for the last change. Use the supplied words as the timing authority. Keep the spoken script, evidence and all other shots unchanged. Do not use absolute frame predictions in place of the actual word index. Use the existing palette only.',
+                    'plan':read(p/'plan.json'),'findings':previous.get('findings',[]),'claims':read(p/'story.json')['claims']})
+                subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(proposal['repairs']).encode(),cwd=ROOT,check=True,timeout=20)
+                shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
             write(p/'visual-ready.json',{'approved':'automatic'})
         if not (p/'dialogue.wav').exists():
             shutil.copyfile(p/('master.wav' if (p/'master.wav').exists() else 'mix.wav'),p/'dialogue.wav')
@@ -938,8 +944,9 @@ class Run:
         report=inspect(p)
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
-        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish.',
-                                         'plan':read(p/'plan.json'),'checks':report},[p/'contact.jpg'])
+        images=[p/'contact.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])
+        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet follows checks.boundary_frames in pairs, before and after each change. The measured word onset rounded to the nearest frame is the timing authority.',
+                                         'plan':read(p/'plan.json'),'checks':report},images)
         audio=report['soundtrack']
         approved=(review.get('approved') is True and read(p/'speech-check.json').get('verified') is True
                   and not audio['clipped_samples'] and not audio['silences'])
@@ -959,6 +966,7 @@ class Run:
         request={'request':'Correct the concrete findings in the Remotion plan. Return repairs, an array of objects with zero-based shot and only the fields that must change. Use title, afterTitle, and for comparison diagrams labels, after, accents, afterAccents, changeWord. Optionally use final (last row state) and finalWord when there are two separate events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use two short rows, and only supported claims. If no change is justified, return repairs: [].',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
+        request['timing']='Use titleWord independently for the headline change. Use changeWord for the first state change and finalWord only when a second row change is necessary. Use actual words as evidence. Do not assume every change occurs on the same word.'
         for attempt in range(2):
             role='editor-visual-repair' if not attempt else 'editor-visual-repair-retry'
             response=self.agent(role,request,[p/'contact.jpg'])
@@ -978,14 +986,16 @@ class Run:
         checks=inspect(revised)
         shutil.copyfile(revised/'final.mp4',p/'cut2.mp4')
         write(p/'checks2.json',checks)
-        verdict=self.agent('editor-visual-final',{'request':'Review the corrected cut against every original finding. Compare the first sheet with the second and inspect the updated plan. Report approved only when every material issue is resolved, no new issue was introduced and each spoken result appears at its correct cue. Return findings for unresolved issues and label minor notes separately.',
-                           'previous':review['findings'],'plan':read(revised/'plan.json'),'checks':checks},[p/'contact.jpg',revised/'contact.jpg'])
+        images=[p/'contact.jpg',revised/'contact.jpg']+([revised/'boundaries.jpg'] if checks['boundary_frames'] else [])
+        verdict=self.agent('editor-visual-final',{'request':'Review the corrected cut against every original finding. Compare the first sheet with the second and inspect the updated plan. The third sheet shows each cue and its preceding frame in the order of checks.boundary_frames. Use the actual measured word onset rounded to the nearest frame. Do not use predicted or historical frame indices as approval criteria. Report approved only when every material issue is resolved, no new issue was introduced and each spoken result appears at its correct cue. Return findings for unresolved issues and label minor notes separately.',
+                           'previous':review['findings'],'plan':read(revised/'plan.json'),'checks':checks},images)
         audio=checks['soundtrack']
         passed=verdict.get('approved') is True and not audio['silences'] and not audio['clipped_samples']
         write(p/'comparison.json',dict(verdict,approved=passed,soundtrack=audio))
         if passed:
             shutil.copyfile(revised/'plan.json',p/'plan.json')
             shutil.copyfile(revised/'contact.jpg',p/'contact.jpg')
+            if (revised/'boundaries.jpg').is_file(): shutil.copyfile(revised/'boundaries.jpg',p/'boundaries.jpg')
         state(p,status='needs_visual_review' if passed else 'quality_blocked',stage='review',winner=2,score=None,
               message='Corrected cut ready for playback.' if passed else 'Draft ready. Check the remaining findings.')
 

@@ -46,6 +46,10 @@ test('controls and outcomes follow measured word times in the new format',()=>{
   assert.deepEqual(original.scenes[0].diagram.after,['Book','Saved']);
   assert.throws(()=>revise(original,[{shot:0,changeWord:0}]),/before action/);
   assert.throws(()=>revise(original,[{shot:0,frames:30}]),/contract/);
+  const independent=revise(original,[{shot:0,afterTitle:'Saved once',titleWord:2,changeWord:1}]);
+  assert.equal(independent.scenes[0].diagram.cue,12);
+  assert.equal(independent.scenes[0].titleCue,30);
+  assert.equal(fromStoryboard([{...beat,timing_quality:'estimated'}]).scenes[0].wordHighlights,false);
 });
 test('legacy 24fps storyboards use absolute boundaries to avoid cumulative drift',()=>{
   const fixture=JSON.parse(readFileSync(new URL('../../fixture/storyboard.json',import.meta.url)));
