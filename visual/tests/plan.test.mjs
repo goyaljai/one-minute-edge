@@ -56,6 +56,17 @@ test('reject missing assets and out-of-range action times',()=>{
   example.scenes[0].character.cue=example.scenes[0].frames;
   assert.throws(()=>plan.parse(example));
 });
+test('flight stages use the spoken switch and retain the physical view',()=>{
+  const beat={text:'Spin now balance',screen:'Balance',label:'Spin',prop:'quad',start_frame:0,end_frame:90,fps:30,
+    camera_mode:'insert',words:[{text:'Spin',start:0,end:.5},{text:'now',start:.5,end:1},{text:'balance',start:1,end:2}],
+    scene:{flight:'spin',after_flight:'balanced',switch_word:2}};
+  const diagram=fromStoryboard([beat]).scenes[0].diagram;
+  assert.equal(diagram.flight,'spin');
+  assert.equal(diagram.afterFlight,'balanced');
+  assert.equal(diagram.cue,30);
+  beat.scene.switch_word=99;
+  assert.equal(fromStoryboard([beat]).scenes[0].diagram.afterFlight,undefined);
+});
 test('first-shot focus preserves the original title and is limited to Reels',()=>{
   const reel=plan.parse({...demo,width:1080,height:1920});
   const focus='Which test would catch this?';

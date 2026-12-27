@@ -1,5 +1,5 @@
 import React from 'react';
-import {useCurrentFrame,interpolate,staticFile} from 'remotion';
+import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
 import {transmissionAt} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
@@ -20,6 +20,49 @@ function Rotor({x,y,dir,frame}){
     </g>
     <circle r="9" fill={paper} stroke={ink} strokeWidth="5"/>
   </g>
+}
+
+function FlightDiagram({diagram}){
+  const frame=useCurrentFrame();
+  const {durationInFrames}=useVideoConfig();
+  const changed=diagram.afterFlight&&frame>=diagram.cue;
+  const phase=changed?diagram.afterFlight:diagram.flight;
+  const start=changed?diagram.cue:0;
+  const end=!changed&&diagram.afterFlight?diagram.cue:durationInFrames;
+  const elapsed=frame-start;
+  const t=ease(frame,start,Math.max(start+1,end-1));
+  const side=['lift','roll','gust','controller'].includes(phase);
+  const angle=phase==='spin'?-24*t:phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
+  const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
+  const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
+  const caption=diagram.labels[changed?1:0];
+  return <svg width="100%" height="100%" viewBox="0 0 760 420" aria-label={caption}>
+    <rect width="760" height="420" rx="28" fill="#132C36"/>
+    <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
+      <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
+      {hubs.map(([x,y],i)=>{
+        const clockwise=phase==='spin'||i===0||i===3;
+        const speed=phase==='roll'&&x>0?16:10;
+        const turn=phase==='assembly'?0:elapsed*speed*(clockwise?1:-1);
+        const color=clockwise?'#FFDA8A':'#8AE2D4';
+        return <g key={i} transform={'translate('+x+' '+y+')'}>
+          <image href={staticFile('blade.png')} x="-71" y="-71" width="142" height="142" transform={'scale(1 '+(side?.4:1)+') rotate('+turn+')'}/>
+          {!side&&phase!=='assembly'&&<g transform={clockwise?'':'scale(-1 1)'}>
+            <path d="M -52 16 A 54 54 0 1 1 53 12 L 43 3 M 53 12 L 63 2" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"/>
+          </g>}
+          {side&&x>0&&['controller','roll'].includes(phase)&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
+          {phase==='motor'&&i===0&&<circle r="65" fill="none" stroke="#FFDA8A" strokeWidth="5"/>}
+        </g>;
+      })}
+    </g>
+    {phase==='lift'&&<g stroke="#8AE2D4" fill="none" strokeWidth="6">
+      {[-1,1].map(sign=><path key={sign} transform={'translate('+(380+sign*92)+' '+(244-rise)+')'} d="M0 0V64L-10 53M0 64L10 53"/>)}
+      <path d="M380 70V24L368 37M380 24L392 37" stroke="#FFDA8A" opacity={rise/54}/>
+    </g>}
+    {phase==='gust'&&<path d="M47 168H184L165 151M184 168L165 185" fill="none" stroke="#8AE2D4" strokeWidth="8"/>}
+    {phase==='flow'&&<path d="M60 356H700" strokeDasharray="20 32" strokeDashoffset={-elapsed*2} strokeWidth="5" stroke="#8AE2D4"/>}
+    <text {...label} x="380" y="399" fontSize={Math.min(33,660/caption.length)} fill={paper}>{caption}</text>
+  </svg>;
 }
 
 export function RotorDiagram({diagram}){
@@ -264,6 +307,7 @@ function ProcessDiagram({steps}){
 
 export function Diagram({diagram}){
   const f=useCurrentFrame();
+  if(diagram.flight)return <FlightDiagram diagram={diagram}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;

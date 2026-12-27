@@ -365,6 +365,60 @@
       "model": null,
       "description": "Steel workbench in a high aviation hangar with a quiet slate wall.",
       "prompt": "Steel workbench in a high aviation hangar with a quiet slate wall. Portrait editorial background without text, mascot or props."
+    },
+    {
+      "id": "quad.png",
+      "type": "prop",
+      "identity": "quad",
+      "file": "quad.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "9dafbe006278f5a341445ce84cd8a059c7d1a47a68f5229a631fab5523a3c781",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "Studio Blender rig",
+      "provider": "Blender",
+      "model": null,
+      "description": "Overhead airframe"
+    },
+    {
+      "id": "blade.png",
+      "type": "prop",
+      "identity": "blade",
+      "file": "blade.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "98157ffc12dac8e7e9bd94144aa16bd24469b911b8e6fbf6e82cf0303e69f373",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "Studio Blender rig",
+      "provider": "Blender",
+      "model": null,
+      "description": "Motor propeller"
+    },
+    {
+      "id": "quad-side.png",
+      "type": "prop",
+      "identity": "quad-side",
+      "file": "quad-side.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "c7d5ba7731615432180bbb318e331825d01236727dcace8c79f3d4b992b28c1d",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "Studio Blender rig",
+      "provider": "Blender",
+      "model": null,
+      "description": "Side view of the airframe"
     }
   ]
 }

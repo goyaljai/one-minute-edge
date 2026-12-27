@@ -8,6 +8,7 @@ export const environments = {
 };
 const brief = z.string().trim().min(1).max(86);
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
+const flight=z.enum(['assembly','spin','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({
   type:z.enum(['rotors','balance','lift','flow','comparison','chart','code','equation','timeline','network','transformer']),
   labels:z.array(brief).max(6).default([]),
@@ -18,6 +19,7 @@ const diagram = z.object({
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics']).optional(),
+  flight:flight.optional(),afterFlight:flight.optional(),
   control:brief.optional(),
   controlDisabled:z.boolean().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
@@ -48,6 +50,8 @@ export const scene=z.object({
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
   if(s.diagram?.surface&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||s.diagram.route||s.diagram.control||s.diagram.icon))
     ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows'});
+  if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
+    ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
   const route=s.diagram?.route;
@@ -181,6 +185,15 @@ export function fromStoryboard(beats,title){
       diagram.cue=cue(b.scene?.switch_word)??0;
     }
     if(diagram?.type==='lift')Object.assign(diagram,{labels:['Air down','Lift up'],cue:cue(b.scene?.reveal_word)??0});
+    if(diagram&&b.prop==='quad'&&flight.safeParse(b.scene?.flight).success){
+      diagram.flight=b.scene.flight;
+      const change=cue(b.scene.switch_word);
+      if(change!==undefined&&flight.safeParse(b.scene.after_flight).success){
+        diagram.afterFlight=b.scene.after_flight;
+        diagram.cue=change;
+      }
+      diagram.labels=[b.label,b.scene.after_label??b.screen];
+    }
     const heading=i===0&&title?.trim()&&title.length<=86?title:b.screen;
     return {type,environment,reason:environments[environment].reason,camera:actor?'locked':'push',
       title:heading,afterTitle:b.scene?.after_screen,titleCue:cue(b.scene?.title_word??b.scene?.switch_word??b.scene?.change_word),frames,character,diagram,
