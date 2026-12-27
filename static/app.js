@@ -332,7 +332,8 @@ function render(j){
   if(j.status==='quality_blocked'&&hasCut&&j.visual&&!followup){
     const improve=document.createElement('button')
     improve.className='primary'
-    const retry=j.speech?.verified&&(j.comparison||j.review)?.findings?.length&&!j.automatic_repair
+    const report=j.comparison||j.review
+    const retry=j.speech?.verified&&(report?.findings?.length||report?.soundtrack?.silences?.length)&&!j.automatic_repair
     improve.textContent=retry?'Fix flagged scenes':'Remake from the brief'
     improve.onclick=()=>{improve.disabled=true;action(retry?'improve':'remake')}
     $('#preview').prepend(improve)

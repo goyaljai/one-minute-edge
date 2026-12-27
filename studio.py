@@ -458,6 +458,16 @@ def action(id,action):
         write(p/'state.json',info)
         return info
 
+def render_message(path,info):
+    if info.get('status')!='running' or info.get('stage')!='render' or not info.get('visual'):
+        return info['message']
+    revision=path/'visual-revision'
+    progress=(revision if revision.is_dir() else path)/'render-progress.json'
+    if not progress.is_file(): return info['message']
+    frame=read(progress)
+    label='Cut 2' if revision.is_dir() else frame['mode'].title()
+    return f"{label} · {frame['renderedFrames']} of {frame['total']} frames"
+
 @app.get('/api/jobs/<id>')
 def detail(id):
     p=runpath(id)
@@ -473,19 +483,13 @@ def detail(id):
             info['latest_revision']=child['id']
             info['revision_status']=child['status']
         if child is not info and child['status'] in ('queued','running'):
-            info['revision_message']='Automatic repair · '+child['message']
+            info['revision_message']='Automatic repair · '+render_message(path.parent,child)
     revision=p/'revision-3'
     if (revision/'state.json').is_file():
         latest_revision=read(revision/'state.json')
         if latest_revision['status']=='running':
             info['revision_message']='Cut 3 · '+latest_revision['message']
-    if info['status']=='running' and info['stage']=='render' and info.get('visual'):
-        revision=p/'visual-revision'
-        progress=(revision if revision.is_dir() else p)/'render-progress.json'
-        if progress.is_file():
-            frame=read(progress)
-            label='Cut 2' if revision.is_dir() else frame['mode'].title()
-            info['message']=f"{label} · {frame['renderedFrames']} of {frame['total']} frames"
+    info['message']=render_message(p,info)
     if info['status']=='running' and info['stage']=='audio' and info.get('voice') in ('rohit','indic') and (p/'lines.json').exists():
         lines=read(p/'lines.json')
         name,suffix=('Rohit','parler') if info['voice']=='rohit' else ('IndicF5','indic')
