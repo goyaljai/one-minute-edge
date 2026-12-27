@@ -50,6 +50,24 @@ def produce(folder, beats):
         raise ValueError('Unexpected speaker description tokenizer')
     description = AutoTokenizer.from_pretrained(encoder, token=False, local_files_only=True)
     folder.mkdir(exist_ok=True)
+    def render_take(speech,prompt,seed,wav):
+        torch.manual_seed(seed)
+        style=description(prompt,return_tensors='pt')
+        text=tokenizer(speech,return_tensors='pt')
+        with torch.inference_mode():
+            output=model.generate(input_ids=style.input_ids,attention_mask=style.attention_mask,
+                prompt_input_ids=text.input_ids,prompt_attention_mask=text.attention_mask,max_new_tokens=1100)
+        samples=resample_poly(output[0].cpu().float().numpy(),24000,model.config.sampling_rate)
+        peak=np.abs(samples).max()
+        if not np.isfinite(peak) or peak<.01 or len(samples)<12000: raise ValueError('Invalid voice sample')
+        with tempfile.NamedTemporaryFile(dir=wav.parent,delete=False) as temp:
+            with wave.open(temp,'wb') as out:
+                out.setparams((1,2,24000,0,'NONE','NONE'))
+                audio=(samples/peak*25500).astype('<i2')
+                out.writeframes(np.pad(audio,(0,3840)).tobytes())
+            name=temp.name
+        os.replace(name,wav)
+
     for index, beat in enumerate(beats):
         speed=beat['speed']
         pace = 'slightly slow' if speed<.97 else 'slightly fast' if speed>=1.03 else 'moderate'
@@ -69,26 +87,23 @@ def produce(folder, beats):
         cache=folder/f'beat{index}.parler'
         wav=folder/f'beat{index}.wav'
         key=hashlib.sha256(json.dumps([REVISION,beat['speech'],prompt]).encode()).hexdigest()
+        if beat.get('sentence_cache'):
+            from narration.pickups import sentences,join,key as sentence_key
+            parts=sentences(beat['speech'])
+            if len(parts)>1:
+                library=folder/'spoken-sections'
+                library.mkdir(exist_ok=True)
+                keys=[sentence_key(REVISION,prompt,part) for part in parts]
+                files=[library/(digest+'.wav') for digest in keys]
+                for part,path,digest in zip(parts,files,keys):
+                    if path.exists():continue
+                    render_take(part,prompt,int(digest[:8],16),path)
+                join(files,wav)
+                cache.write_text(key)
+                continue
         if cache.exists() and wav.exists() and cache.read_text()==key:
             continue
-        torch.manual_seed((947 if alternate else 471)+index)
-        style = description(prompt, return_tensors='pt')
-        text = tokenizer(beat['speech'], return_tensors='pt')
-        with torch.inference_mode():
-            output = model.generate(input_ids=style.input_ids, attention_mask=style.attention_mask,
-                                    prompt_input_ids=text.input_ids, prompt_attention_mask=text.attention_mask,
-                                    max_new_tokens=1100)
-        samples = output[0].cpu().float().numpy()
-        samples = resample_poly(samples, 24000, model.config.sampling_rate)
-        peak = np.abs(samples).max()
-        rate = 24000
-        if not np.isfinite(peak) or peak < .01 or len(samples) < .5 * rate:
-            raise ValueError('Invalid voice sample')
-        with wave.open(str(wav), 'wb') as out:
-            out.setparams((1, 2, rate, 0, 'NONE', 'NONE'))
-            # Preserve the last consonant and give the player a short quiet tail.
-            audio=(samples / peak * 25500).astype('<i2')
-            out.writeframes(np.pad(audio,(0,round(rate*.16))).tobytes())
+        render_take(beat['speech'],prompt,(947 if alternate else 471)+index,wav)
         cache.write_text(key)
     (folder / 'voice.json').write_text(json.dumps(dict(provider=MODEL, voice='Rohit', revision=REVISION,
                                                        model_sha256=DIGEST, language='hi-en', device='cpu')))

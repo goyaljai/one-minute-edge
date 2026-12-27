@@ -5,6 +5,25 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_sentence_pickup_reuses_unchanged_clips(self):
+        from narration.pickups import sentences,key,join
+        import numpy as np, wave
+        original='पहले सारे रिकॉर्ड ठीक से देखो। फिर एक नया रिकॉर्ड जोड़ कर देखो। आखिर में पूरे नतीजे को चेक करो।'
+        revised=original.replace('नया रिकॉर्ड','दूसरा रिकॉर्ड')
+        first=[key('v1','talk',x) for x in sentences(original)]
+        second=[key('v1','talk',x) for x in sentences(revised)]
+        self.assertEqual([a==b for a,b in zip(first,second)],[True,False,True])
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'source.wav'
+            with wave.open(str(path),'wb') as handle:
+                handle.setparams((1,2,24000,0,'NONE','NONE'))
+                handle.writeframes((np.sin(np.arange(24000)*.08)*9000).astype('<i2').tobytes())
+            source=path.read_bytes()
+            output=path.parent/'joined.wav'
+            join([path,path],output)
+            self.assertEqual(path.read_bytes(),source)
+            with wave.open(str(output)) as wav: self.assertEqual(wav.getnframes(),52320)
+
     def test_reel_soundtrack_flags_silence_on_encoded_track(self):
         from visual.quality import soundtrack
         import numpy as np

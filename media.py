@@ -301,6 +301,8 @@ def write_captions(folder,story):
 def narrate(folder,story):
     validate(story)
     beats = story['beats']
+    if story.get('voice_production') and story.get('voice')=='rohit':
+        for beat in beats: beat['sentence_cache']=True
     save(folder/'lines.json',beats)
     mixed=story.get('language')=='hinglish'
     male=mixed and story.get('voice') in ('male','omega')
