@@ -11,12 +11,17 @@ export function revise(original, repairs) {
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
-    allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface');
+    allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface','invitation','before','beforeWord');
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.environment)scene.environment=fix.environment;
     if(fix.title)scene.title=fix.title;
     if(fix.openingFocus!==undefined)scene.openingFocus=fix.openingFocus;
+    if(fix.invitation!==undefined){
+      if(!scene.invitation||!fix.invitation||Object.keys(fix.invitation).length!==1||!fix.invitation.hook?.trim())
+        throw Error('Only the invitation hook can change');
+      scene.invitation.hook=fix.invitation.hook;
+    }
     if(fix.afterTitle)scene.afterTitle=fix.afterTitle;
     const at=index=>{
       const word=scene.words[index];
@@ -52,12 +57,16 @@ export function revise(original, repairs) {
       const {from,to,sendWord,replyWord,lost}=fix.route;
       diagram.route={from,to,send:at(sendWord),reply:replyWord===undefined?undefined:at(replyWord),lost};
     }
-    for(const key of ['labels','after','final','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers']){
+    for(const key of ['before','labels','after','final','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers']){
       if(fix[key]===undefined)continue;
+      if(fix[key]===null&&['after','afterAccents','afterIdentifiers'].includes(key)&&!diagram.final){
+        delete diagram[key];
+        continue;
+      }
       if(!Array.isArray(fix[key])||fix[key].length!==diagram.labels.length)throw Error('Invalid row count');
       diagram[key]=fix[key];
     }
-    for(const [key,target] of [['changeWord','cue'],['finalWord','finalCue']]){
+    for(const [key,target] of [['beforeWord','beforeCue'],['changeWord','cue'],['finalWord','finalCue']]){
       if(fix[key]===undefined)continue;
       diagram[target]=at(fix[key]);
     }

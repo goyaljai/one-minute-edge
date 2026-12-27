@@ -12,6 +12,8 @@ const flight=z.enum(['assembly','spin','balanced','gust','controller','motor','l
 const diagram = z.object({
   type:z.enum(['rotors','balance','lift','flow','comparison','chart','code','equation','timeline','network','transformer']),
   labels:z.array(brief).max(6).default([]),
+  before:z.array(brief).max(6).optional(),
+  beforeCue:z.number().int().positive().optional(),
   after:z.array(brief).max(6).optional(),
   final:z.array(brief).max(6).optional(),
   finalCue:z.number().int().nonnegative().optional(),
@@ -52,6 +54,9 @@ export const scene=z.object({
     ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows'});
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
+  if(s.diagram?.before&&(s.diagram.type!=='comparison'||s.diagram.before.length!==s.diagram.labels.length||
+    !s.diagram.beforeCue||s.diagram.beforeCue>=(s.diagram.cue??s.frames)))
+    ctx.addIssue({code:'custom',message:'Invalid setup state'});
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
   const route=s.diagram?.route;

@@ -194,6 +194,10 @@ test('invitation is opt-in and confined to the closing presenter shot',()=>{
   const episode=fromStoryboard([{...b,invitation},{...b,start_frame:90,end_frame:180,invitation}]);
   assert.equal(episode.scenes[0].invitation,undefined);
   assert.deepEqual(episode.scenes[1].invitation,invitation);
+  const result=revise(episode,[{shot:1,invitation:{hook:'What will you test?'}}]);
+  assert.deepEqual(result.scenes[1].invitation,{...invitation,hook:'What will you test?'});
+  assert.throws(()=>revise(episode,[{shot:1,invitation:{hook:'Try now',app:'Different'}}]),/Only the invitation hook/);
+  assert.throws(()=>revise(episode,[{shot:0,invitation:{hook:'New'}}]),/Only the invitation hook/);
   assert.equal(fromStoryboard([b]).scenes[0].invitation,undefined);
 });
 test('approved caption groups stay together in scene-local time',()=>{

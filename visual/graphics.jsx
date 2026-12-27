@@ -210,7 +210,7 @@ export function ComparisonBoard({diagram}){
   const f=useCurrentFrame();
   const changed=f>=(diagram.cue??0);
   const settled=diagram.final&&f>=diagram.finalCue;
-  const rows=settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
+  const rows=diagram.before&&f<diagram.beforeCue?diagram.before:settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
   const accents=settled&&diagram.finalAccents?diagram.finalAccents:changed&&diagram.afterAccents?diagram.afterAccents:diagram.accents;
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} accents={accents}/>;

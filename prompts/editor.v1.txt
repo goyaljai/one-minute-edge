@@ -10,6 +10,8 @@ For a Reel, judge the first five seconds against the actual topic and the lesson
 
 Test the headline by itself. A phrase that trails off into a hidden label needs a complete heading. A blank process board held through an entire clause needs an initial condition or a relevant first step, timed to the spoken setup. For a branch in the narration, make both paths visible at the right words. If one branch stays on screen while the speaker describes a different one, use a final row state at the second branch. Distinguish a hypothetical alternative from an observed outcome.
 
+Preserve the approved recording. If the closing question needs a wording correction, return invitation: {hook: "…"} for its shot, with a short question in the requested language, at most 44 characters. The product name stays fixed. For a comparison with a previously approved calculation, action and final result, use before and beforeWord for an earlier setup state. The word index must precede changeWord. Keep the existing labels, after, final and control cues when those states are correct.
+
 For quad gust shots, the renderer shows the dip, a roll arrow and a gyro-to-controller signal. Use reveal_word for the first mention of the sensor and pulse_words with the rate word for the replay and signal. Keep the main airframe tilted into the controller shot. Use the available controls to show the full causal chain, not just a label.
 
 Compare the opening at frame zero, second one and second five. Identify the strongest focal point, remove competing information, and verify the example is legible on a phone. Do not treat an old contact sheet as the new cut. Keep exact approved wording. Use nonempty labels even when the compositor hides them.

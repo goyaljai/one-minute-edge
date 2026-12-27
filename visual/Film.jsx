@@ -35,7 +35,7 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const side=position==='left'?-1:position==='right'?1:0;
   const lead=portrait&&!!openingFocus;
   const gesturing=f>=character.cue;
-  const cues=diagram?[diagram.cue,diagram.finalCue,diagram.resultCue,...(diagram.presses??[]),...(diagram.steps??[]).map(step=>step.frame)].filter(Number.isInteger):[];
+  const cues=diagram?[diagram.beforeCue,diagram.cue,diagram.finalCue,diagram.resultCue,...(diagram.presses??[]),...(diagram.steps??[]).map(step=>step.frame)].filter(Number.isInteger):[];
   const lastCue=Math.max(-Infinity,...cues.filter(cue=>cue<=f));
   const reacting=f-lastCue<Math.round(fps*.95);
   const holdResult=diagram?.after&&lastCue===(diagram.finalCue??diagram.cue)&&f-lastCue<fps*3;
