@@ -91,7 +91,7 @@ def preserve_scene(original, beat):
     new=[w['text'].casefold().strip('.,?!…') for w in beat.get('words',[])]
     matches=SequenceMatcher(None,old,new,autojunk=False).get_matching_blocks()
     indices={a+i:b+i for a,b,count in matches for i in range(count)}
-    for name in ('switch','reveal','pose','change'):
+    for name in ('switch','reveal','pose','change','title'):
         key=name+'_word'
         if key not in scene: continue
         prior=scene.pop(key)
@@ -104,6 +104,20 @@ def preserve_scene(original, beat):
         pulses=[indices[i] for i in scene.pop('pulse_words') if i in indices]
         scene.pop('pulse_at',None)
         if pulses: scene['pulse_words']=pulses
+    if scene.get('control') and not scene.get('control_disabled') and not (
+            scene.get('pulse_words') and 'change_word' in scene):
+        return
+    if scene.get('steps'):
+        if not all(step['word'] in indices for step in scene['steps']):
+            return
+        scene['steps']=[dict(step,word=indices[step['word']]) for step in scene['steps']]
+    if scene.get('route'):
+        route=scene['route']
+        cues=[key for key in ('send_word','reply_start_word','reply_word') if key in route]
+        if all(route[key] in indices for key in cues):
+            scene['route']={**route,**{key:indices[route[key]] for key in cues}}
+        else:
+            scene.pop('route')
     for key in ('text','speech','screen','label','start_frame','end_frame'):
         if key in beat: scene[key]=beat[key]
     beat['scene']=scene
@@ -402,6 +416,7 @@ class Run:
                 previous=s['beats']
                 if draft.get('audio_retry') and self.packet.get('visual'):
                     previous=[dict(b) for b in s['beats']]
+                    c['pickup_scenes']=previous
                 self.revise_speech(s,draft['review'],draft['speech'],'pickup' if draft.get('audio_retry') else 'draft')
                 if draft.get('audio_retry') and self.packet.get('visual'):
                     for old,beat in zip(previous,s['beats'],strict=True):
@@ -863,7 +878,7 @@ class Run:
             for item,beat in zip(sections(s['beats'],s['voice'],production.get('dictionary')),s['beats'],strict=True):
                 beat['speech']=item['spoken_text']
         speeds=[beat['speed'] for beat in s['beats']]
-        visual_plan=[beat.copy() for beat in s['beats']]
+        visual_plan=c.get('pickup_scenes') or [beat.copy() for beat in s['beats']]
         for attempt in range(4):
             result=None
             self.repair_narration(s)

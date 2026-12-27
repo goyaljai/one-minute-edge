@@ -492,6 +492,19 @@ class Contracts(unittest.TestCase):
         self.assertEqual(after['scene']['change_word'],2)
         self.assertEqual(after['scene']['pulse_words'],[2])
         self.assertEqual(before['scene']['change_word'],3)
+    def test_pickup_preserves_the_measured_interaction(self):
+        original={'prop':'phone','scene':{'mode':'cards','control':'Run','pulse_words':[1],
+            'change_word':3,'title_word':3,'route':{'from':'App','to':'Server','send_word':1,'reply_word':3}},
+            'words':[{'text':word} for word in 'Now send and wait'.split()]}
+        revised={'prop':'phone','words':[{'text':word} for word in 'Send and wait here'.split()]}
+        worker.preserve_scene(original,revised)
+        self.assertEqual(revised['scene']['pulse_words'],[0])
+        self.assertEqual(revised['scene']['title_word'],2)
+        self.assertEqual(revised['scene']['route']['reply_word'],2)
+        self.assertEqual(original['scene']['route']['reply_word'],3)
+        removed={'prop':'phone','words':[{'text':'Send'}]}
+        worker.preserve_scene(original,removed)
+        self.assertNotIn('scene',removed)
     def test_two_card_visual(self):
         beat=dict(prop='phone',label='Example',scene={'mode':'cards','rows':['First item','Second item']})
         frame=render.scene_graphic(beat,.5,0,False)
