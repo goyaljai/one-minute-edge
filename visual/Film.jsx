@@ -79,7 +79,7 @@ export function VisualScene({scene,layers,mascot}){
     <div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>
     {scene.diagram&&<div style={{position:'absolute',left,top:portrait?448:144,width,height:portrait?475:354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
     {scene.character&&<MascotCharacter {...scene} mascot={mascot}/>}
-    {layers.captions&&<AnimatedSubtitle cues={cues} settings={{highlightWords:scene.wordHighlights,...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6})}}/>}
+    {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{highlightWords:scene.wordHighlights,...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6})}}/>}
   </AbsoluteFill>
 }
 

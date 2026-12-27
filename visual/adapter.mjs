@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {fromStoryboard,plan,environments} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -17,4 +17,6 @@ for(const [key,environment] of Object.entries(changes)){
   initial.scenes[index].environment=environment;
   initial.scenes[index].reason='Selected by the viewer. '+environments[environment].reason;
 }
-writeFileSync(path,JSON.stringify(plan.parse(initial),null,2));
+const timing=resolve(folder,'timing.json');
+const cues=existsSync(timing)?JSON.parse(readFileSync(timing)).subtitle_cues:undefined;
+writeFileSync(path,JSON.stringify(cues?.length?attachCaptions(initial,cues):plan.parse(initial),null,2));

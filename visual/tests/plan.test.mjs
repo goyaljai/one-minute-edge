@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
 test('same storyboard supports both output sizes and rejects invalid ratios',()=>{
@@ -56,4 +56,12 @@ test('legacy 24fps storyboards use absolute boundaries to avoid cumulative drift
   const converted=fromStoryboard(fixture);
   assert.equal(converted.scenes.reduce((n,s)=>n+s.frames,0),Math.round(fixture.at(-1).end_frame*30/24));
   assert.equal(converted.scenes.length,fixture.length);
+});
+test('approved caption groups stay together in scene-local time',()=>{
+  const start=demo.scenes[0].frames/30;
+  const words=[{text:'Order',start:start+.5,end:start+.7},{text:'ID?',start:start+.7,end:start+1}];
+  const result=attachCaptions(demo,[{start:start+.5,end:start+1,words}]);
+  assert.equal(result.scenes[0].captions,undefined);
+  assert.equal(result.scenes[1].captions[0].words.length,2);
+  assert.equal(result.scenes[1].captions[0].start,.5);
 });

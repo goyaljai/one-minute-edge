@@ -30,6 +30,8 @@ export const scene=z.object({
   camera:z.enum(['locked','push','pan']), title:brief,
   wordHighlights:z.boolean().optional(),
   subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
+  captions:z.array(z.object({start:z.number().nonnegative(),end:z.number().positive(),
+    words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).min(1)})).optional(),
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
 }).superRefine((s,ctx)=>{
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
@@ -51,6 +53,20 @@ export function chooseEnvironment(type,text){
   const preferred=type==='conclusion'?'stage':type==='establishing'?'studio':'lab';
   const scores=Object.entries(environments).map(([id,e])=>[id,e.tags.filter(tag=>words.has(tag)).length+(id===preferred?1:0)]);
   return scores.sort((a,b)=>b[1]-a[1])[0][0];
+}
+
+export function attachCaptions(input,cues){
+  let offset=0;
+  const scenes=input.scenes.map(scene=>{
+    const start=offset/30;
+    offset+=scene.frames;
+    const end=offset/30;
+    const local=word=>({text:word.text,start:Math.max(0,word.start-start),end:Math.min(end,word.end)-start});
+    const captions=cues.filter(c=>c.start>=start-.001&&c.start<end&&c.end<=end+.001&&c.words?.length)
+      .map(c=>({...local(c),words:c.words.map(local)}));
+    return captions.length?{...scene,captions}:scene;
+  });
+  return plan.parse({...input,scenes});
 }
 
 export function fromStoryboard(beats,title){
