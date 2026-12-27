@@ -13,6 +13,7 @@ export function revise(original, repairs) {
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
     allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord');
+    allowed.push('enableWord','beforeAccents');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -101,8 +102,12 @@ export function revise(original, repairs) {
     if(fix.controlDisabled!==undefined){
       if(!diagram.control||typeof fix.controlDisabled!=='boolean')throw Error('Invalid control state');
       diagram.controlDisabled=fix.controlDisabled;
-      if(fix.controlDisabled)diagram.presses=[];
+      if(fix.controlDisabled){
+        diagram.presses=[];
+        delete diagram.enableCue;
+      }
     }
+    if(fix.enableWord!==undefined)diagram.enableCue=at(fix.enableWord);
     if(fix.route){
       const {from,to,sendWord,replyStartWord,replyWord,arrivalAtCut,lost}=fix.route;
       if(arrivalAtCut!==undefined&&(arrivalAtCut!==true||replyWord!==undefined||replyStartWord===undefined||lost))
@@ -110,7 +115,7 @@ export function revise(original, repairs) {
       diagram.route={from,to,send:at(sendWord),replyStart:replyStartWord===undefined?undefined:at(replyStartWord),
         reply:arrivalAtCut?scene.frames-1:replyWord===undefined?undefined:at(replyWord),lost};
     }
-    for(const key of ['before','labels','after','final','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers']){
+    for(const key of ['before','labels','after','final','accents','beforeAccents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers']){
       if(fix[key]===undefined)continue;
       if(fix[key]===null&&['after','afterAccents','afterIdentifiers'].includes(key)&&!diagram.final){
         delete diagram[key];

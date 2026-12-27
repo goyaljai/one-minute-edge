@@ -537,6 +537,8 @@ def action(id,action):
         elif action=='retry' and (info['status']=='failed' or
                                  info['status']=='quality_blocked' and (not (p/'review.json').exists() or (p/'polish.json').exists())):
             info.pop('production_started',None)
+            if (p/'visual-feedback.json').is_file() and not (p/'visual-ready.json').is_file():
+                info['visual_retry_id']=info.get('visual_retry_id',0)+1
             if info['status']=='quality_blocked' and info['stage'] in ('writer','feed','critic','narration','audio') and not (p/'draft.json').exists() and not (p/'cut1.mp4').exists():
                 restart_script(p,info,info['message'])
                 return info

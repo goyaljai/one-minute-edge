@@ -240,6 +240,7 @@ export function ComparisonBoard({diagram}){
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} accents={accents}/>;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
+  const disabled=diagram.controlDisabled||f<(diagram.enableCue??0);
   const active=hits.length>0&&f-hits.at(-1)<7;
   const top=diagram.icon||diagram.route?114:24;
   const height=((diagram.control?306:401)-top)/rows.length;
@@ -270,8 +271,8 @@ export function ComparisonBoard({diagram}){
       </g>;
     })}
     {diagram.control&&<g>
-      <rect x="198" y={active?334:326} width="364" height="72" rx="23" fill={diagram.controlDisabled?'#D3DADF':active?'#F5A77E':'#1B6252'}/>
-      <text {...label} fill={diagram.controlDisabled?'#354655':active?ink:paper} x="380" y={active?381:373}
+      <rect x="198" y={active?334:326} width="364" height="72" rx="23" fill={disabled?'#D3DADF':active?'#F5A77E':'#1B6252'}/>
+      <text {...label} fill={disabled?'#354655':active?ink:paper} x="380" y={active?381:373}
         fontSize={Math.min(35,520/diagram.control.length)}>{diagram.control}</text>
       {hits.map((hit,i)=><circle key={hit} cx={585+i*35} cy="363" r="10" fill={green}/>)}
       {active&&<circle cx="516" cy="361" r={12+4*(f-hits.at(-1))} fill="none" stroke={ink} strokeWidth="4"/>}

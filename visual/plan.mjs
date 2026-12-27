@@ -43,7 +43,7 @@ const diagram = z.object({
   after:z.array(brief).max(6).optional(),
   final:z.array(brief).max(6).optional(),
   finalCue:z.number().int().nonnegative().optional(),
-  accents,afterAccents:accents,finalAccents:accents,
+  accents,beforeAccents:accents,afterAccents:accents,finalAccents:accents,
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics']).optional(),
@@ -52,6 +52,7 @@ const diagram = z.object({
   diagonalCue:z.number().int().nonnegative().optional(),
   control:brief.optional(),
   controlDisabled:z.boolean().optional(),
+  enableCue:z.number().int().nonnegative().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
     replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
@@ -98,6 +99,11 @@ export const scene=z.object({
   const route=s.diagram?.route;
   if(s.diagram?.controlDisabled&&(!s.diagram.control||s.diagram.presses?.length))
     ctx.addIssue({code:'custom',message:'A disabled control cannot be pressed'});
+  const enable=s.diagram?.enableCue;
+  if(enable!==undefined&&(!s.diagram.control||s.diagram.controlDisabled||enable>=s.frames||s.diagram.presses?.some(press=>press<enable)))
+    ctx.addIssue({code:'custom',message:'A control must be enabled before its first press'});
+  if(s.diagram?.beforeAccents&&(!s.diagram.before||s.diagram.beforeAccents.length!==s.diagram.labels.length))
+    ctx.addIssue({code:'custom',message:'Setup colors require matching rows'});
   if(route&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||route.send>=s.frames||
       (route.replyStart!==undefined&&(route.reply===undefined||route.replyStart<=route.send||route.replyStart>=route.reply))||
       (route.reply!==undefined&&(route.reply<=route.send||route.reply>=s.frames))||route.lost&&route.reply===undefined))
@@ -171,7 +177,7 @@ export function comparisonLines(row){
 }
 
 export function comparisonAccents(diagram,frame){
-  if(diagram.before&&frame<diagram.beforeCue)return diagram.accents;
+  if(diagram.before&&frame<diagram.beforeCue)return diagram.beforeAccents??diagram.accents;
   if(diagram.final&&frame>=diagram.finalCue&&diagram.finalAccents)return diagram.finalAccents;
   if(frame>=(diagram.cue??0)&&diagram.afterAccents)return diagram.afterAccents;
   return diagram.accents;

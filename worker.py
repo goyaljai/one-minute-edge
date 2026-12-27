@@ -1251,6 +1251,8 @@ class Run:
     def revise_visual_plan(self,review,role):
         p=self.path
         plan=read(p/'plan.json')
+        if self.info.get('visual_retry_id'):
+            role+=f"-resume{self.info['visual_retry_id']}"
         request={'request':'Correct the concrete findings in the Remotion plan. Return repairs, an array of objects with zero-based shot and only the fields that must change. Use title, afterTitle, and for comparison diagrams labels, after, accents, afterAccents, changeWord. Optionally use final (last row state) and finalWord when there are two separate events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use two short rows, and only supported claims. If no change is justified, return repairs: [].',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
         if (p/'visual-feedback.json').is_file():
@@ -1275,7 +1277,7 @@ class Run:
         request['narration']=[b['text'] for b in read(p/'story.json')['beats']]
         if any(s.get('diagram',{}).get('route') for s in plan['scenes']):
             request['route']='For an existing route, use route {from,to,sendWord,replyStartWord,replyWord,lost}. Send is departure from the first endpoint. replyStartWord is departure from the second endpoint. replyWord is arrival back at the first endpoint. When the reply must reach the browser at the cut, set arrivalAtCut:true instead of replyWord. Keep waiting visible during transit. Preserve the existing send cue and press.'
-        request['controls']='For a disabled button set controlDisabled:true on that shot. It removes presses and changes the button to gray. Do not try to edit raw control or presses. Return a patch for every blocker, including disabled controls.'
+        request['controls']='For a button disabled for the entire shot set controlDisabled:true. For a button that becomes available, use enableWord with its zero-based activation word. It stays gray before that cue and keeps existing presses. For a before state use beforeAccents separately from accents for the next rows. Return a patch for every blocker.'
         request['headlines']='A scene can have three headings. Keep title and afterTitle for the setup and rule. For a later outcome, set finalTitle and finalTitleWord, the zero-based word index for that outcome. Keep the rule visible until the outcome, then replace it with the actual result. Do not move the approved rule cue.'
         request['timing']='Use titleWord independently for the headline change. On a comparison, before is an optional array of initial rows, replaced by labels at beforeWord, after at changeWord and final at finalWord. On a timed process, before is one short setup string, visible from beforeWord until the first step. Use stepWords for the process itself. Keep finalAccents explicit when a status changes. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence.'
         request['timing']+=' Each word_cues entry lists [index, word, absolute frame]. Match the requested frame against this table. A question ending in ? is not the onset of its answer. If a finding names the correct frame but supplies a conflicting index, use the index for that frame.'

@@ -166,6 +166,9 @@ test('controls and outcomes follow measured word times in the new format',()=>{
   assert.equal(disabled.scenes[0].diagram.controlDisabled,true);
   disabled.scenes[0].diagram.presses=[12];
   assert.throws(()=>plan.parse(disabled),/disabled control/);
+  const gated=fromStoryboard([{...beat,scene:{...beat.scene,pulse_words:[1]}}]);
+  assert.equal(revise(gated,[{shot:0,enableWord:1}]).scenes[0].diagram.enableCue,12);
+  assert.throws(()=>revise(gated,[{shot:0,enableWord:2}]),/enabled before/);
   assert.equal(result.cue,30);
   assert.deepEqual(result.after,beat.scene.rows_after);
   const original=fromStoryboard([beat],'Why did the file save twice?');
@@ -216,6 +219,8 @@ test('emphasis after a result can time a separate headline without moving the re
 test('a later label change retains the last explicit outcome color unless superseded',()=>{
   const d={before:['Setup','Value'],beforeCue:5,cue:10,afterAccents:['neutral','red'],finalCue:20,final:['New','Value']};
   assert.equal(comparisonAccents(d,0),undefined);
+  assert.deepEqual(comparisonAccents({...d,beforeAccents:['neutral','neutral']},0),['neutral','neutral']);
+  assert.equal(comparisonAccents({...d,beforeAccents:['neutral','neutral']},5),undefined);
   assert.equal(comparisonAccents(d,10)[1],'red');
   assert.equal(comparisonAccents(d,20)[1],'red');
   assert.equal(comparisonAccents({...d,finalAccents:['neutral','mint']},20)[1],'mint');
