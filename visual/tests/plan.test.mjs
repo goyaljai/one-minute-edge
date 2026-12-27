@@ -274,6 +274,11 @@ test('process diagrams use the actual word onsets and retain legacy fallback',()
   const moved=revise(extra,[{shot:0,stepWords:[0,1,3],stepLabels:['Send','Receive','Done']}]);
   assert.deepEqual(moved.scenes[0].diagram.steps.map(step=>step.frame),[3,33,120]);
   assert.equal(moved.scenes[0].diagram.steps.at(-1).label,'Done');
+  const setup=revise(extra,[{shot:0,before:'Old state',beforeWord:0,stepWords:[1,2,3]}]);
+  assert.deepEqual(setup.scenes[0].diagram.setup,{label:'Old state',frame:3});
+  assert.throws(()=>revise(original,[{shot:0,before:'Too late',beforeWord:0}]),/setup must precede/);
+  assert.throws(()=>revise(original,[{shot:0,before:'Ignored'}]),/one setup label/);
+  assert.equal(revise(setup,[{shot:0,before:null}]).scenes[0].diagram.setup,undefined);
   assert.equal(extra.scenes[0].diagram.steps.at(-1).frame,63);
   assert.throws(()=>revise(original,[{shot:0,stepWords:[1,1,2]}]),/Invalid flow sequence/);
   assert.throws(()=>revise(original,[{shot:0,stepWords:[0,2]}]),/Invalid flow cue count/);

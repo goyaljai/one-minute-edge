@@ -78,6 +78,14 @@ export function revise(original, repairs) {
       diagram.steps.forEach((step,i)=>step.label=fix.stepLabels[i]);
       diagram.labels=fix.stepLabels;
     }
+    if(diagram?.steps&&(fix.before!==undefined||fix.beforeWord!==undefined)){
+      if(fix.before===null)delete diagram.setup;
+      else{
+        if(typeof fix.before!=='string'||!Number.isInteger(fix.beforeWord))
+          throw Error('Use one setup label and a word before the first step');
+        diagram.setup={label:fix.before,frame:at(fix.beforeWord)};
+      }
+    }
     if(!diagram||diagram.type!=='comparison'){
       if(diagram?.flight&&fix.labels){
         if(!Array.isArray(fix.labels)||fix.labels.length!==diagram.labels.length)throw Error('Keep the existing flight stages');

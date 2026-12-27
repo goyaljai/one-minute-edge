@@ -54,6 +54,7 @@ def inspect(folder, filename='final.mp4'):
         route=diagram.get('route',{})
         cues.extend([route.get('send'),route.get('reply')])
         cues.extend(step['frame'] for step in diagram.get('steps',[]))
+        if diagram.get('setup'): cues.append(diagram['setup']['frame'])
         challenge=diagram.get('challenge',{})
         cues.extend([diagram.get('diagonalCue'),challenge.get('frame'),challenge.get('answer')])
         for cue in cues:
