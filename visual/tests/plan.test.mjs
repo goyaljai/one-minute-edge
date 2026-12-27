@@ -240,7 +240,9 @@ test('process diagrams use the actual word onsets and retain legacy fallback',()
   const original=fromStoryboard([beat]);
   const diagram=original.scenes[0].diagram;
   assert.deepEqual(diagram.steps.map(step=>step.frame),[3,33,63]);
-  const fork=revise(original,[{shot:0,branch:true,stepLabels:['Can it run?','Yes','No']}]);
+  const fork=revise(original,[{shot:0,branch:true,stepLabels:['Can it run?','Yes','No'],accents:['mint','red']}]);
+  assert.deepEqual(fork.scenes[0].diagram.accents,['mint','red']);
+  assert.throws(()=>revise(original,[{shot:0,branch:true,accents:['red']}]));
   assert.equal(fork.scenes[0].diagram.branch,true);
   assert.deepEqual(fork.scenes[0].diagram.steps.map(step=>step.frame),[3,33,63]);
   assert.equal(diagram.branch,undefined);

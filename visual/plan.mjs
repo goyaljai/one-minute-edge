@@ -69,6 +69,7 @@ export const scene=z.object({
     ctx.addIssue({code:'custom',message:'Invalid transmission timing'});
   const steps=s.diagram?.steps;
   if(s.diagram?.branch&&steps?.length!==3)ctx.addIssue({code:'custom',message:'A decision requires a question and two outcomes'});
+  if(s.diagram?.branch&&s.diagram.accents&&s.diagram.accents.length!==2)ctx.addIssue({code:'custom',message:'A decision needs one color per outcome'});
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
@@ -199,7 +200,10 @@ export function fromStoryboard(beats,title){
       if(steps.length>=2&&steps.length<=3&&steps.every((step,i)=>typeof step.label==='string'&&step.label.trim()&&
         step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
-        if(b.scene.branch===true&&steps.length===3)diagram.branch=true;
+        if(b.scene.branch===true&&steps.length===3){
+          diagram.branch=true;
+          if(b.scene.accents?.length===2)diagram.accents=b.scene.accents;
+        }
         diagram.labels=steps.map(step=>step.label);
       }
     }

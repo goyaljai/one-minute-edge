@@ -280,7 +280,7 @@ function StepLabel({name,y}){
   </text>;
 }
 
-function DecisionDiagram({steps}){
+function DecisionDiagram({steps,accents}){
   const frame=useCurrentFrame();
   const [question,...outcomes]=steps;
   if(frame<question.frame)return null;
@@ -295,7 +295,7 @@ function DecisionDiagram({steps}){
       const size=Math.min(32,510/Math.max(...lines.map(line=>line.length)));
       return <g key={i}>
         <path d={'M380 122 V158 H'+x+' V192 m-9 -9 l9 9 l9 -9'} fill="none" stroke={green} strokeWidth="5" strokeLinejoin="round"/>
-        <rect x={x-164} y="204" width="328" height="176" rx="22" fill={i?'#F5C79E':surfaces.mint}/>
+        <rect x={x-164} y="204" width="328" height="176" rx="22" fill={surfaces[accents?.[i]]??surfaces.blue}/>
         <text {...label} x={x} fontSize={size}>
           {lines.map((line,j)=><tspan key={j} x={x} y={292+size*(.35+1.18*(j-(lines.length-1)/2))}>{line}</tspan>)}
         </text>
@@ -334,7 +334,7 @@ function ProcessDiagram({steps}){
 export function Diagram({diagram}){
   const f=useCurrentFrame();
   if(diagram.flight)return <FlightDiagram diagram={diagram}/>;
-  if(diagram.branch)return <DecisionDiagram steps={diagram.steps}/>;
+  if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;

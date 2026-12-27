@@ -59,7 +59,8 @@ export function revise(original, repairs) {
       diagram.labels=fix.stepLabels;
     }
     if(!diagram||diagram.type!=='comparison'){
-      if(fix.labels||fix.after||fix.accents)throw Error('Use stepLabels for a timed process');
+      if(diagram?.branch&&fix.accents)diagram.accents=fix.accents;
+      if(fix.labels||fix.after||fix.accents&&!diagram?.branch)throw Error('Use stepLabels for a timed process');
       continue;
     }
     if(fix.controlDisabled!==undefined){
