@@ -1213,6 +1213,7 @@ class Run:
                 for index,word in enumerate(scene['words'])]})
             offset+=scene['frames']
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
+        request['comparison']='For a two-label flow with no timed steps that should show a simultaneous comparison, set sideBySide:true. This makes both rows visible from frame zero. Use this only if the dialogue compares two cases. Preserve timed steps.'
         if plan['height']==1920:
             request['opening']='For shot 0 use openingFocus, up to 34 characters of Roman script above the title. Show the skill or decision the viewer will learn. Use the supplied brief, actual lesson and language. Keep the title, words and recorded cues intact. This also gives Bit a larger opening reaction.'
             request['surfaces']='For a comparison with two plain rows and no icon, route or control, use surface: document for a written claim, receipt for a price, timeline for events, console for code or logs, metrics for a measurement. Choose distinct treatments by meaning. Use red for a failure and mint for a successful result, not for unrelated items. Use stepWords to retime flow steps in speaking order.'

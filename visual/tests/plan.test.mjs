@@ -223,8 +223,14 @@ test('simultaneous records read as a comparison from frame zero, even on one pro
   assert.equal(result.type,'comparison');
   assert.equal(result.layout,'pair');
   assert.deepEqual(result.labels,beat.scene.rows);
+  const old=fromStoryboard([beat]);
+  old.scenes[0].diagram={type:'flow',labels:beat.scene.rows};
+  const updated=revise(old,[{shot:0,sideBySide:true,accents:['mint','red']}]);
+  assert.equal(updated.scenes[0].diagram.layout,'pair');
+  assert.equal(old.scenes[0].diagram.type,'flow');
   beat.scene.steps=[{label:'Try',word:0},{label:'Again',word:1}];
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.type,'flow');
+  assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,sideBySide:true}]));
 });
 test('process diagrams use the actual word onsets and retain legacy fallback',()=>{
   const beat={text:'Send receive confirm',screen:'A process',label:'Action',camera_mode:'insert',prop:'phone',

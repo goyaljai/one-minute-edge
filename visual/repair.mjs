@@ -11,7 +11,7 @@ export function revise(original, repairs) {
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
-    allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface','invitation','before','beforeWord');
+    allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface','invitation','before','beforeWord','sideBySide');
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.environment)scene.environment=fix.environment;
@@ -32,6 +32,13 @@ export function revise(original, repairs) {
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
+    if(fix.sideBySide!==undefined){
+      if(fix.sideBySide!==true||diagram?.type!=='flow'||diagram.steps||diagram.labels.length!==2)
+        throw Error('Only a two-label flow without timed steps can become a comparison');
+      diagram.type='comparison';
+      diagram.layout='pair';
+      delete diagram.cue;
+    }
     if(fix.surface!==undefined){
       if(diagram?.type!=='comparison')throw Error('Surface needs a comparison');
       diagram.surface=fix.surface;
@@ -47,7 +54,10 @@ export function revise(original, repairs) {
       diagram.steps.forEach((step,i)=>step.label=fix.stepLabels[i]);
       diagram.labels=fix.stepLabels;
     }
-    if(!diagram||diagram.type!=='comparison')continue;
+    if(!diagram||diagram.type!=='comparison'){
+      if(fix.labels||fix.after||fix.accents)throw Error('Use stepLabels for a timed process');
+      continue;
+    }
     if(fix.controlDisabled!==undefined){
       if(!diagram.control||typeof fix.controlDisabled!=='boolean')throw Error('Invalid control state');
       diagram.controlDisabled=fix.controlDisabled;
