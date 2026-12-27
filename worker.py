@@ -1118,11 +1118,17 @@ class Run:
                 for index,word in enumerate(scene['words'])]})
             offset+=scene['frames']
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
+        request['controls']='For a disabled button set controlDisabled:true on that shot. It removes presses and changes the button to gray. Do not try to edit raw control or presses. Return a patch for every blocker, including disabled controls.'
         request['timing']='Use titleWord independently for the headline change. Use changeWord for the first state change and finalWord only when a second row change is necessary. Use finalAccents for the last pair of colors. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence. Do not assume every change occurs on the same word.'
         request['timing']+=' Each word_cues entry lists [index, word, absolute frame]. Match the requested frame against this table. A question ending in ? is not the onset of its answer. If a finding names the correct frame but supplies a conflicting index, use the index for that frame.'
         for attempt in range(2):
             images=[p/'contact.jpg'] if (p/'contact.jpg').exists() else []
-            response=self.agent(role if not attempt else role+'-retry',request,images)
+            try:
+                response=self.agent(role if not attempt else role+'-retry',request,images)
+            except Block as error:
+                if attempt: raise
+                request['validation_error']='Recheck the allowed fields and address all findings. The previous proposal was blocked: '+str(error)[:500]
+                continue
             result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(response['repairs']).encode(),cwd=ROOT,capture_output=True,timeout=20)
             if not result.returncode: break
             warning=result.stderr.decode(errors='replace')[:1800]
