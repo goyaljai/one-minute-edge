@@ -73,6 +73,30 @@ export function LiftDiagram({diagram}){
   </svg>
 }
 
+function Transmission({route,frame}){
+  const sending=frame>=route.send;
+  const returning=route.reply!==undefined&&frame>=route.reply;
+  const start=returning?route.reply:route.send;
+  const travel=ease(frame,start,start+Math.min(18,returning?18:(route.reply??start+18)-start));
+  const location=returning?500-(route.lost?125:240)*travel:260+240*travel;
+  return <g>
+    <rect x="46" y="15" width="46" height="76" rx="10" fill={ink}/>
+    <rect x="51" y="22" width="36" height="59" rx="5" fill={paper}/>
+    <path d="M60 85H78" stroke={paper} strokeWidth="3" strokeLinecap="round"/>
+    <text {...label} x="173" y="62" fontSize={Math.min(31,390/route.from.length)}>{route.from}</text>
+    <text {...label} x="589" y="62" fontSize={Math.min(31,390/route.to.length)}>{route.to}</text>
+    {[0,1,2].map(i=><g key={i}>
+      <rect x="669" y={19+i*24} width="52" height="20" rx="5" fill={ink}/>
+      <circle cx="710" cy={29+i*24} r="4" fill={sending?surfaces.mint:surfaces.neutral}/>
+    </g>)}
+    <path d="M260 53H500" stroke="#93B2AD" strokeWidth="4" strokeDasharray="7 9"/>
+    {sending&&<g transform={'translate('+location+' 53)'}>
+      {returning&&route.lost&&travel===1?<path d="M-10 -10L10 10 M10 -10L-10 10" stroke={orange} strokeWidth="6" strokeLinecap="round"/>:
+        <rect x="-14" y="-10" width="28" height="20" rx="6" fill={returning?orange:green}/>}
+    </g>}
+  </g>;
+}
+
 export function ComparisonBoard({diagram}){
   const f=useCurrentFrame();
   const changed=f>=(diagram.cue??0);
@@ -82,12 +106,13 @@ export function ComparisonBoard({diagram}){
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const active=hits.length>0&&f-hits.at(-1)<7;
-  const top=diagram.icon?114:24;
+  const top=diagram.icon||diagram.route?114:24;
   const height=((diagram.control?306:401)-top)/rows.length;
-  const paired=diagram.layout==='pair'&&rows.length===2&&!diagram.control;
+  const paired=diagram.layout==='pair'&&rows.length===2&&!diagram.control&&!diagram.route;
   return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
-    {!paired&&diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="307" y="18" width="146" height="92"/>}
+    {diagram.route&&<Transmission route={diagram.route} frame={f}/>}
+    {!paired&&!diagram.route&&diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="307" y="18" width="146" height="92"/>}
     {rows.map((row,index)=>{
       const y=top+height*index;
       const lines=row.split('\n');

@@ -3,6 +3,7 @@ import {z} from 'zod';
 export const environments = {
   studio: {name: 'Editorial studio', tags: ['introduction','teaching','home','mobile','design','question'], reason: 'A quiet wall leaves space for the opening question.'},
   lab: {name: 'Engineering lab', tags: ['flight','motors','drone','rotation','torque','server','api','network','architecture','training','code','data'], reason: 'The clear centre provides room for a technical diagram.'},
+  workspace:{name:'Developer workspace',tags:['debug','debugging','review','interview','project','phone','app','android','mobile','desktop','ticket','tickets','timeout','checkout','retry','test','testing'],reason:'A quiet desk keeps the device and its result in view.'},
   stage: {name: 'Presentation stage', tags: ['takeaway','conclusion','summary','result','lesson','invitation','test','verify','check','compare','proof'], reason: 'The warm background separates the takeaway from the demonstration.'}
 };
 const brief = z.string().trim().min(1).max(86);
@@ -17,6 +18,8 @@ const diagram = z.object({
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
   control:brief.optional(),
+  route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
+    reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(24),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
   presses:z.array(z.number().int().nonnegative()).max(3).optional(),
   icon:z.enum(['mug','box','book','chip','phone','timer','chat','target']).optional(),
@@ -28,7 +31,7 @@ const character=z.object({id:z.literal('bit'),guide:z.boolean().optional(),posit
 export const scene=z.object({
   type:z.enum(['establishing','presenter','explanation','detail','comparison','conclusion']),
   frames:z.number().int().positive().max(1800),
-  environment:z.enum(['studio','lab','stage']), reason:brief,
+  environment:z.enum(['studio','lab','stage','workspace']), reason:brief,
   camera:z.enum(['locked','push','pan']), title:brief,
   wordHighlights:z.boolean().optional(),
   mouth:z.array(z.object({shape:z.string().max(8),start:z.number().nonnegative(),end:z.number().positive()})).optional(),
@@ -41,6 +44,10 @@ export const scene=z.object({
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
+  const route=s.diagram?.route;
+  if(route&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||route.send>=s.frames||
+      (route.reply!==undefined&&(route.reply<=route.send||route.reply>=s.frames))||route.lost&&route.reply===undefined))
+    ctx.addIssue({code:'custom',message:'Invalid transmission timing'});
   const steps=s.diagram?.steps;
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
@@ -103,7 +110,7 @@ export function fromStoryboard(beats,title){
     const start=framesAt(b.start_frame);
     const frames=framesAt(b.end_frame)-start;
     const type=i===0?'establishing':i===beats.length-1?'conclusion':b.scene?.mode==='cards'?'comparison':b.camera_mode==='macro'?'detail':'explanation';
-    const environment=chooseEnvironment(type,b.text+' '+b.screen+' '+(b.scene?.after_screen??''));
+    const environment=chooseEnvironment(type,b.text+' '+b.screen+' '+(b.scene?.after_screen??'')+' '+b.prop);
     const actor=['wide','reverse','presenter'].includes(b.camera_mode);
     const position=({wide:'left',reverse:'right',presenter:'center'})[b.camera_mode];
     const character=actor?{id:'bit',position,gesture:position==='left'?'PointRight':position==='right'?'PointLeft':'Talk'}:undefined;
@@ -118,6 +125,15 @@ export function fromStoryboard(beats,title){
       diagram.identifiers=b.scene.identifiers;
       diagram.afterIdentifiers=b.scene.after_identifiers;
       diagram.control=b.scene.control;
+      const route=b.scene.route;
+      if(route&&labels.length===2){
+        const send=cue(route.send_word);
+        const reply=cue(route.reply_word);
+        if(send!==undefined&&(!route.lost||reply!==undefined)&&(reply===undefined||reply>send)&&
+          [route.from,route.to].every(v=>typeof v==='string'&&v.trim()&&v.length<=16)){
+          diagram.route={from:route.from,to:route.to,send,reply,lost:route.lost===true};
+        }
+      }
       diagram.icon=b.scene.icon;
       diagram.cue=cue(b.scene.change_word);
       diagram.presses=(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);

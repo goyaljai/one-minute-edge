@@ -289,6 +289,44 @@
       "source": "props.py",
       "provider": "Blender",
       "model": "4.3.2"
+    },
+    {
+      "id": "workspace-reel.webp",
+      "type": "environment",
+      "identity": "workspace",
+      "file": "workspace-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "aecc0752383a9d825ef7bd5b6d354fb5ab43b794d470e1bad50befbccd3e55cf",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Warm developer workspace with an unobstructed desk and dark wall for overlays.",
+      "prompt": "Natural morning light, matte charcoal teal plaster, clear maple desk, ceramic mug, quiet foreground, no lettering or mascot. Portrait"
+    },
+    {
+      "id": "workspace.webp",
+      "type": "environment",
+      "identity": "workspace",
+      "file": "workspace.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "5ac1c1478cebeb7728924919148b7f25612a52666e33a3e40d978fa92a5c58c1",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Warm developer workspace with an unobstructed desk and dark wall for overlays.",
+      "prompt": "Natural morning light, matte charcoal teal plaster, clear maple desk, ceramic mug, quiet foreground, no lettering or mascot. Landscape"
     }
   ]
 }

@@ -332,7 +332,7 @@ def queue_remake(p,info,notes,automatic=False):
         shutil.rmtree(target)
         raise
 
-def queue_visual(p,info,mode,overrides,repair=False,presenter=None):
+def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
     if repair and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
@@ -365,6 +365,8 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None):
         result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
         if presenter:
             result.update(presenter_update=True,message='Adding Bit to the demonstrations')
+        if restage:
+            result.update(restage=True,message='Directing the demonstration from the recorded dialogue')
         if repair:
             result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,message='Fixing the scenes flagged in review')
         write(target/'state.json',result)
@@ -389,10 +391,12 @@ def action(id,action):
             overrides=body.get('environments',{}) if isinstance(body,dict) else None
             mode=body.get('format',info.get('visual','editorial')) if isinstance(body,dict) else None
             if mode not in ('editorial','reel'): abort(400)
-            if not isinstance(overrides,dict) or any(not index.isdigit() or int(index)>=len(read(p/'storyboard.json')) or value not in ('studio','stage','lab') for index,value in overrides.items()): abort(400)
+            if not isinstance(overrides,dict) or any(not index.isdigit() or int(index)>=len(read(p/'storyboard.json')) or value not in ('studio','stage','lab','workspace') for index,value in overrides.items()): abort(400)
             presenter=body.get('presenter')
             if presenter not in (None,'mixed'): abort(400)
-            return queue_visual(p,info,mode,overrides,presenter=presenter)
+            restage=body.get('restage',False)
+            if type(restage)!=bool or restage and (overrides or not (p/'plan.json').is_file()): abort(400)
+            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage)
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}

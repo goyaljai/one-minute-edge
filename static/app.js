@@ -239,12 +239,13 @@ function render(j){
   }
   if(j.visual_plan){
     const plans=j.visual_plan.scenes.map((scene,index)=>{
-      const options=Object.entries({studio:'Editorial studio',lab:'Engineering lab',stage:'Presentation stage'})
+      const options=Object.entries({studio:'Editorial studio',lab:'Engineering lab',workspace:'Developer workspace',stage:'Presentation stage'})
         .map(([key,label])=>'<option value="'+key+'" '+(scene.environment===key?'selected':'')+'>'+label+'</option>').join('')
       const actor=scene.character?'Bit · '+scene.character.position:'No presenter'
       return '<div class="visual-scene"><strong>'+esc(scene.title)+'</strong><p>'+esc(scene.reason)+'</p><small>'+esc(actor+' · '+(scene.diagram?.type||'Title')+' · '+scene.camera)+'</small><select aria-label="Background for '+esc(scene.title)+'" name="'+index+'">'+options+'</select></div>'
     }).join('')
     panel+='<details class="card"><summary>Visual plan · '+j.visual_plan.scenes.length+' scenes</summary><form id="visual-plan">'+plans+(done?'<button class="primary">Render new version</button>':'')+'</form></details>'
+    if(done&&hasCut&&j.speech?.verified)panel+='<button id="restage">Refresh the visual direction</button>'
     if(files['contact.jpg'])panel+='<a href="'+esc(files['contact.jpg'])+'" target="_blank" rel="noreferrer">View scene contact sheet</a>'
     if(files['opening.jpg'])panel+='<a href="'+esc(files['opening.jpg'])+'" target="_blank" rel="noreferrer">First five seconds</a>'
     if(done&&!j.remake)panel+='<details class="card"><summary>Remake from the brief</summary><form id="remake-form"><label>Feedback<textarea maxlength="1200" name="notes" rows="3" placeholder="What should the viewer understand sooner?"></textarea></label><button class="primary">Remake episode</button></form></details>'
@@ -259,6 +260,10 @@ function render(j){
   }
   if($('#editorial'))$('#editorial').onclick=()=>action('visual')
   if($('#reel'))$('#reel').onclick=()=>action('visual',{format:'reel'})
+  if($('#restage'))$('#restage').onclick=()=>{
+    $('#restage').disabled=true
+    action('visual',{restage:true,presenter:'mixed'})
+  }
   if($('#visual-plan')) $('#visual-plan').onsubmit=e=>{
     e.preventDefault()
     if(done)action('visual',{environments:Object.fromEntries(new FormData(e.target))})

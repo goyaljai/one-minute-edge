@@ -20,7 +20,7 @@ DIRECTIONS={'hook','introduction','explanation','technical detail','storytelling
 def pronounce_ids(text,spoken,pronunciation=GLOBAL['IDs']):
     """Respect the display spelling and keep the singular ID separate."""
     if not re.search(r'(?<!\w)IDs(?!\w)',text): return spoken
-    pattern=r'(?<!\w)(?:आ[ईइ]\s*डी(?:\s*एस|[जज़]़?|\s*स)|I[. -]*D[. -]*s)(?!\w)'
+    pattern=r'(?<!\w)(?:आ[ईइ][,\s]*डी(?:[,\s]*एस|[जज़]़?|\s*स)|I[. -]*D[. -]*s)(?!\w)'
     return re.sub(pattern,lambda _:pronunciation,spoken,flags=re.I)
 
 

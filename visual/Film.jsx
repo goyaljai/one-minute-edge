@@ -54,7 +54,7 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const angle=gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
   const width=character.guide?(portrait?312:230):portrait?(position==='center'?460:348):position==='center'?390:344;
   const x=portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
-  const table={studio:1620,lab:1515,stage:1580};
+  const table={studio:1620,lab:1515,stage:1580,workspace:1575};
   const baseline=portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
     {portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}

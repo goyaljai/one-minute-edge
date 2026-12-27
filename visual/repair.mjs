@@ -10,9 +10,10 @@ export function revise(original, repairs) {
     const scene=revised.scenes[fix.shot];
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
-    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord'];
+    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route'];
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
+    if(fix.environment)scene.environment=fix.environment;
     if(fix.title)scene.title=fix.title;
     if(fix.afterTitle)scene.afterTitle=fix.afterTitle;
     const at=index=>{
@@ -23,6 +24,10 @@ export function revise(original, repairs) {
     if(fix.titleWord!==undefined)scene.titleCue=at(fix.titleWord);
     const diagram=scene.diagram;
     if(!diagram||diagram.type!=='comparison')continue;
+    if(fix.route){
+      const {from,to,sendWord,replyWord,lost}=fix.route;
+      diagram.route={from,to,send:at(sendWord),reply:replyWord===undefined?undefined:at(replyWord),lost};
+    }
     for(const key of ['labels','after','final','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers']){
       if(fix[key]===undefined)continue;
       if(!Array.isArray(fix[key])||fix[key].length!==diagram.labels.length)throw Error('Invalid row count');

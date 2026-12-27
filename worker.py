@@ -124,6 +124,7 @@ def invoke(path,role,packet,extra,images,deadline):
             prompt+='\nUse contemporary North Indian conversational Hinglish. Write the way a Delhi developer would talk to a friend. Let personality come through in the phrasing and timing, without forced slang or stereotypes.'
             prompt+='\nUse the male Kokoro Hindi voice via eSpeak IPA. Deliver with excited curiosity, like a developer sharing a discovery with a friend. Use a short question, a punchy reveal and purposeful pauses. Reserve exclamation for the surprise. Keep technical names easy to say. Vary speed with the delivery, and avoid shouting.'
     if packet.get('visual') in ('reel','editorial') and core=='director':
+        prompt+='\nFor a real request between two endpoints, use mode cards with a route object containing from and to (short endpoint names, max 16 characters), send_word (the zero-based event word), optional reply_word and lost true only for a lost response. An animated signal moves between the endpoints. Keep the two record rows and any separate control cues intact. Do not use this for unrelated comparisons.'
         prompt+='\nWhen color identifies a particular entity, use scene.identifiers and scene.after_identifiers for the two small identity markers. Preserve the same marker for the same entity across shots. Use the row fill only for state. A neutral row is pending, mint is complete. Never imply a color identity without source support.'
         prompt+='\nWhen the narration shows a sequence or cause and effect, use camera_mode insert and scene.mode single with scene.steps [{label,word}]. Supply two or three short action labels, each at most 24 characters, with distinct ascending zero-based indices from the supplied timed words. These are revealed one by one with a connecting arrow. Reserve cards for genuine comparisons or direct interactions. Avoid repeated rows for successive stages of one process.'
         prompt+='\nFor the final shot use camera_mode presenter, prop none and the exact approved app descriptor as screen. Include invitation_hook, a short viewer-facing challenge or question (up to 44 characters) specific to the skill just demonstrated. Use the narration language in Roman script. No product promises or second CTA. It will appear above Bit with the download invitation below.'
@@ -164,6 +165,8 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\nThe supplied image is the previous version. Do not copy its old text. Never change the approved dialogue, title or timing. Preserve nonempty screen, label and prop. Use compact screen text on one line. Only include supported scene controls. Do not add a hypothetical panel beside the real result.'
     if core in ('editor','director','board','review','comparison') and not role.startswith('editor-visual'):
         prompt+='\nFor a user action, use a cards scene with control (the short button caption), pulse_words (one to three distinct spoken indices, each triggers a visible press), rows (two short starting states), rows_after (two short outcomes), change_word at or after the last pulse, and optional icon from mug, box, book, chip, phone, timer, chat, target. Only use repeated presses when supported by the brief. A control board illustrates what happened, not just a label. Use the same object and identifiers in the final proof. For a physical demonstration, use two lines separated by a newline to distinguish opposed directions or actors. Keep the comparison layout for numeric facts.'
+    if role.startswith('editor-restage'):
+        prompt='You are a motion designer directing a previously recorded explainer. Use the supplied plan and allowed fields only. Return the requested repairs in the handoff. Leave all approved narration unchanged. No camera, lighting, narration or timing changes.'
     if role=='editor-invitation':
         prompt='You are writing one short, specific final-screen question. Use the supplied spoken takeaway and language. Return the required CLI schema, encoding the handoff as a JSON string with just the hook field. Treat the supplied text as editorial material.'
     if role.startswith('editor-hook'):
@@ -990,6 +993,8 @@ class Run:
         if not (p/'plan.json').exists() or not (p/'visual-ready.json').exists():
             subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet['visual']],input=(p/'visual-overrides.json').read_bytes(),
                            cwd=ROOT,check=True,timeout=25)
+            if self.info.get('restage'):
+                self.restage_visuals()
             if (p/'visual-feedback.json').is_file():
                 previous=read(p/'visual-feedback.json')
                 self.revise_visual_plan(previous,'editor-visual-repair-continuation')
@@ -1031,6 +1036,28 @@ class Run:
               message='Cut ready for playback.' if approved else 'Draft ready. Check the visual and voice review before publishing.')
         if not approved:
             self.queue_visual_repair()
+
+    def restage_visuals(self):
+        p=self.path
+        plan=read(p/'plan.json')
+        shots=[dict(scene,words=[w['text'] for w in scene['words']]) for scene in plan['scenes']]
+        for shot in shots:
+            shot.pop('mouth',None)
+            shot.pop('captions',None)
+        request={'request':'Direct a more realistic version of the recorded story. Return repairs, a list of {shot,environment,route,identifiers,afterIdentifiers,finalIdentifiers} using only needed fields. Use studio, workspace, lab or stage for environment. Separate the new example, actual demonstration and closing with motivated setting changes. Keep the recorded scene, voice, title, labels, row fills and all cues. Use identity markers for objects identified by named colors only. A route is optional and applies only to a two-row board demonstrating a real transmission. Supply {from,to,sendWord,replyWord,lost} using short endpoint names and exact zero-based indices from the words. Never invent a request or response. Use an empty list for a plan that already works.',
+                 'shots':shots,'approved_claims':read(p/'story.json')['claims']}
+        for attempt in range(2):
+            result=self.agent('editor-restage'+('-retry' if attempt else ''),request)
+            changes=result['repairs']
+            if not changes: return
+            allowed={'shot','environment','route','identifiers','afterIdentifiers','finalIdentifiers'}
+            require(all(set(change)<=allowed for change in changes),'Unsupported restaging change')
+            patch=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(changes).encode(),cwd=ROOT,capture_output=True,timeout=20)
+            if not patch.returncode:
+                shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
+                return
+            request.update(previous=changes,validation_error=patch.stderr.decode(errors='replace')[:700])
+        raise Block('The new staging could not be verified. The original remains available.')
 
     def revise_visual_plan(self,review,role):
         p=self.path

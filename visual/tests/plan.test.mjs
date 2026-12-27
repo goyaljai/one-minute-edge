@@ -113,6 +113,19 @@ test('comparison identity markers survive state changes independently of row fil
   assert.deepEqual(diagram.afterIdentifiers,['blue','green']);
   assert.deepEqual(diagram.afterAccents,['mint','mint']);
 });
+test('a lost response follows the actual send and does not overwrite the saved record',()=>{
+  const beat={text:'Send save lose',screen:'Transmission',label:'Status',camera_mode:'insert',prop:'phone',
+    start_frame:30,end_frame:150,fps:30,
+    words:['Send','save','lose'].map((text,i)=>({text,start:1+i,end:1.5+i})),
+    scene:{mode:'cards',rows:['Waiting','Pending'],rows_after:['Saved','Waiting'],change_word:1,
+      route:{from:'Phone',to:'Server',send_word:0,reply_word:2,lost:true}}};
+  const base=fromStoryboard([beat]);
+  assert.deepEqual(base.scenes[0].diagram.route,{from:'Phone',to:'Server',send:0,reply:60,lost:true});
+  const change=revise(base,[{shot:0,environment:'workspace',route:{from:'Client',to:'Service',sendWord:0,replyWord:2,lost:true}}]);
+  assert.equal(change.scenes[0].environment,'workspace');
+  assert.deepEqual(change.scenes[0].diagram.after,base.scenes[0].diagram.after);
+  assert.throws(()=>revise(base,[{shot:0,route:{from:'Client',to:'Service',sendWord:2,replyWord:0}}]),/Invalid transmission timing/);
+});
 test('invitation is opt-in and confined to the closing presenter shot',()=>{
   const b={text:'Try it',screen:'App',label:'Try',camera_mode:'presenter',start_frame:0,end_frame:90,words:[]};
   const invitation={app:'Example',language:'hinglish',hook:'Khud try karoge?'};
