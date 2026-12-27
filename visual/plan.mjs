@@ -20,7 +20,7 @@ const diagram = z.object({
   control:brief.optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
     reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
-  steps:z.array(z.object({label:brief.max(24),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
+  steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
   presses:z.array(z.number().int().nonnegative()).max(3).optional(),
   icon:z.enum(['mug','box','book','chip','phone','timer','chat','target']).optional(),
   values:z.array(z.number().finite()).max(6).optional(),
@@ -151,7 +151,7 @@ export function fromStoryboard(beats,title){
     if(diagram?.type==='flow'&&Array.isArray(b.scene?.steps)){
       const steps=b.scene.steps.map(step=>({label:step?.label,frame:cue(step?.word)}));
       if(steps.length>=2&&steps.length<=3&&steps.every((step,i)=>typeof step.label==='string'&&step.label.trim()&&
-        step.label.length<=24&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
+        step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
         diagram.labels=steps.map(step=>step.label);
       }

@@ -130,6 +130,9 @@ test('a flow label repair preserves the original reveal timing and validates the
   const next=revise(base,[{shot:0,stepLabels:['Collect samples','Compare rates']}]);
   assert.deepEqual(next.scenes[0].diagram.steps,[{label:'Collect samples',frame:6},{label:'Compare rates',frame:45}]);
   assert.throws(()=>revise(base,[{shot:0,stepLabels:['One']}]),/step count/);
+  const longer=revise(base,[{shot:0,stepLabels:['Compare the same input conditions','Compare rates']}]);
+  assert.equal(longer.scenes[0].diagram.steps[0].frame,6);
+  assert.throws(()=>revise(base,[{shot:0,stepLabels:['A'.repeat(37),'Compare rates']}]));
 });
 test('a lost response follows the actual send and does not overwrite the saved record',()=>{
   const beat={text:'Send save lose',screen:'Transmission',label:'Status',camera_mode:'insert',prop:'phone',

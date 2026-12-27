@@ -167,6 +167,21 @@ export function ComparisonBoard({diagram}){
   </svg>
 }
 
+function StepLabel({name,y}){
+  const breaks=Array.from(name.matchAll(/\s+/g),match=>match.index);
+  if(name.length<=24||!breaks.length){
+    return <text {...label} x="406" y={y+12} fontSize={Math.min(36,750/name.length)}>{name}</text>;
+  }
+  const middle=name.length/2;
+  const split=breaks.reduce((best,next)=>Math.abs(next-middle)<Math.abs(best-middle)?next:best);
+  const lines=[name.slice(0,split),name.slice(split).trim()];
+  const size=Math.min(32,750/Math.max(...lines.map(line=>line.length)));
+  return <text {...label} x="406" fontSize={size}>
+    <tspan x="406" y={y-size*.24}>{lines[0]}</tspan>
+    <tspan x="406" y={y+size*.86}>{lines[1]}</tspan>
+  </text>;
+}
+
 function ProcessDiagram({steps}){
   const frame=useCurrentFrame();
   const gap=steps.length===3?130:176;
@@ -185,7 +200,7 @@ function ProcessDiagram({steps}){
         {revealed&&<g transform={'translate(0 '+(1-progress)*6+')'}>
           <circle cx="132" cy={y} r="24" fill={current?ink:green}/>
           <text {...label} x="132" y={y+10} fill={paper}>{i+1}</text>
-          <text {...label} x="406" y={y+12} fontSize={Math.min(36,750/name.length)}>{name}</text>
+          <StepLabel name={name} y={y}/>
         </g>}
       </g>;
     })}
