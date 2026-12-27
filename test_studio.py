@@ -54,6 +54,23 @@ class Contracts(unittest.TestCase):
                 self.assertNotIn('Only on screen',str(dialogue))
                 result['answer']=self.story['beats'][0]['text']
                 self.assertTrue(run.check_narration(self.story)['approved'])
+    def test_rejected_recording_repair_preserves_verified_source(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run=object.__new__(worker.Run)
+            run.path=Path(folder)
+            rejected={'approved':False,'findings':[{'evidence':'The new line omits a condition.'}]}
+            with patch.object(run,'render_draft') as render_draft:
+                with self.assertRaises(worker.Block):
+                    run.reject_audio_repair(rejected)
+                render_draft.assert_not_called()
+                studio.write(run.path/'speech-check.json',{'verified':False})
+                studio.write(run.path/'storyboard.json',[])
+                studio.write(run.path/'audio.json',{})
+                studio.write(run.path/'narration-review.json',{'approved':True})
+                run.reject_audio_repair(rejected)
+                render_draft.assert_called_once()
+                self.assertEqual(studio.read(run.path/'rejected-repair.json'),rejected)
+
     def test_speech_pickup_preserves_presenter(self):
         with tempfile.TemporaryDirectory() as folder:
             run=object.__new__(worker.Run)

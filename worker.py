@@ -573,7 +573,7 @@ class Run:
         self.context['writer']=s
         write(p/'story.json',s)
 
-    def render_draft(self):
+    def render_draft(self,reason=None):
         """Preserve a playable, clearly flagged cut after an unresolved voice check."""
         p=self.path
         speech=read(p/'speech-check.json')
@@ -594,7 +594,17 @@ class Run:
         film=Film(p)
         film.board()
         self.render(film,1)
-        state(p,status='quality_blocked',stage='review',message='Draft ready. The voice check found a pronunciation issue.',winner=1,score=None)
+        message=reason or 'Draft ready. The voice check found a pronunciation issue.'
+        state(p,status='quality_blocked',stage='review',message=message,winner=1,score=None)
+
+    def reject_audio_repair(self,verdict):
+        """A rejected rewrite must never replace the last recorded, reviewed dialogue."""
+        p=self.path
+        if (p/'speech-check.json').is_file() and (p/'storyboard.json').is_file() and (p/'audio.json').is_file():
+            if read(p/'speech-check.json').get('verified') is False and (p/'narration-review.json').is_file():
+                write(p/'rejected-repair.json',verdict)
+                return self.render_draft('Draft ready. The voice repair failed review. The previous recording is available.')
+        raise Block(str(verdict['findings'])[:650])
 
     def produce(self,s):
         p=self.path
@@ -678,7 +688,8 @@ class Run:
                     digest=hashlib.sha256(json.dumps([(b['text'],b.get('speech')) for b in revised]).encode()).hexdigest()[:12]
                     role=('critic-audio' if not attempt else 'critic-audio-final')+'-'+digest
                     verdict=self.agent(role,{'review':'Pre-synthesis factual and editorial review only. Speech, timing and lip sync are checked after synthesis. Do not require measured timing in this pass.'})
-                    if not verdict['approved']: raise Block(str(verdict['findings'])[:650])
+                    if not verdict['approved']:
+                        return self.reject_audio_repair(verdict)
                     write(p/'story.json',s)
                     continue
             break
