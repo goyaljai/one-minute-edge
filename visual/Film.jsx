@@ -93,7 +93,8 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
 
 function DownloadInvitation({invitation,portrait}){
   const frame=useCurrentFrame();
-  const enter=ease(frame,0,9);
+  const cue=invitation.cue??0;
+  const enter=cue ? .85+.15*ease(frame,cue,cue+7) : ease(frame,0,9);
   const action=invitation.language==='hinglish'?'Download karo':'Download';
   return <div style={{position:'absolute',left:portrait?126:816,top:portrait?1280:255,
       width:portrait?732:400,padding:portrait?'28px 24px':'22px 18px',borderRadius:32,
@@ -139,7 +140,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial}){
     </div>}
     {(!scene.invitation||scene.invitation.hook)&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {scene.diagram&&<div style={{position:'absolute',left,top:portrait?448:144,width,height:portrait?475:354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
-    {scene.invitation&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
+    {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<MascotCharacter {...scene} mascot={mascot} editorial={editorial}/>}
     {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,

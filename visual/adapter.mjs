@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme,timeInvitation} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -58,7 +58,10 @@ if(directed.scenes.length===input.length){
   for(const [i,scene] of directed.scenes.entries()){
     const beat=input[i];
     if(Math.abs((beat.end_frame-beat.start_frame)*30/rate-scene.frames)>1)continue;
-    if(directed.reelStyle)scene.emphasis=directEmphasis(scene,beat,rate);
+    if(directed.reelStyle){
+      scene.emphasis=directEmphasis(scene,beat,rate);
+      timeInvitation(scene);
+    }
     if(!scene.character)continue;
     const mouth=speechMotion(beat,rate);
     if(mouth.length)scene.mouth=mouth;

@@ -75,7 +75,8 @@ export const scene=z.object({
   wordHighlights:z.boolean().optional(),
   emphasis:z.array(z.number().nonnegative()).max(3).optional(),
   mouth:z.array(z.object({shape:z.string().max(8),start:z.number().nonnegative(),end:z.number().positive()})).optional(),
-  invitation:z.object({app:brief,hook:z.string().max(44),language:z.enum(['english','hinglish'])}).optional(),
+  invitation:z.object({app:brief,hook:z.string().max(44),language:z.enum(['english','hinglish']),
+    cue:z.number().int().nonnegative().optional()}).optional(),
   subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
   finalTitle:brief.optional(),finalTitleCue:z.number().int().nonnegative().optional(),
   captions:z.array(z.object({start:z.number().nonnegative(),end:z.number().positive(),
@@ -83,6 +84,7 @@ export const scene=z.object({
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
 }).superRefine((s,ctx)=>{
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
+  if((s.invitation?.cue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Invitation outside scene'});
   if(s.diagram?.surface&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||s.diagram.route||s.diagram.control||s.diagram.icon))
     ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows'});
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
@@ -263,6 +265,12 @@ export function retainPickupScenes(current,previous){
     return kept;
   });
   return plan.parse({...prior,scenes});
+}
+
+export function timeInvitation(scene){
+  if(!scene.invitation||scene.invitation.cue!==undefined||scene.wordHighlights===false)return;
+  const download=scene.words.find(word=>/^download\b/i.test(word.text.trim()));
+  if(download)scene.invitation.cue=Math.min(scene.frames-1,Math.round(download.start*30));
 }
 
 export function attachCaptions(input,cues){

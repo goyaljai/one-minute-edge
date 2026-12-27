@@ -3,6 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops,comparisonLines,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
+import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
 test('measured comparisons use an honest shared scale and never chart a blank trial',()=>{
@@ -297,6 +298,15 @@ test('a response reaches its endpoint on the spoken result, even for a short exc
     assert.deepEqual(transmissionAt(route,reply),{visible:true,returning:true,progress:1,lost:false});
     assert.equal(transmissionAt({...route,lost:true},reply).lost,true);
   }
+});
+test('a measured invitation waits for the action and an estimated one retains its original timing',()=>{
+  const closing={frames:100,invitation:{app:'Example',hook:'Try it?',language:'english'},
+    words:[{text:'Try',start:.1,end:.4},{text:'Download',start:1.54,end:1.9}]};
+  const estimated=structuredClone(closing);
+  timeInvitation(closing);
+  assert.equal(closing.invitation.cue,46);
+  timeInvitation({...estimated,wordHighlights:false});
+  assert.equal(estimated.invitation.cue,undefined);
 });
 test('invitation is opt-in and confined to the closing presenter shot',()=>{
   const b={text:'Try it',screen:'App',label:'Try',camera_mode:'presenter',start_frame:0,end_frame:90,words:[]};
