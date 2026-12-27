@@ -298,6 +298,9 @@ class Contracts(unittest.TestCase):
             with patch.object(run,'agent',side_effect=responses) as agent:
                 run.revise_speech(self.story,{'defects':[{'beat':0}]},None,'payoff')
                 self.assertEqual(agent.call_args_list[1].args[1]['allowed_beats'],[0])
+                check=agent.call_args_list[-1].args[1]
+                self.assertEqual(check['claims'],self.story['claims'])
+                self.assertEqual([(item['beat'],item['after']) for item in check['changes']],[(0,repair['text'])])
             self.assertEqual(self.story['beats'][0]['text'],repair['text'])
             self.assertEqual(self.story['beats'][1]['text'],original)
 

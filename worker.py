@@ -620,6 +620,7 @@ class Run:
                         (s['language']=='hinglish' and change['speech']!=s['beats'][change['beat']]['speech'])
                         for change in replacements),'No spoken correction')
         require(isinstance(replacements,list) and len(replacements)<=len(s['beats']),'Invalid voice pickups')
+        updated=[]
         for change in replacements:
             index=change['beat']
             require(type(index)==int and 0<=index<len(s['beats']),'Invalid pickup index')
@@ -627,6 +628,8 @@ class Run:
             if index==len(s['beats'])-1 and s['app'].lower() not in change['text'].lower():
                 continue
             require(.88<=change['speed']<=1.08,'Invalid speed')
+            updated.append(dict(beat=index,before=beat['text'],after=change['text'],ids=beat['ids'],
+                                before_speech=beat.get('speech'),after_speech=change.get('speech')))
             beat.update(text=change['text'],speed=change['speed'],delivery=change.get('delivery','explanation'))
             if s.get('language')=='hinglish': beat['speech']=change['speech']
             for key in ('emphasis_words','effects'): beat.pop(key,None)
@@ -638,8 +641,10 @@ class Run:
         s.update(hook=s['beats'][0]['text'],cta_line=s['beats'][-1]['text'])
         validate(s)
         c['writer']=s
-        if replacements:
-            approval=self.agent('critic-'+tag+'-'+revision if tag=='payoff' else 'critic-'+tag,{'review':'Verify only the changed spoken lines against the supplied ledger. Keep the previous factual decisions for unchanged lines. The director will fix the visual issues separately. Evaluate the spoken repairs before synthesis and leave timing to the measured pass. The current story is authoritative, including the unchanged approved invitation.'})
+        if updated:
+            approval=self.agent('critic-'+tag+'-'+revision if tag=='payoff' else 'critic-'+tag,
+                {'changes':updated,'claims':s['claims'],'language':s['language'],
+                 'review':'Verify each replacement in changes against the ledger. Beat indices are zero-based. Check its meaning and conditions before synthesis. Leave timing and visuals to the later checks. Return approved and findings.'})
             if not approval['approved']:
                 self.repair_rejected_lines(s,approval,tag)
         write(self.path/'story.json',s)
@@ -660,7 +665,9 @@ class Run:
             if s['language']=='hinglish': beat['speech']=spoken[i]
             if index==0: s['hook']=lines[i]
         validate(s)
-        decision=self.agent('critic-'+tag+'-correction',{'request':'Verify the targeted corrections against the approved evidence. Do not reopen unchanged lines. Use the latest spoken text, not the earlier draft. Return approved and findings.'})
+        decision=self.agent('critic-'+tag+'-correction',{'request':'Verify the targeted corrections against the approved evidence. Do not reopen unchanged lines. Use the latest spoken text, not the earlier draft. Return approved and findings.',
+            'changes':[dict(beat=index,after=s['beats'][index]['text'],speech=s['beats'][index].get('speech'),ids=s['beats'][index]['ids']) for index in targets],
+            'claims':s['claims']})
         if not decision['approved']: raise Block(str(decision['findings'])[:650])
 
     def check_narration(self,s):
