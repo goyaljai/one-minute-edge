@@ -198,6 +198,22 @@ class Contracts(unittest.TestCase):
                 produce.assert_called_once_with(self.story)
                 self.assertEqual(run.context['writer'],self.story)
 
+    def test_audio_recheck_only_changes_the_disputed_lines(self):
+        run=object.__new__(worker.Run)
+        story=copy.deepcopy(self.story)
+        story['language']='english'
+        original=copy.deepcopy(story['beats'])
+        changes=[{'beat':1,'before':original[1]['text'],'after':'An unclear line'}]
+        fix={'replacements':[{'beat':1,'text':original[1]['text']}]}
+        with patch.object(run,'agent',side_effect=[fix,{'approved':True}]) as call:
+            verdict=run.recheck_audio_edits(story,changes,{'findings':[]},'revision')
+            self.assertTrue(verdict['approved'])
+            self.assertEqual(story['beats'],original)
+            self.assertEqual(call.call_count,2)
+        with patch.object(run,'agent',return_value={'replacements':[{'beat':0,'text':'Outside scope'}]}):
+            with self.assertRaisesRegex(ValueError,'scope'):
+                run.recheck_audio_edits(story,changes,{'findings':[]},'revision')
+
     def test_rejected_recording_repair_preserves_verified_source(self):
         with tempfile.TemporaryDirectory() as folder:
             run=object.__new__(worker.Run)

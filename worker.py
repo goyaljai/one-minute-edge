@@ -142,6 +142,8 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\nReturn only replacements for the supplied zero-based beats. If the flagged word is mispronounced, change its spoken spelling or rephrase the clause naturally, keeping the meaning, language and claim links. Respect the existing voice and keep every other recording unchanged.'
     if role=='audio-payoff':
         prompt+='\nReturn replacements as an array of targeted patches with zero-based beat, text, speech, speed and delivery. Resolve the missing spoken answer from the supported claims. Keep unchanged lines untouched and ensure the dialogue answers the title without showing the video. Do not add any unsupported fact.'
+    if role.startswith('audio-recheck'):
+        prompt+='\nReturn replacements as an array with zero-based beat, text, and speech for only the rejected lines. Use the supplied feedback and preserve the accepted revisions. Keep the wording concise and all quantities and conditions explicit. Do not alter delivery or send a new script.'
     if role.startswith('audio-') and role=='audio-draft':
         prompt+='\nThis is a targeted pickup request. Return replacements instead of a full script. Correct only disputed lines. Keep every clear line intact. Verify the spoken text itself contains the requested technical term. When the previous review identifies an essential part only in the visuals, give it a short spoken role if the existing claim ledger explicitly supports it.'
     if core=='critic' and not role.startswith(('critic-speech','critic-audio')):
@@ -754,6 +756,28 @@ class Run:
         message=reason or 'Draft ready. The voice check found a pronunciation issue.'
         state(p,status='quality_blocked',stage='review',message=message,winner=1,score=None)
 
+    def recheck_audio_edits(self,story,changes,verdict,revision):
+        """Give a disputed wording change one more pass before recording."""
+        original={item['beat']:item for item in changes}
+        if not original: return verdict
+        proposal=self.agent('audio-recheck-'+revision,{'changed_lines':changes,'feedback':verdict['findings'],
+            'claims':story['claims'],'language':story['language']})
+        replacements=proposal.get('replacements',[])
+        if not replacements:return verdict
+        seen=set()
+        for fix in replacements:
+            index=fix['beat']
+            require(type(index) is int and index in original and index not in seen,'Invalid audio repair scope')
+            seen.add(index)
+            beat=story['beats'][index]
+            beat['text']=fix['text']
+            if story.get('language')=='hinglish':beat['speech']=fix['speech']
+            original[index].update(after=beat['text'],after_speech=beat.get('speech'))
+        story.update(hook=story['beats'][0]['text'],cta_line=story['beats'][-1]['text'])
+        validate(story)
+        return self.agent('critic-audio-recheck-'+revision,{'changes':changes,'claims':story['claims'],
+            'language':story['language'],'prior_findings':verdict['findings']})
+
     def reject_audio_repair(self,verdict):
         """A rejected rewrite must never replace the last recorded, reviewed dialogue."""
         p=self.path
@@ -872,6 +896,8 @@ class Run:
                     digest=hashlib.sha256(json.dumps([(b['text'],b.get('speech')) for b in revised]).encode()).hexdigest()[:12]
                     role=('critic-audio' if not attempt else 'critic-audio-final')+'-'+digest
                     verdict=self.agent(role,{'changes':changes,'claims':s['claims'],'language':s['language']})
+                    if not verdict['approved'] and changes:
+                        verdict=self.recheck_audio_edits(s,changes,verdict,digest)
                     if not verdict['approved']:
                         return self.reject_audio_repair(verdict)
                     write(p/'story.json',s)
