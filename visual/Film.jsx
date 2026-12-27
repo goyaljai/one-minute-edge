@@ -3,7 +3,7 @@ import {AbsoluteFill, Sequence, Freeze, Img, staticFile, useCurrentFrame, interp
 import {RemotionRiveCanvas} from '@remotion/rive';
 import {AnimatedSubtitle} from '../subtitles/AnimatedSubtitle';
 import {Diagram} from './graphics';
-import {plan} from './plan.mjs';
+import {plan, headingAt} from './plan.mjs';
 import registry from './assets/manifest.json';
 
 const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations;
@@ -99,7 +99,7 @@ export function VisualScene({scene,layers,mascot}){
   const portrait=useVideoConfig().height===1920;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
-  const title=scene.invitation?.hook|| (scene.afterTitle&&f>=(scene.titleCue??scene.diagram?.cue??scene.frames)?scene.afterTitle:scene.title);
+  const title=scene.invitation?.hook||headingAt(scene,f);
   const width=portrait?840:position?680:860;
   const left=portrait?72:position==='left'?495:position==='right'?105:210;
   const titleLeft=portrait?80:left;

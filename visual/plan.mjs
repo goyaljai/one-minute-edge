@@ -38,6 +38,7 @@ export const scene=z.object({
   mouth:z.array(z.object({shape:z.string().max(8),start:z.number().nonnegative(),end:z.number().positive()})).optional(),
   invitation:z.object({app:brief,hook:z.string().max(44),language:z.enum(['english','hinglish'])}).optional(),
   subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
+  finalTitle:brief.optional(),finalTitleCue:z.number().int().nonnegative().optional(),
   captions:z.array(z.object({start:z.number().nonnegative(),end:z.number().positive(),
     words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).min(1)})).optional(),
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
@@ -55,6 +56,9 @@ export const scene=z.object({
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
+  if((s.finalTitle||s.finalTitleCue!==undefined)&&(!s.afterTitle||!s.finalTitle||
+      s.finalTitleCue===undefined||s.finalTitleCue>=s.frames||s.finalTitleCue<=(s.titleCue??s.diagram?.cue??s.frames)))
+    ctx.addIssue({code:'custom',message:'Invalid final heading cue'});
   if(s.words.some(w=>w.start>=w.end||w.end>s.frames/30+.001))ctx.addIssue({code:'custom',message:'Speech outside scene'});
 });
 export const plan=z.object({
@@ -64,6 +68,12 @@ export const plan=z.object({
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
+
+export function headingAt(scene,frame){
+  if(scene.finalTitle&&frame>=scene.finalTitleCue)return scene.finalTitle;
+  if(scene.afterTitle&&frame>=(scene.titleCue??scene.diagram?.cue??scene.frames))return scene.afterTitle;
+  return scene.title;
+}
 
 export function transmissionAt(route,frame){
   // The spoken reply times the arrival, including a lost reply that stops mid-route.

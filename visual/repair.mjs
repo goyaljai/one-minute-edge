@@ -11,6 +11,7 @@ export function revise(original, repairs) {
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
+    allowed.push('finalTitle','finalTitleWord');
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.environment)scene.environment=fix.environment;
@@ -22,6 +23,8 @@ export function revise(original, repairs) {
       return Math.min(scene.frames-1,Math.round(word.start*30));
     };
     if(fix.titleWord!==undefined)scene.titleCue=at(fix.titleWord);
+    if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
+    if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
     if(fix.stepLabels!==undefined){
       if(!diagram?.steps||!Array.isArray(fix.stepLabels)||fix.stepLabels.length!==diagram.steps.length)

@@ -1119,6 +1119,7 @@ class Run:
             offset+=scene['frames']
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
         request['controls']='For a disabled button set controlDisabled:true on that shot. It removes presses and changes the button to gray. Do not try to edit raw control or presses. Return a patch for every blocker, including disabled controls.'
+        request['headlines']='A scene can have three headings. Keep title and afterTitle for the setup and rule. For a later outcome, set finalTitle and finalTitleWord, the zero-based word index for that outcome. Keep the rule visible until the outcome, then replace it with the actual result. Do not move the approved rule cue.'
         request['timing']='Use titleWord independently for the headline change. Use changeWord for the first state change and finalWord only when a second row change is necessary. Use finalAccents for the last pair of colors. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence. Do not assume every change occurs on the same word.'
         request['timing']+=' Each word_cues entry lists [index, word, absolute frame]. Match the requested frame against this table. A question ending in ? is not the onset of its answer. If a finding names the correct frame but supplies a conflicting index, use the index for that frame.'
         for attempt in range(2):

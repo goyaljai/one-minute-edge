@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
@@ -103,6 +103,9 @@ test('an intermediate result may precede a press while the completed state follo
   const next=revise(story,[{shot:0,after:['Prepared','Ready'],changeWord:0,afterAccents:['mint','neutral'],
     final:['Prepared','Done'],finalWord:2,finalAccents:['mint','mint'],afterTitle:'One confirmed',titleWord:3}]);
   const {diagram,titleCue}=next.scenes[0];
+  const staged=revise(next,[{shot:0,titleWord:1,finalTitle:'Checked',finalTitleWord:3}]).scenes[0];
+  assert.deepEqual([33,34,93,94].map(f=>headingAt(staged,f)),[staged.title,'One confirmed','One confirmed','Checked']);
+  assert.throws(()=>revise(next,[{shot:0,finalTitle:'Checked',finalTitleWord:1}]),/Invalid final heading/);
   assert.deepEqual([diagram.cue,diagram.presses[0],diagram.finalCue,titleCue],[4,34,64,94]);
   assert.deepEqual(diagram.finalAccents,['mint','mint']);
   assert.throws(()=>revise(next,[{shot:0,finalWord:0}]),/before action/);

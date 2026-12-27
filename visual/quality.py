@@ -50,7 +50,7 @@ def inspect(folder, filename='final.mp4'):
         duration=scene['frames']
         samples.extend(start+min(duration-1,int(duration*f)) for f in (0,.32,.66,.95))
         diagram=scene.get('diagram',{})
-        cues=[scene.get('titleCue'),diagram.get('cue'),diagram.get('finalCue'),diagram.get('resultCue'),*diagram.get('presses',[])]
+        cues=[scene.get('titleCue'),scene.get('finalTitleCue'),diagram.get('cue'),diagram.get('finalCue'),diagram.get('resultCue'),*diagram.get('presses',[])]
         route=diagram.get('route',{})
         cues.extend([route.get('send'),route.get('reply')])
         cues.extend(step['frame'] for step in diagram.get('steps',[]))
