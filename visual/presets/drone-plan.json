@@ -1,0 +1,574 @@
+{
+  "version": 1,
+  "fps": 30,
+  "width": 1280,
+  "height": 720,
+  "scenes": [
+    {
+      "type": "establishing",
+      "frames": 139,
+      "environment": "studio",
+      "reason": "The quiet studio makes room for a question and a greeting.",
+      "camera": "push",
+      "title": "Why does a drone spin?",
+      "character": {
+        "id": "bit",
+        "position": "left",
+        "gesture": "Greet",
+        "cue": 0
+      },
+      "diagram": {
+        "type": "rotors",
+        "labels": [
+          "Propellers",
+          "Body spins back"
+        ]
+      },
+      "words": [
+        {
+          "text": "Four",
+          "start": 0.06995833333333334,
+          "end": 0.3069583333333334
+        },
+        {
+          "text": "propellers",
+          "start": 0.3069583333333334,
+          "end": 0.8249583333333332
+        },
+        {
+          "text": "spin",
+          "start": 0.8249583333333332,
+          "end": 1.1119583333333334
+        },
+        {
+          "text": "clockwise.",
+          "start": 1.1119583333333334,
+          "end": 2.0129583333333336
+        },
+        {
+          "text": "So",
+          "start": 2.0129583333333336,
+          "end": 2.2079583333333335
+        },
+        {
+          "text": "why",
+          "start": 2.2079583333333335,
+          "end": 2.3819583333333334
+        },
+        {
+          "text": "does",
+          "start": 2.3819583333333334,
+          "end": 2.5229583333333334
+        },
+        {
+          "text": "the",
+          "start": 2.5229583333333334,
+          "end": 2.6249583333333337
+        },
+        {
+          "text": "drone",
+          "start": 2.6249583333333337,
+          "end": 2.8949583333333333
+        },
+        {
+          "text": "itself",
+          "start": 2.8949583333333333,
+          "end": 3.2919583333333335
+        },
+        {
+          "text": "turn",
+          "start": 3.2919583333333335,
+          "end": 3.5379583333333335
+        },
+        {
+          "text": "counterclockwise?",
+          "start": 3.5379583333333335,
+          "end": 4.633333333333334
+        }
+      ]
+    },
+    {
+      "type": "explanation",
+      "frames": 275,
+      "environment": "lab",
+      "reason": "The clean lab wall isolates the four motors and their net torque.",
+      "camera": "locked",
+      "title": "The frame twists back",
+      "diagram": {
+        "type": "rotors",
+        "labels": [
+          "Same direction",
+          "Twists add up"
+        ]
+      },
+      "words": [
+        {
+          "text": "Watch",
+          "start": 0.06000000000000014,
+          "end": 0.33100000000000007
+        },
+        {
+          "text": "the",
+          "start": 0.33100000000000007,
+          "end": 0.45499999999999974
+        },
+        {
+          "text": "frame.",
+          "start": 0.45499999999999974,
+          "end": 0.8939999999999998
+        },
+        {
+          "text": "Each",
+          "start": 0.8939999999999998,
+          "end": 1.1219999999999994
+        },
+        {
+          "text": "motor",
+          "start": 1.1219999999999994,
+          "end": 1.4309999999999996
+        },
+        {
+          "text": "twists",
+          "start": 1.4309999999999996,
+          "end": 1.7469999999999994
+        },
+        {
+          "text": "a",
+          "start": 1.7469999999999994,
+          "end": 1.8189999999999995
+        },
+        {
+          "text": "propeller,",
+          "start": 1.8189999999999995,
+          "end": 2.31
+        },
+        {
+          "text": "and",
+          "start": 2.31,
+          "end": 2.4099999999999997
+        },
+        {
+          "text": "the",
+          "start": 2.4099999999999997,
+          "end": 2.499
+        },
+        {
+          "text": "propeller",
+          "start": 2.499,
+          "end": 2.9569999999999994
+        },
+        {
+          "text": "twists",
+          "start": 2.9569999999999994,
+          "end": 3.2520000000000002
+        },
+        {
+          "text": "the",
+          "start": 3.2520000000000002,
+          "end": 3.349999999999999
+        },
+        {
+          "text": "motor",
+          "start": 3.349999999999999,
+          "end": 3.6270000000000002
+        },
+        {
+          "text": "back.",
+          "start": 3.6270000000000002,
+          "end": 4.276999999999999
+        },
+        {
+          "text": "That",
+          "start": 4.276999999999999,
+          "end": 4.496
+        },
+        {
+          "text": "push",
+          "start": 4.496,
+          "end": 4.734
+        },
+        {
+          "text": "is",
+          "start": 4.734,
+          "end": 4.933999999999999
+        },
+        {
+          "text": "called",
+          "start": 4.933999999999999,
+          "end": 5.177
+        },
+        {
+          "text": "reaction",
+          "start": 5.177,
+          "end": 5.6579999999999995
+        },
+        {
+          "text": "torque.",
+          "start": 5.6579999999999995,
+          "end": 6.354000000000001
+        },
+        {
+          "text": "With",
+          "start": 6.354000000000001,
+          "end": 6.540000000000001
+        },
+        {
+          "text": "all",
+          "start": 6.540000000000001,
+          "end": 6.756
+        },
+        {
+          "text": "four",
+          "start": 6.756,
+          "end": 6.981999999999999
+        },
+        {
+          "text": "turning",
+          "start": 6.981999999999999,
+          "end": 7.23
+        },
+        {
+          "text": "the",
+          "start": 7.23,
+          "end": 7.333
+        },
+        {
+          "text": "same",
+          "start": 7.333,
+          "end": 7.586
+        },
+        {
+          "text": "way,",
+          "start": 7.586,
+          "end": 7.852
+        },
+        {
+          "text": "those",
+          "start": 7.852,
+          "end": 8.149000000000001
+        },
+        {
+          "text": "twists",
+          "start": 8.149000000000001,
+          "end": 8.524000000000001
+        },
+        {
+          "text": "add",
+          "start": 8.524000000000001,
+          "end": 8.722
+        },
+        {
+          "text": "up.",
+          "start": 8.722,
+          "end": 9.166666666666666
+        }
+      ]
+    },
+    {
+      "type": "comparison",
+      "frames": 219,
+      "environment": "lab",
+      "reason": "Keep the same viewpoint to make the two reversed motors easy to spot.",
+      "camera": "pan",
+      "title": "Opposite pairs cancel",
+      "character": {
+        "id": "bit",
+        "position": "right",
+        "gesture": "PointLeft",
+        "cue": 12
+      },
+      "diagram": {
+        "type": "balance",
+        "labels": [
+          "Motor pairs",
+          "Twists add up",
+          "Torque cancels"
+        ],
+        "cue": 37,
+        "resultCue": 200
+      },
+      "words": [
+        {
+          "text": "Reverse",
+          "start": 0.12666666666666682,
+          "end": 0.5136666666666673
+        },
+        {
+          "text": "one",
+          "start": 0.5136666666666673,
+          "end": 0.7376666666666675
+        },
+        {
+          "text": "diagonal",
+          "start": 0.7376666666666675,
+          "end": 1.2426666666666681
+        },
+        {
+          "text": "pair.",
+          "start": 1.2426666666666681,
+          "end": 1.739666666666668
+        },
+        {
+          "text": "Now",
+          "start": 1.739666666666668,
+          "end": 1.9246666666666685
+        },
+        {
+          "text": "two",
+          "start": 1.9246666666666685,
+          "end": 2.1086666666666662
+        },
+        {
+          "text": "turn",
+          "start": 2.1086666666666662,
+          "end": 2.3436666666666692
+        },
+        {
+          "text": "clockwise,",
+          "start": 2.3436666666666692,
+          "end": 2.9226666666666663
+        },
+        {
+          "text": "and",
+          "start": 2.9226666666666663,
+          "end": 3.0486666666666675
+        },
+        {
+          "text": "two",
+          "start": 3.0486666666666675,
+          "end": 3.2336666666666662
+        },
+        {
+          "text": "turn",
+          "start": 3.2336666666666662,
+          "end": 3.4766666666666683
+        },
+        {
+          "text": "counterclockwise.",
+          "start": 3.4766666666666683,
+          "end": 4.350666666666667
+        },
+        {
+          "text": "Look",
+          "start": 4.350666666666667,
+          "end": 4.501666666666667
+        },
+        {
+          "text": "at",
+          "start": 4.501666666666667,
+          "end": 4.634666666666666
+        },
+        {
+          "text": "the",
+          "start": 4.634666666666666,
+          "end": 4.7396666666666665
+        },
+        {
+          "text": "arrows.",
+          "start": 4.7396666666666665,
+          "end": 5.333666666666668
+        },
+        {
+          "text": "At",
+          "start": 5.333666666666668,
+          "end": 5.546666666666669
+        },
+        {
+          "text": "equal",
+          "start": 5.546666666666669,
+          "end": 5.870666666666667
+        },
+        {
+          "text": "torque,",
+          "start": 5.870666666666667,
+          "end": 6.219666666666667
+        },
+        {
+          "text": "the",
+          "start": 6.219666666666667,
+          "end": 6.322666666666668
+        },
+        {
+          "text": "twists",
+          "start": 6.322666666666668,
+          "end": 6.683666666666669
+        },
+        {
+          "text": "cancel.",
+          "start": 6.683666666666669,
+          "end": 7.3000000000000025
+        }
+      ]
+    },
+    {
+      "type": "conclusion",
+      "frames": 267,
+      "environment": "stage",
+      "reason": "The warm stage leaves a clear space around the final takeaway.",
+      "camera": "push",
+      "title": "Lift without the spin",
+      "character": {
+        "id": "bit",
+        "position": "left",
+        "gesture": "Celebrate",
+        "cue": 215
+      },
+      "diagram": {
+        "type": "lift",
+        "labels": [
+          "Air down",
+          "Lift up"
+        ],
+        "cue": 84
+      },
+      "words": [
+        {
+          "text": "But",
+          "start": 0.1599999999999966,
+          "end": 0.36999999999999744
+        },
+        {
+          "text": "wait.",
+          "start": 0.36999999999999744,
+          "end": 0.666999999999998
+        },
+        {
+          "text": "If",
+          "start": 0.666999999999998,
+          "end": 0.8229999999999968
+        },
+        {
+          "text": "those",
+          "start": 0.8229999999999968,
+          "end": 1.0949999999999989
+        },
+        {
+          "text": "twists",
+          "start": 1.0949999999999989,
+          "end": 1.4149999999999991
+        },
+        {
+          "text": "cancel,",
+          "start": 1.4149999999999991,
+          "end": 1.852999999999998
+        },
+        {
+          "text": "why",
+          "start": 1.852999999999998,
+          "end": 2.0139999999999993
+        },
+        {
+          "text": "does",
+          "start": 2.0139999999999993,
+          "end": 2.154
+        },
+        {
+          "text": "the",
+          "start": 2.154,
+          "end": 2.254999999999999
+        },
+        {
+          "text": "drone",
+          "start": 2.254999999999999,
+          "end": 2.564
+        },
+        {
+          "text": "still",
+          "start": 2.564,
+          "end": 2.8329999999999984
+        },
+        {
+          "text": "rise?",
+          "start": 2.8329999999999984,
+          "end": 3.6499999999999986
+        },
+        {
+          "text": "All",
+          "start": 3.6499999999999986,
+          "end": 3.8619999999999983
+        },
+        {
+          "text": "four",
+          "start": 3.8619999999999983,
+          "end": 4.064999999999998
+        },
+        {
+          "text": "propellers",
+          "start": 4.064999999999998,
+          "end": 4.5809999999999995
+        },
+        {
+          "text": "push",
+          "start": 4.5809999999999995,
+          "end": 4.802999999999997
+        },
+        {
+          "text": "air",
+          "start": 4.802999999999997,
+          "end": 5.003
+        },
+        {
+          "text": "down,",
+          "start": 5.003,
+          "end": 5.369999999999997
+        },
+        {
+          "text": "so",
+          "start": 5.369999999999997,
+          "end": 5.515999999999998
+        },
+        {
+          "text": "the",
+          "start": 5.515999999999998,
+          "end": 5.622
+        },
+        {
+          "text": "upward",
+          "start": 5.622,
+          "end": 5.980999999999998
+        },
+        {
+          "text": "forces",
+          "start": 5.980999999999998,
+          "end": 6.418999999999997
+        },
+        {
+          "text": "add",
+          "start": 6.418999999999997,
+          "end": 6.625
+        },
+        {
+          "text": "together.",
+          "start": 6.625,
+          "end": 7.166666666666664
+        },
+        {
+          "text": "Lift",
+          "start": 7.326666666666664,
+          "end": 7.627666666666666
+        },
+        {
+          "text": "without",
+          "start": 7.627666666666666,
+          "end": 7.981666666666666
+        },
+        {
+          "text": "the",
+          "start": 7.981666666666666,
+          "end": 8.096666666666664
+        },
+        {
+          "text": "spin.",
+          "start": 8.096666666666664,
+          "end": 8.899999999999999
+        }
+      ]
+    }
+  ],
+  "mascot": "illustrated",
+  "layers": {
+    "lighting": true,
+    "parallax": true,
+    "captions": true
+  }
+}

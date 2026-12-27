@@ -87,7 +87,9 @@ for side in (-1,1):
         ear.rotation_euler.y = math.pi/2
     eye = ball((x,-.999,.05),(.175,.026,.258),mint,head)
     eyes.append(eye)
-    glint=ball((x-.04,-1.024,.14),(.046,.014,.059),white,head)
+    pupil=ball((x,-1.026,.045),(.078,.014,.124),dark,head)
+    pupil.name='Pupil '+str(side)
+    glint=ball((x-.035,-1.045,.104),(.031,.012,.038),white,head)
     glint.name='Glint '+str(side)
     brow = cube((x,-.988,.418),(.36,.049,.075),mint,.023,head)
     brows.append(brow)
@@ -135,6 +137,9 @@ def pose(i):
         c.rotation_euler.y = side*.25
         brows[j].rotation_euler.y = side*(.13+.23*math.sin(i+j))
         eyes[j].scale.z = .21+.055*math.cos(i+j)
+        gaze=(.045 if i%6 in (0,4) else -.045 if i%6==1 else 0)
+        bpy.data.objects['Pupil '+str(side)].location.x=side*.48+gaze
+        bpy.data.objects['Glint '+str(side)].location.x=side*.48+gaze-.035
     if i==6: body.rotation_euler.z = 1.57
     if i==7: body.rotation_euler.z = -.53
     if i==8:
@@ -166,6 +171,8 @@ def render(name):
 
 if mode=='action':
     s.render.film_transparent=True
+    # The compositor draws the timed mouth over this clean visor.
+    mouth.hide_render=True
     s.render.resolution_x=s.render.resolution_y=540
     s.cycles.samples=3
     locations={}
@@ -185,8 +192,10 @@ if mode=='action':
                 if step==2:
                     eyes[j].scale.z=.024
                     bpy.data.objects['Glint '+str(side)].hide_render=True
+                    bpy.data.objects['Pupil '+str(side)].hide_render=True
                 else:
                     bpy.data.objects['Glint '+str(side)].hide_render=False
+                    bpy.data.objects['Pupil '+str(side)].hide_render=False
             bpy.context.view_layer.update()
             p=world_to_camera_view(s,cam,mouth.matrix_world.translation)
             name=f'action{i}-{step}'

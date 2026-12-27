@@ -15,7 +15,7 @@ export const subtitleSettings = {
 export function geometry(width, height, settings) {
   const scale = Math.min(width, height) / 1080;
   const landscape = width > height;
-  const margin = Math.round(width * (landscape ? 0.12 : 0.065));
+  const margin = Math.round(width * (settings.safeMargin ?? (landscape ? 0.12 : 0.065)));
   const safeBottom = height * (width < height ? 0.88 : 0.93);
   const maxHeight = Math.min(height * 0.26, 260 * scale);
   const center = Math.min(safeBottom - maxHeight / 2,

@@ -1,0 +1,91 @@
+import {z} from 'zod';
+
+export const environments = {
+  studio: {name: 'Editorial studio', tags: ['introduction','teaching','home','mobile','design','question'], reason: 'A quiet wall leaves space for the opening question.'},
+  lab: {name: 'Engineering lab', tags: ['flight','motors','drone','rotation','torque','server','api','network','architecture','training','code','data'], reason: 'The clear centre provides room for a technical diagram.'},
+  stage: {name: 'Presentation stage', tags: ['takeaway','conclusion','summary','result','lesson','invitation','test','verify','check','compare','proof'], reason: 'The warm background separates the takeaway from the demonstration.'}
+};
+const brief = z.string().trim().min(1).max(86);
+const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
+const diagram = z.object({
+  type:z.enum(['rotors','balance','lift','flow','comparison','chart','code','equation','timeline','network','transformer']),
+  labels:z.array(brief).max(6).default([]),
+  after:z.array(brief).max(6).optional(),
+  final:z.array(brief).max(6).optional(),
+  finalCue:z.number().int().nonnegative().optional(),
+  accents,afterAccents:accents,
+  layout:z.enum(['stack','pair']).optional(),
+  control:brief.optional(),
+  presses:z.array(z.number().int().nonnegative()).max(3).optional(),
+  icon:z.enum(['mug','box','book','chip','phone','timer','chat','target']).optional(),
+  values:z.array(z.number().finite()).max(6).optional(),
+  cue:z.number().int().nonnegative().optional(),
+  resultCue:z.number().int().nonnegative().optional()
+});
+const character=z.object({id:z.literal('bit'),position:z.enum(['left','right','center']),gesture:z.enum(['Greet','Talk','PointRight','PointLeft','Celebrate','Idle']),cue:z.number().int().nonnegative().default(0)});
+export const scene=z.object({
+  type:z.enum(['establishing','presenter','explanation','detail','comparison','conclusion']),
+  frames:z.number().int().positive().max(1800),
+  environment:z.enum(['studio','lab','stage']), reason:brief,
+  camera:z.enum(['locked','push','pan']), title:brief,
+  wordHighlights:z.boolean().optional(),
+  subtitle:brief.optional(), afterTitle:brief.optional(), character:character.optional(),diagram:diagram.optional(),
+  words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
+}).superRefine((s,ctx)=>{
+  if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
+  if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
+  if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
+  if(s.words.some(w=>w.start>=w.end||w.end>s.frames/30+.001))ctx.addIssue({code:'custom',message:'Speech outside scene'});
+});
+export const plan=z.object({
+  version:z.literal(1), fps:z.literal(30),width:z.union([z.literal(1280),z.literal(1080)]),height:z.union([z.literal(720),z.literal(1920)]),
+  scenes:z.array(scene).min(1).max(24),
+  mascot:z.enum(['illustrated','rive']).default('illustrated'),
+  layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
+}).refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
+  .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
+
+export function chooseEnvironment(type,text){
+  const words=new Set(text.toLowerCase().match(/[a-z]+/g));
+  const preferred=type==='conclusion'?'stage':type==='establishing'?'studio':'lab';
+  const scores=Object.entries(environments).map(([id,e])=>[id,e.tags.filter(tag=>words.has(tag)).length+(id===preferred?1:0)]);
+  return scores.sort((a,b)=>b[1]-a[1])[0][0];
+}
+
+export function fromStoryboard(beats,title){
+  const rate=beats[0]?.fps??24;
+  const framesAt=frame=>Math.round(frame*30/rate);
+  const scenes=beats.map((b,i)=>{
+    const start=framesAt(b.start_frame);
+    const frames=framesAt(b.end_frame)-start;
+    const type=i===0?'establishing':i===beats.length-1?'conclusion':b.scene?.mode==='cards'?'comparison':b.camera_mode==='macro'?'detail':'explanation';
+    const environment=chooseEnvironment(type,b.text+' '+b.screen+' '+(b.scene?.after_screen??''));
+    const actor=['wide','reverse','presenter'].includes(b.camera_mode);
+    const position=({wide:'left',reverse:'right',presenter:'center'})[b.camera_mode];
+    const character=actor?{id:'bit',position,gesture:position==='left'?'PointRight':position==='right'?'PointLeft':'Talk'}:undefined;
+    const labels=b.scene?.rows??[b.label,b.screen];
+    const cue=index=>Number.isInteger(index)&&b.words[index]?Math.min(frames-1,Math.max(0,Math.ceil(b.words[index].start*30-1e-8)-start)):undefined;
+    const diagram=position==='center'?undefined:{type:b.prop==='quad'?(b.scene?.flight==='balanced'?'balance':b.scene?.flight==='lift'?'lift':'rotors'):b.scene?.mode==='cards'?'comparison':'flow',labels};
+    if(diagram&&b.scene?.mode==='cards'){
+      diagram.after=b.scene.rows_after;
+      diagram.layout=!b.scene.control&&labels.length===2&&['wide','reverse','macro'].includes(b.camera_mode)?'pair':'stack';
+      diagram.accents=b.scene.accents;
+      diagram.afterAccents=b.scene.accents_after;
+      diagram.control=b.scene.control;
+      diagram.icon=b.scene.icon;
+      diagram.cue=cue(b.scene.change_word);
+      diagram.presses=(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);
+    }
+    if(diagram?.type==='rotors'||diagram?.type==='balance'){
+      diagram.labels=['Motor direction',b.label,b.scene?.after_label??b.screen];
+      diagram.cue=cue(b.scene?.switch_word)??0;
+    }
+    if(diagram?.type==='lift')Object.assign(diagram,{labels:['Air down','Lift up'],cue:cue(b.scene?.reveal_word)??0});
+    const heading=i===0&&title?.trim()&&title.length<=86?title:b.screen;
+    return {type,environment,reason:environments[environment].reason,camera:actor?'locked':'push',
+      title:heading,afterTitle:b.scene?.after_screen,frames,character,diagram,
+      wordHighlights:b.timing_quality!=='estimated',
+      words:b.words.map(w=>({text:w.text,start:Math.max(0,w.start-start/30),end:Math.min(frames/30,w.end-start/30)}))};
+  });
+  return plan.parse({version:1,fps:30,width:1280,height:720,scenes});
+}

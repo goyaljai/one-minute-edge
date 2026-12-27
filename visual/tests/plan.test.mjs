@@ -1,0 +1,55 @@
+import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+import {fromStoryboard,plan} from '../plan.mjs';
+import {revise} from '../repair.mjs';
+const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('same storyboard supports both output sizes and rejects invalid ratios',()=>{
+  assert.equal(plan.parse(demo).scenes.reduce((n,s)=>n+s.frames,0),900);
+  assert.equal(plan.parse({...demo,width:1080,height:1920}).scenes.length,4);
+  assert.throws(()=>plan.parse({...demo,width:1080}));
+});
+test('only explicitly requested characters are present',()=>{
+  const original=[{text:'Explore a network',screen:'Packet route',label:'Network',words:[],prop:'signal',start_frame:0,end_frame:90,camera_mode:'macro'},
+    {text:'How it works',screen:'Test',label:'Result',words:[],prop:'none',start_frame:90,end_frame:180,camera_mode:'presenter'}];
+  const result=fromStoryboard(original);
+  assert.equal(result.scenes[0].character,undefined);
+  assert.equal(result.scenes[1].character.id,'bit');
+  assert.equal(original[0].scene,undefined);
+});
+test('reject missing assets and out-of-range action times',()=>{
+  const example=structuredClone(demo);
+  example.scenes[0].environment='../../tmp';
+  assert.throws(()=>plan.parse(example));
+  example.scenes[0].environment='lab';
+  example.scenes[0].character.cue=example.scenes[0].frames;
+  assert.throws(()=>plan.parse(example));
+});
+test('controls and outcomes follow measured word times in the new format',()=>{
+  const beat={text:'Save it twice',screen:'One save',label:'Save',start_frame:90,end_frame:180,fps:30,
+    camera_mode:'wide',scene:{mode:'cards',control:'Save',icon:'book',pulse_words:[0,1],after_screen:'Only one copy',
+      accents:['blue','gold'],accents_after:['mint','mint'],
+      rows:['Book','Saving'],rows_after:['Book','Saved'],change_word:2},
+    words:[{text:'Save',start:3,end:3.3},{text:'it',start:3.4,end:3.7},{text:'twice',start:4,end:4.6}]};
+  const scene=fromStoryboard([beat],'Why did the file save twice?').scenes[0];
+  assert.equal(scene.title,'Why did the file save twice?');
+  assert.equal(scene.afterTitle,'Only one copy');
+  const result=scene.diagram;
+  assert.deepEqual(result.afterAccents,beat.scene.accents_after);
+  assert.deepEqual(result.presses,[0,12]);
+  assert.equal(result.cue,30);
+  assert.deepEqual(result.after,beat.scene.rows_after);
+  const original=fromStoryboard([beat],'Why did the file save twice?');
+  const revision=revise(original,[{shot:0,after:['Book','One copy'],changeWord:2}]);
+  assert.deepEqual(revision.scenes[0].words,original.scenes[0].words);
+  assert.deepEqual(revision.scenes[0].diagram.after,['Book','One copy']);
+  assert.deepEqual(original.scenes[0].diagram.after,['Book','Saved']);
+  assert.throws(()=>revise(original,[{shot:0,changeWord:0}]),/before action/);
+  assert.throws(()=>revise(original,[{shot:0,frames:30}]),/contract/);
+});
+test('legacy 24fps storyboards use absolute boundaries to avoid cumulative drift',()=>{
+  const fixture=JSON.parse(readFileSync(new URL('../../fixture/storyboard.json',import.meta.url)));
+  const converted=fromStoryboard(fixture);
+  assert.equal(converted.scenes.reduce((n,s)=>n+s.frames,0),Math.round(fixture.at(-1).end_frame*30/24));
+  assert.equal(converted.scenes.length,fixture.length);
+});

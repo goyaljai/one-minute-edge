@@ -5,6 +5,40 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_reel_soundtrack_flags_silence_on_encoded_track(self):
+        from visual.quality import soundtrack
+        import numpy as np
+        samples=np.r_[np.full(24000,4000,dtype='<i2'),np.zeros(28800,dtype='<i2'),np.full(24000,4000,dtype='<i2')]
+        with patch('visual.quality.subprocess.check_output',return_value=samples.tobytes()):
+            report=soundtrack('sample.mp4')
+        self.assertEqual(report['silences'],[(1,2.2)])
+        self.assertEqual(report['clipped_samples'],0)
+
+    def test_voice_preparation_preserves_display_and_scopes_overrides(self):
+        from narration.production import prepare
+        line='Android API: 3 + 2 = 5'
+        result=prepare(line,overrides={'Android':'एंड्रॉइड'})
+        self.assertEqual(result['display_text'],line)
+        self.assertIn('ए पी आई',result['spoken_text'])
+        self.assertIn('तीन जोड़ दो बराबर पाँच',result['spoken_text'])
+        self.assertEqual(prepare('API','ए पी आई')['spoken_text'],'ए पी आई')
+
+    def test_voice_master_preserves_source_and_timing(self):
+        from narration.production import master,analyze
+        import numpy as np, wave
+        with tempfile.TemporaryDirectory() as folder:
+            raw=Path(folder)/'raw.wav'
+            processed=Path(folder)/'master.wav'
+            with wave.open(str(raw),'wb') as out:
+                out.setparams((1,2,24000,0,'NONE','NONE'))
+                signal=8000*np.sin(np.arange(48000)*.08)*np.sin(np.linspace(0,np.pi,48000))
+                out.writeframes(signal.astype('<i2').tobytes())
+            original=raw.read_bytes()
+            report=master(raw,processed)
+            self.assertEqual(raw.read_bytes(),original)
+            self.assertEqual(report['metrics']['duration'],analyze(raw)['duration'])
+            self.assertNotIn('clipped',report['metrics']['flags'])
+
     def setUp(self):
         self.story=media.load(Path('pilot.json'))
         self.timed=media.load(Path('fixture/storyboard.json'))
@@ -54,6 +88,27 @@ class Contracts(unittest.TestCase):
                 self.assertNotIn('Only on screen',str(dialogue))
                 result['answer']=self.story['beats'][0]['text']
                 self.assertTrue(run.check_narration(self.story)['approved'])
+    def test_voice_take_selection_preserves_the_first_reading(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run=object.__new__(worker.Run)
+            run.path=Path(folder)
+            first=run.path/'beat2.wav'
+            first.write_bytes(b'first')
+            target=run.path/'alternate'
+            target.mkdir()
+            (target/'beat0.wav').write_bytes(b'second')
+            (target/'beat0.parler').write_text('new')
+            beat=self.story['beats'][2]
+            with patch('media.alternate_recording',return_value=(target,{})),patch('listening.performance',return_value='sample'):
+                with patch.object(run,'agent',return_value={'choice':None,'reason':'unclear'}):
+                    run.audition_take(beat,2,{})
+                    self.assertEqual(first.read_bytes(),b'first')
+                with patch.object(run,'agent',return_value={'choice':1,'reason':'clearer'}):
+                    run.audition_take(beat,2,{})
+                    self.assertTrue(beat['alternate_take'])
+                    self.assertEqual(first.read_bytes(),b'second')
+                    self.assertEqual((target/'first.wav').read_bytes(),b'first')
+
     def test_remake_resumes_recorded_opening(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder)
@@ -402,6 +457,26 @@ class Contracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path:
             result=media.write_captions(Path(path),dict(language='hinglish',beats=[beat]))
             self.assertEqual([item['text'] for item in result],['First option, A.','Next choice, B.'])
+    def test_lips_follow_distinct_visemes(self):
+        closed=render.mouth_shape('PP',2)
+        rounded=render.mouth_shape('O',2)
+        open_mouth=render.mouth_shape('aa',2)
+        self.assertLess(closed.getbbox()[3]-closed.getbbox()[1],rounded.getbbox()[3]-rounded.getbbox()[1])
+        self.assertNotEqual(rounded.tobytes(),open_mouth.tobytes())
+        self.assertNotEqual(closed.tobytes(),render.mouth_shape('PP',4).tobytes())
+
+    def test_interaction_renders_press_before_result(self):
+        beat={'prop':'phone','start_frame':0,'end_frame':120,'label':'Print',
+              'words':[{'start':v} for v in (.3,1,2,3)],
+              'scene':dict(mode='cards',control='Print',pulse_words=[1,2],change_word=3,
+                           rows=['Document','Queued'],rows_after=['Document','Printed'])}
+        beat['scene']=render.scene_timing(beat)
+        frames=[render.scene_graphic(beat,t,0,False) for t in (.1,.25,.5,.8)]
+        self.assertEqual(len(set(frame.tobytes() for frame in frames)),4)
+        self.assertEqual(frames[0].getpixel((40,197)),frames[2].getpixel((40,197)))
+        self.assertNotEqual(frames[0].getpixel((40,197)),frames[3].getpixel((40,197)))
+        self.assertTrue({30,34,60,64,90}<=set(render.review_frames(beat)))
+
     def test_animated_stack_and_reply_cues(self):
         stack={'prop':'stack','label':'Frozen base'}
         before=render.scene_graphic(stack,.15,0,False)
@@ -486,6 +561,18 @@ class Portal(unittest.TestCase):
         result=self.client.post('/api/jobs',data={'topic':'demo','language':'hinglish'},headers=self.h)
         self.assertEqual(result.status_code,201)
         self.assertEqual(result.json['voice'],'rohit')
+    def test_voice_preferences_are_scoped_to_one_project(self):
+        self.client.set_cookie('studio','test-token')
+        studio.write(self.data/'parler-status.json',{'status':'ready'})
+        data={'topic':'Demo','language':'hinglish','voice':'rohit','voice_production':'master',
+              'pronunciation':'Android = ऐंड्रॉइड','voice_profile':'gentle'}
+        result=self.client.post('/api/jobs',data=data,headers=self.h)
+        self.assertEqual(result.status_code,201)
+        settings=studio.read(studio.RUNS/result.json['id']/'packet.json')['voice_production']
+        self.assertEqual(settings['dictionary'],{'Android':'ऐंड्रॉइड'})
+        self.assertFalse(settings['profile']['compress'])
+        bad=self.client.post('/api/jobs',data=dict(data,pronunciation='Android=unspoken'),headers=self.h)
+        self.assertEqual(bad.status_code,400)
     def test_improve_keeps_evidence_and_reuses_job(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)

@@ -1,0 +1,104 @@
+<Rive version="1" kind="fragment">
+    <ImageAsset file="art/head.png" name="Head" id="0:60"/>
+    <ImageAsset file="art/torso.png" name="Torso" id="0:61"/>
+    <ImageAsset file="art/right.png" name="Point right" id="0:62"/>
+    <ImageAsset file="art/left.png" name="Point left" id="0:63"/>
+    <ImageAsset file="art/celebrate.png" name="Open palms" id="0:64"/>
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="660" height="660" name="Bit" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+        <Node name="Body" x="330" y="330" id="0:10">
+            <Node name="Rest" id="0:11">
+                <Image name="Torso" assetId="0:61" y="167" id="0:13"/>
+                <Node name="Face" y="-145" id="0:14">
+                    <Image name="Head" assetId="0:60" id="0:15"/>
+                    <Shape name="Mouth" x="8" y="95" opacity="0" id="0:16">
+                        <Ellipse width="29" height="21" name="Lip"/>
+                        <Fill name="Glow"><SolidColor colorValue="FF6DF6F1" name="C"/></Fill>
+                    </Shape>
+                </Node>
+            </Node>
+            <Image name="Right hand" assetId="0:62" opacity="0" id="0:17"/>
+            <Image name="Left hand" assetId="0:63" opacity="0" id="0:18"/>
+            <Image name="Open arms" assetId="0:64" opacity="0" id="0:19"/>
+        </Node>
+        <StateMachine name="Performance" id="0:7">
+            <StateMachineLayer name="Gestures" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState><StateTransition stateToId="0:20"/></EntryState>
+                <AnimationState x="200" animationId="0:30" id="0:20">
+                    <StateTransition stateToId="0:21" enableExitTime="true" exitTime="2000" duration="180"/>
+                </AnimationState>
+                <AnimationState x="440" animationId="0:31" id="0:21">
+                    <StateTransition stateToId="0:22" enableExitTime="true" exitTime="1100" duration="150"/>
+                </AnimationState>
+                <AnimationState x="680" animationId="0:32" id="0:22">
+                    <StateTransition stateToId="0:23" enableExitTime="true" exitTime="1500" duration="180"/>
+                </AnimationState>
+                <AnimationState x="920" animationId="0:33" id="0:23">
+                    <StateTransition stateToId="0:24" enableExitTime="true" exitTime="1500" duration="180"/>
+                </AnimationState>
+                <AnimationState x="1160" animationId="0:34" id="0:24">
+                    <StateTransition stateToId="0:20" enableExitTime="true" exitTime="1300" duration="180"/>
+                </AnimationState>
+            </StateMachineLayer>
+        </StateMachine>
+        <LinearAnimation name="Idle" duration="120" loopValue="loop" id="0:30">
+            <KeyedObject objectId="0:14"><KeyedProperty propertyKey="14">
+                <KeyFrameDouble value="-145" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                <KeyFrameDouble frame="60" value="-152" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                <KeyFrameDouble frame="120" value="-145"/>
+            </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation name="Talk" duration="66" loopValue="loop" id="0:31">
+            <KeyedObject objectId="0:16">
+                <KeyedProperty propertyKey="18"><KeyFrameDouble value="1"/></KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="0.15" interpolationType="linear"/>
+                    <KeyFrameDouble frame="8" value="1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="16" value="0.24" interpolationType="linear"/>
+                    <KeyFrameDouble frame="25" value="0.75" interpolationType="linear"/>
+                    <KeyFrameDouble frame="33" value="0.18" interpolationType="linear"/>
+                    <KeyFrameDouble frame="42" value="0.87" interpolationType="linear"/>
+                    <KeyFrameDouble frame="55" value="0.35" interpolationType="linear"/>
+                    <KeyFrameDouble frame="66" value="0.15"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:14"><KeyedProperty propertyKey="15">
+                <KeyFrameDouble value="0" interpolationType="linear"/>
+                <KeyFrameDouble frame="25" value="-0.04" interpolationType="linear"/>
+                <KeyFrameDouble frame="48" value="0.02" interpolationType="linear"/>
+                <KeyFrameDouble frame="66" value="0"/>
+            </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation name="PointRight" duration="90" id="0:32">
+            <KeyedObject objectId="0:11"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:17"><KeyedProperty propertyKey="18"><KeyFrameDouble value="1"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" interpolationType="linear"/><KeyFrameDouble frame="25" value="-0.05" interpolationType="linear"/><KeyFrameDouble frame="90" value="0"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation name="PointLeft" duration="90" id="0:33">
+            <KeyedObject objectId="0:11"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:18"><KeyedProperty propertyKey="18"><KeyFrameDouble value="1"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" interpolationType="linear"/><KeyFrameDouble frame="25" value="0.05" interpolationType="linear"/><KeyFrameDouble frame="90" value="0"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation name="Celebrate" duration="78" id="0:34">
+            <KeyedObject objectId="0:11"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:19"><KeyedProperty propertyKey="18"><KeyFrameDouble value="1"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:10"><KeyedProperty propertyKey="14">
+                <KeyFrameDouble value="330" interpolationType="linear"/>
+                <KeyFrameDouble frame="16" value="287" interpolationType="linear"/>
+                <KeyFrameDouble frame="32" value="330" interpolationType="linear"/>
+                <KeyFrameDouble frame="45" value="306" interpolationType="linear"/>
+                <KeyFrameDouble frame="58" value="330"/>
+            </KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation name="Greet" duration="90" id="0:35">
+            <KeyedObject objectId="0:11"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:19"><KeyedProperty propertyKey="18"><KeyFrameDouble value="1"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="-0.04" interpolationType="linear"/><KeyFrameDouble frame="23" value="0.05" interpolationType="linear"/><KeyFrameDouble frame="46" value="-0.04" interpolationType="linear"/><KeyFrameDouble frame="80" value="0"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

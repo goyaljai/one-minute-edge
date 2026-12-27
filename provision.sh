@@ -4,7 +4,9 @@ cd "$(dirname "$0")"
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 npm ci
+.venv/bin/python -m visual.registry
 node subtitles/build.mjs
+node subtitles/build.mjs visual-bundle
 PLAYWRIGHT_BROWSERS_PATH=0 node_modules/.bin/playwright install --only-shell chromium
 ln -sfn "$(find node_modules/playwright-core/.local-browsers -name chrome-headless-shell -type f -printf '%h\n' | head -1)" chromium
 mkdir -p models/onnx models/voices models/stt sample rig static

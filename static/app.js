@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s)
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const labels={intake:'Topic owner',research:'Researcher',audience:'Audience strategist',writer:'Scriptwriter',feed:'First impression',critic:'Script critic',narration:'Spoken answer',audio:'Narration',director:'Creative director',artist:'3D artist',editor:'Board review',render:'Animation & edit',review:'Reviewer',comparison:'Cut selection',listening:'Audio review'}
-const statuses={queued:'Queued',running:'In production',needs_user_input:'Your input needed',failed:'Interrupted',quality_blocked:'Draft · review blocked',needs_visual_review:'Ready for playback',approved:'Approved'}
+const statuses={queued:'Queued',running:'In production',needs_user_input:'Your input needed',failed:'Interrupted',quality_blocked:'Draft',needs_visual_review:'Ready for playback',approved:'Approved'}
 const url=new URL(location.href)
 const id=url.searchParams.get('run')
 const library=url.searchParams.has('runs')
@@ -21,10 +21,13 @@ $('#sample').onplay=()=>$('.sound').textContent='Ⅱ'
 $('#sample').onpause=()=>$('.sound').textContent='▶'
 let voiceState
 function setLanguage(value){
+  if(value==='english')$('#voice-production').checked=false
+  const comparison=$('#voice-production')?.checked
+  $('#voice-preferences').hidden=!comparison
   const choice={
     english:['english','eric','English · Eric','static/voice.mp3'],
-    hinglish:['hinglish','indic','Hinglish · IndicF5','api/voice/sample'],
-    rohit:['hinglish','rohit','Hinglish · Rohit','api/parler/sample']
+    hinglish:['hinglish','indic','Hinglish · IndicF5',comparison?'api/voice/compare/indic':'api/voice/sample'],
+    rohit:['hinglish','rohit','Hinglish · Rohit',comparison?'api/voice/compare/rohit':'api/parler/sample']
   }[value]
   $('#language').value=choice[0]
   $('#voice').value=choice[1]
@@ -103,20 +106,30 @@ $('#voice-form').onsubmit=async e=>{
   finally{form.querySelector('button').disabled=false}
 }
 $('#topic').oninput=()=>$('#chars').textContent=$('#topic').value.length+' / 4,000'
+$('#voice-production').onchange=e=>{
+  if(e.target.checked)setLanguage($('#rohit').hidden?'hinglish':'rohit')
+  else setLanguage(localStorage.getItem('studio-language')||'english')
+}
 $('#runs').onclick=()=>location.assign('?runs')
 $('#brief').onsubmit=async e=>{
   e.preventDefault()
   const submit=e.target.querySelector('[type=submit]')
   submit.disabled=true
   try{
-    const run=await request('api/jobs',new FormData(e.target))
+    const data=new FormData(e.target)
+    if(data.get('language')!=='hinglish')data.delete('voice_production')
+    if(!data.has('voice_production')){
+      data.delete('voice_profile')
+      data.delete('pronunciation')
+    }
+    const run=await request('api/jobs',data)
     location.assign('?run='+run.id)
   }catch(e){fail(e);submit.disabled=false}
 }
 async function action(name,body={}){
   try{
     const result=await request('api/jobs/'+id+'/'+name,JSON.stringify(body))
-    if(['improve','opening','remake'].includes(name)) return location.assign('?run='+result.id)
+    if(['improve','opening','remake','visual'].includes(name)) return location.assign('?run='+result.id)
     if(name==='delete') location.assign('./')
     else location.reload()
   }catch(e){fail(e)}
@@ -158,16 +171,22 @@ function agents(j){
 }
 function draftWarning(j){
   const review=j.comparison||j.review
-  if(j.status!=='quality_blocked'||!review||!j.files['cut'+(j.winner||1)+'.mp4']) return esc(j.message)
-  if(j.listening?.approved===false){
-    const notes=j.listening.defects.map(d=>'<p>'+esc(d.evidence)+' '+esc(d.repair)+'</p>').join('')
-    return '<strong>'+esc(j.message)+'</strong>'+notes
-  }
-  const low=Object.entries(review.scores||{}).filter(([,score])=>score<4)
-  const ratings=low.map(([key,score])=>esc(key[0].toUpperCase()+key.slice(1))+' '+esc(score)+'/5')
-  const reasons=ratings.length?'<p>'+ratings.join(' · ')+' · Studio requires at least 4/5 in each category.</p>':''
-  const issues=(review.defects||[]).map(d=>'<p><strong>'+esc(d.timestamp||'')+'</strong> '+esc(d.evidence||'')+'</p>').join('')
-  return '<strong>Draft available for playback and download.</strong>'+reasons+issues+'<p>'+esc(review.remaining_caveat||'')+'</p>'
+  if(j.status!=='quality_blocked'||!j.files['cut'+(j.winner||1)+'.mp4']) return esc(j.message)
+  const critical=f=>/^(blocker|block|blocking|major|critical)$/i.test(f.severity)
+  const speech=(j.speech?.findings||[]).filter(critical)
+  const rejected=(j.rejected_repair?.findings||[]).filter(critical)
+  const audio=review?.soundtrack
+  const gaps=(audio?.silences||[]).map(([start,end])=>({timestamp:start+'–'+end+'s',evidence:'A long pause interrupts the narration.'}))
+  if(audio?.clipped_samples)gaps.push({evidence:'Audio peaks clipped in the exported video.'})
+  const findings=[...rejected,...speech,...(j.listening?.defects||[]),...(review?.defects||[]),...(review?.findings||[]),...gaps]
+  const reason=rejected.length?'The rewrite failed review. This video uses the earlier recording.':
+    speech.length||j.listening?.approved===false?'The voice check could not confirm a key phrase.':
+    'The last review found a problem with this cut.'
+  const low=Object.entries(review?.scores||{}).filter(([,score])=>score<4)
+  const ratings=low.map(([key,score])=>esc(key)+' '+esc(score)+'/5').join(' · ')
+  const notes=findings.map(f=>'<p><strong>'+esc(f.timestamp||f.line||'')+'</strong> '+esc(f.evidence||f)+'</p>').join('')
+  const summary=notes?'<details><summary>What needs fixing?</summary>'+notes+'</details>':'<p>'+esc(review?.remaining_caveat||j.message)+'</p>'
+  return '<strong>Draft · check before publishing</strong><p>'+reason+(ratings?' '+ratings+' (minimum 4/5).':'')+'</p>'+summary
 }
 function render(j){
   const story=j.story
@@ -195,7 +214,7 @@ function render(j){
     const cut='cut'+chosen+'.mp4'
     if(j.revision_message) panel+='<div class="card">'+esc(j.revision_message)+'</div>'
     const cuts=[1,2,3].filter(n=>files['cut'+n+'.mp4'])
-    const choices=cuts.length>1?'<div class="tools">'+cuts.map(n=>'<button data-cut="'+n+'" class="'+(n===chosen?'selected':'')+'">Cut '+n+(n===j.winner?' · Best':'')+'</button>').join('')+'</div>':''
+    const choices=cuts.length>1?'<div class="tools">'+cuts.map(n=>'<button data-cut="'+n+'" class="'+(n===chosen?'selected':'')+'">Cut '+n+(n===j.winner&&j.status!=='quality_blocked'?' · Best':'')+'</button>').join('')+'</div>':''
     panel+='<div class="card player">'+choices+'<video playsinline controls preload="metadata" src="'+esc(files[cut])+'"></video><div class="tools">'+download('cut'+(j.winner||1)+'.mp4',j.status==='quality_blocked'||!j.winner?'Download draft':'Download MP4')+source+remake+'</div>'
     panel+='</div>'
   }else{
@@ -204,7 +223,33 @@ function render(j){
   if(done&&!hasCut&&files['performance.mp4']) panel+='<div class="card"><h3>Opening test</h3><video controls playsinline preload="metadata" src="'+esc(files['performance.mp4'])+'"></video></div>'
   const narration=chosen===3&&files['narration3.mp3']?'narration3.mp3':'narration.mp3'
   if(files[narration]) panel+='<details class="card"><summary>Narration</summary><audio controls preload="none" src="'+esc(files[narration])+'"></audio><div class="tools">'+download(narration,'Download MP3')+'</div></details>'
+  if(j.voice_production){
+    const voice=j.voice_production
+    const lines=voice.sections.map(item=>{
+      const waveform=item.metrics.waveform.map((n,i)=>'<rect x="'+i+'" y="'+(20-19*n)+'" width=".76" height="'+Math.max(1,38*n)+'" fill="#5ad4bb"/>').join('')
+      return '<details class="voice-line"><summary>'+esc(item.display_text)+'</summary><p lang="hi">'+esc(item.spoken_text)+'</p><svg viewBox="0 0 96 40" width="100%" height="48" aria-label="Audio waveform">'+waveform+'</svg><audio controls preload="none" src="'+esc(files[item.raw])+'"></audio><small>'+esc(item.metrics.duration)+'s · '+esc(item.direction)+'</small></details>'
+    }).join('')
+    panel+='<details class="card"><summary>Voice production · '+esc(voice.narrator.name)+'</summary><p>Mastered narration</p><audio controls preload="none" src="'+esc(files['master.wav'])+'"></audio>'+lines+'</details>'
+  }
+  if(j.visual_plan){
+    const plans=j.visual_plan.scenes.map((scene,index)=>{
+      const options=Object.entries({studio:'Editorial studio',lab:'Engineering lab',stage:'Presentation stage'})
+        .map(([key,label])=>'<option value="'+key+'" '+(scene.environment===key?'selected':'')+'>'+label+'</option>').join('')
+      const actor=scene.character?'Bit · '+scene.character.position:'No presenter'
+      return '<div class="visual-scene"><strong>'+esc(scene.title)+'</strong><p>'+esc(scene.reason)+'</p><small>'+esc(actor+' · '+(scene.diagram?.type||'Title')+' · '+scene.camera)+'</small><select aria-label="Background for '+esc(scene.title)+'" name="'+index+'">'+options+'</select></div>'
+    }).join('')
+    panel+='<details class="card"><summary>Visual plan · '+j.visual_plan.scenes.length+' scenes</summary><form id="visual-plan">'+plans+(done?'<button class="primary">Render new version</button>':'')+'</form></details>'
+    if(files['contact.jpg'])panel+='<a href="'+esc(files['contact.jpg'])+'" target="_blank" rel="noreferrer">View scene contact sheet</a>'
+  }else if(done&&hasCut){
+    panel+='<div class="tools"><button id="editorial">Create a landscape version</button><button id="reel">Create a Reel</button></div>'
+  }
   $('#preview').innerHTML=panel
+  if($('#editorial'))$('#editorial').onclick=()=>action('visual')
+  if($('#reel'))$('#reel').onclick=()=>action('visual',{format:'reel'})
+  if($('#visual-plan')) $('#visual-plan').onsubmit=e=>{
+    e.preventDefault()
+    if(done)action('visual',{environments:Object.fromEntries(new FormData(e.target))})
+  }
   if($('#answers')) $('#answers').onsubmit=e=>{
     e.preventDefault()
     action('answer',Object.fromEntries(j.questions.map((q,i)=>[q.question,e.target.elements[i].value])))
@@ -214,7 +259,7 @@ function render(j){
   let details=hasCut&&done?agents(j):''
   if(j.review){
     const report=j.comparison||j.review
-    const notes=Array.isArray(report.evidence)?report.evidence:Object.entries(report.evidence||{}).map(([key,value])=>({timestamp:key.replaceAll('_',' '),observation:value}))
+    const notes=report.findings??(Array.isArray(report.evidence)?report.evidence:Object.entries(report.evidence||{}).map(([key,value])=>({timestamp:key.replaceAll('_',' '),observation:value})))
     const scorecard=Object.entries(report.scores||{}).map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+' / 5</strong></div>').join('')
     const findings=notes.map(n=>'<p><strong>'+esc(n.timestamp||'')+'</strong> '+esc(n.observation||n.evidence||n)+'</p>').join('')
     const selected=(report.defects||[]).filter(d=>(!d.version||d.version===j.winner)&&(!d.versions||d.versions.includes(j.winner)))
@@ -310,6 +355,7 @@ async function init(){
   }
   if(url.searchParams.has('parler'))$('#parler-dialog').showModal()
   if(url.searchParams.has('voice')&&url.searchParams.get('voice')!=='rohit')$('#voice-dialog').showModal()
+  $('#voice-production').disabled=$('#rohit').hidden&&voiceState?.status!=='ready'
   $('#health').textContent=health.ready?'Studio online':'Worker offline'
   $('.status').classList.toggle('online',health.ready)
   $('#count').textContent=jobs.length||''

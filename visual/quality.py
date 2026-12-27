@@ -1,0 +1,69 @@
+"""Check the decoded movie and collect actual frames for the visual reviewer."""
+import json
+import subprocess
+from pathlib import Path
+import sys
+import numpy as np
+from PIL import Image
+
+
+def soundtrack(movie):
+    """Measure the published AAC track, including gaps introduced by muxing."""
+    pcm=subprocess.check_output(['ffmpeg','-v','error','-xerror','-i',movie,'-vn','-ac','1','-ar','24000','-f','s16le','-'])
+    samples=np.frombuffer(pcm,dtype='<i2').astype(float)/32768
+    if not len(samples): raise ValueError('Missing soundtrack')
+    windows=samples[:len(samples)//480*480].reshape(-1,480)
+    quiet=np.sqrt(np.mean(windows**2,axis=1))<.006
+    edges=np.flatnonzero(np.diff(np.r_[False,quiet,False]))
+    gaps=[(round(a/50,2),round(b/50,2)) for a,b in zip(edges[::2],edges[1::2]) if b-a>=50]
+    peak=float(np.max(abs(samples)))
+    return {'silences':gaps,'peak_db':round(20*np.log10(max(peak,1e-9)),2),
+            'clipped_samples':int(np.count_nonzero(abs(samples)>=.999))}
+
+
+def inspect(folder, filename='final.mp4'):
+    p=Path(folder)
+    plan=json.loads((p/'plan.json').read_text())
+    movie=p/filename
+    streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',movie]))['streams']
+    video=next(s for s in streams if s['codec_type']=='video')
+    audio=next(s for s in streams if s['codec_type']=='audio')
+    width,height=plan['width'],plan['height']
+    count=sum(s['frames'] for s in plan['scenes'])
+    if (video['width'],video['height'])!=(width,height) or video['codec_name']!='h264' or audio['codec_name']!='aac':
+        raise ValueError('Unexpected format')
+    if int(audio['sample_rate'])!=48000 or audio['channels']!=2:
+        raise ValueError('Expected stereo audio at 48 kHz')
+    if width<height and (count<3*plan['fps'] or int(video['bit_rate'])>25000000 or movie.stat().st_size>1000000000):
+        raise ValueError('Invalid Reel duration, video bitrate or file size')
+    if any(abs(float(stream['duration'])-count/plan['fps'])>1/plan['fps'] for stream in (video,audio)):
+        raise ValueError('Audio/video duration mismatch')
+    samples=[]
+    start=0
+    for scene in plan['scenes']:
+        duration=scene['frames']
+        samples.extend(start+min(duration-1,int(duration*f)) for f in (0,.32,.66,.95))
+        start+=duration
+    cell_w,cell_h=(198,352) if width<height else (352,198)
+    thumb=Image.new('RGB',(4*cell_w,cell_h*len(plan['scenes'])))
+    blank=0
+    frames=0
+    with subprocess.Popen(['ffmpeg','-loglevel','error','-xerror','-i',movie,'-vf',f'scale={cell_w}:{cell_h}','-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE) as process:
+        while data:=process.stdout.read(cell_w*cell_h*3):
+            if len(data)!=cell_w*cell_h*3: raise ValueError('Short frame')
+            picture=np.frombuffer(data,dtype=np.uint8)
+            if picture.std()<2: blank+=1
+            if frames in samples:
+                i=samples.index(frames)
+                cell=Image.frombytes('RGB',(cell_w,cell_h),data)
+                thumb.paste(cell,(i%4*cell_w,i//4*cell_h))
+            frames+=1
+        if process.wait()!=0: raise ValueError('Decode failed')
+    if frames!=count or blank: raise ValueError(f'Expected {count} frames, got {frames}, blank {blank}')
+    thumb.save(p/'contact.jpg',quality=91)
+    report={'frames':frames,'blank_frames':blank,'width':width,'height':height,'duration':count/plan['fps'],'audio_duration':float(audio['duration']),'samples':samples,'soundtrack':soundtrack(movie)}
+    (p/'visual-checks.json').write_text(json.dumps(report,indent=2))
+    return report
+
+if __name__=='__main__':
+    print(inspect(*sys.argv[1:]))

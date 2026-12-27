@@ -1,0 +1,294 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "bit.png",
+      "type": "character",
+      "identity": "bit",
+      "file": "bit.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "d45d39ee47ffc8dbbf4c052aabbb703d0fcc4369a1b4b973c7b997d9ddd2a8fa",
+      "dimensions": [
+        1254,
+        1254
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Bit mascot sheet"
+    },
+    {
+      "id": "bit.riv",
+      "type": "rig",
+      "identity": "bit",
+      "file": "bit.riv",
+      "version": 1,
+      "status": "approved",
+      "sha256": "3a2e2bbb539d0b28893dc0b2d586ffebea6369a3c0aa59bd73c2a4d69b6f3e3e",
+      "dimensions": [
+        660,
+        660
+      ],
+      "dependencies": [
+        "bit.png"
+      ],
+      "source": "visual/bit/scene.rml",
+      "provider": "Rive CLI",
+      "model": "1.16.0",
+      "animations": [
+        "Idle",
+        "Talk",
+        "PointRight",
+        "PointLeft",
+        "Celebrate",
+        "Greet"
+      ]
+    },
+    {
+      "id": "book.png",
+      "type": "prop",
+      "identity": "book",
+      "file": "book.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "0e9f950df8e6033c98acdcf14fe962025ff49ded26dc2c185a3e46348d1286d3",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    },
+    {
+      "id": "box.png",
+      "type": "prop",
+      "identity": "box",
+      "file": "box.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "83c5b7ecb6a6ea2fc60498c3b0140790e06742c8e2edde3bd6ed039417522578",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    },
+    {
+      "id": "chat.png",
+      "type": "prop",
+      "identity": "chat",
+      "file": "chat.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "bcffd390bee1218df081f8807e9750ab93224c2de5eab75dc3e950b5e7ee06fc",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    },
+    {
+      "id": "chip.png",
+      "type": "prop",
+      "identity": "chip",
+      "file": "chip.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "9429e1257df2cdb8ad80729c106f55fa308e62ab31a2d1490202a595e42ff392",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    },
+    {
+      "id": "lab-reel.webp",
+      "type": "environment",
+      "identity": "lab",
+      "file": "lab-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "471b97ae0d5b41b39da96c04bd8740db98f3c9318a8515e2caa9b2d600dfb388",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Illustrated lab environment with clear space for technical graphics"
+    },
+    {
+      "id": "lab.webp",
+      "type": "environment",
+      "identity": "lab",
+      "file": "lab.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "6f92722c05fe9fbb59619505dfe248dbc5d5f46301bfd3cbf8bcd96096db86f0",
+      "dimensions": [
+        1600,
+        900
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Illustrated lab environment with clear space for technical graphics"
+    },
+    {
+      "id": "mug.png",
+      "type": "prop",
+      "identity": "mug",
+      "file": "mug.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "7892861ce8d7242af3b72c3a550dc720c9ece403f6dc71d43b560de1d843b459",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    },
+    {
+      "id": "phone.png",
+      "type": "prop",
+      "identity": "phone",
+      "file": "phone.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "1c5a0c7fc1de8bf8293674c98d5f3f95e473672babc416b90e9e0b8f895d4dbd",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    },
+    {
+      "id": "stage-reel.webp",
+      "type": "environment",
+      "identity": "stage",
+      "file": "stage-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "bf378c57ce18bd323f14aef5595018db687c6eb6811e56693f955917e8f2fc86",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Illustrated stage environment with clear space for technical graphics"
+    },
+    {
+      "id": "stage.webp",
+      "type": "environment",
+      "identity": "stage",
+      "file": "stage.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "0a05ac4e8ebf688ed467a411cbef97629a7f6d1d778f5c74e83da888541d5996",
+      "dimensions": [
+        1600,
+        900
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Illustrated stage environment with clear space for technical graphics"
+    },
+    {
+      "id": "studio-reel.webp",
+      "type": "environment",
+      "identity": "studio",
+      "file": "studio-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "28a32a9ec381723af83ee966ade42edb31d7403003faa6e0741d10f18d0d36dc",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Illustrated studio environment with clear space for technical graphics"
+    },
+    {
+      "id": "studio.webp",
+      "type": "environment",
+      "identity": "studio",
+      "file": "studio.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "d41c3b0661cbd3b2e1cc0ff675e44a24567234ff91f195ddd5c01ec5caa26d62",
+      "dimensions": [
+        1600,
+        900
+      ],
+      "dependencies": [],
+      "source": "Studio original illustration",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Illustrated studio environment with clear space for technical graphics"
+    },
+    {
+      "id": "target.png",
+      "type": "prop",
+      "identity": "target",
+      "file": "target.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "dc0aebde81d0e1ed9ed0449ca34abc4944854595850d7e17c5cefe5567abffe4",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    },
+    {
+      "id": "timer.png",
+      "type": "prop",
+      "identity": "timer",
+      "file": "timer.png",
+      "version": 1,
+      "status": "approved",
+      "sha256": "2f5c005112f7f84ceae7c33c00d0d92657a38a67bf5e4aa7a1d218559a2d7e9e",
+      "dimensions": [
+        420,
+        420
+      ],
+      "dependencies": [],
+      "source": "props.py",
+      "provider": "Blender",
+      "model": "4.3.2"
+    }
+  ]
+}

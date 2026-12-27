@@ -1,0 +1,6 @@
+[
+  {"title":"Why does a drone spin?","text":"Four spinning propellers. And the drone turns the other way. Why?","speed":1.02,"screen":"Why does a drone spin?","label":"Rotation","prop":"quad","ids":["flight"]},
+  {"title":"The frame twists back","text":"Each motor twists a propeller. The propeller pushes back on the motor. With all four turning the same way, those twists add up.","speed":1.04,"screen":"The frame twists back","label":"Torque","prop":"quad","ids":["flight"]},
+  {"title":"Opposite pairs cancel","text":"Reverse one diagonal pair. Now two turn clockwise, and two turn counterclockwise. At equal torque, the twists cancel.","speed":1.0,"screen":"Opposite pairs cancel","label":"Balance","prop":"quad","ids":["flight"]},
+  {"title":"Lift without the spin","text":"The propellers still push air down. The drone can rise without spinning.","speed":1,"screen":"Lift without the spin","label":"Lift","prop":"quad","ids":["flight"]}
+]

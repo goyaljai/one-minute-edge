@@ -2,17 +2,27 @@
 from media import *
 from functools import lru_cache
 
-@lru_cache(maxsize=1)
-def set_plate():
-    return Image.open(ROOT/'rig/night.png').convert('RGB').resize((820,1458),Image.Resampling.LANCZOS)
+@lru_cache(maxsize=6)
+def set_plate(diagram=False,setting='night'):
+    plate=Image.open(ROOT/'rig'/(setting+'.png')).convert('RGB').resize((820,1458),Image.Resampling.LANCZOS)
+    if diagram:
+        plate=Image.blend(plate.filter(ImageFilter.GaussianBlur(12)),Image.new('RGB',plate.size,'#0c2330'),.62)
+    return plate
 
 @lru_cache(maxsize=1)
 def vignette():
     y,x=np.mgrid[:H,:W]
     top=np.clip((330-y)/190,0,1)
     bottom=np.clip((y-880)/220,0,1)
-    opacity=np.maximum(top*.75,bottom*.89)
+    center=np.exp(-((x-360)/330)**2-((y-602)/375)**2)
+    opacity=np.maximum(np.maximum(top*.75,bottom*.89),center*.39)
     return Image.fromarray((opacity*255).astype('uint8'))
+
+@lru_cache(maxsize=1)
+def contact_shadow():
+    shadow=Image.new('L',(280,70))
+    ImageDraw.Draw(shadow).ellipse((32,26,248,46),fill=180)
+    return shadow.filter(ImageFilter.GaussianBlur(10))
 
 def camera(i,b,total):
     explicit=b.get('camera_mode')
@@ -26,7 +36,7 @@ def stage(i,b,p,total):
     mode=camera(i,b,total)
     x=round(48+32*math.sin(i*1.5+p*1.2))
     y=round(90+55*math.cos(i+p*1.7))
-    canvas=set_plate().crop((x,y,x+W,y+H))
+    canvas=set_plate(mode in ('insert','macro'),b.get('setting','night')).crop((x,y,x+W,y+H))
     canvas.paste(INK,(0,0,W,H),vignette())
     return canvas,mode
 

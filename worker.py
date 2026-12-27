@@ -129,6 +129,8 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\nReturn replacements as an array of targeted patches with zero-based beat, text, speech, speed and delivery. Resolve the missing spoken answer from the supported claims. Keep unchanged lines untouched and ensure the dialogue answers the title without showing the video. Do not add any unsupported fact.'
     if role.startswith('audio-') and role=='audio-draft':
         prompt+='\nThis is a targeted pickup request. Return replacements instead of a full script. Correct only disputed lines. Keep every clear line intact. Verify the spoken text itself contains the requested technical term. When the previous review identifies an essential part only in the visuals, give it a short spoken role if the existing claim ledger explicitly supports it.'
+    if core=='writer':
+        prompt+='\nVary the invitation across topics. Use the requested closing angle when it fits the evidence. The closing should feel like the next step after the demonstration. Say the benefit and the download request in one breath.'
     if role.startswith('writer-opening'):
         prompt+='\nOnly the original user brief can require an exact title. A title chosen by an earlier agent or approved in a prior cut is editable. If a feed review rejected it, replace it with a concrete contrast grounded in the story.'
         prompt+='\nUse delivery exactly one of surprise, question, explanation, conversational, invitation. No prose directions in delivery. The prior draft is context, never a constraint to repeat an ineffective opening. Replace the old opening when it misses the strongest detail. For comparisons, put the actual and expected measurements in the screen, separated by vs. Keep their units.'
@@ -139,10 +141,19 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\nThis task uses repairs, an array in the same format and order as previous_repairs. Supply only those targeted shots and include all retained fields. Resolve the concrete failures with exact scene fields. Keep the submitted caption_phrases for any shot if present.'
     if role=='editor-polish':
         prompt+='\nYour task is to write the requested visual edit plan. Return repairs as an array and findings, not an editorial approval. Do not make changes to the spoken story or its approved claims. Include only changed shots.'
+    if role.startswith('editor-visual-repair'):
+        prompt+='\nFor this Remotion job, use only the patch format in the current request. The supplied plan is authoritative. Do not return Blender fields, camera instructions or new dialogue.'
     if role=='editor-polish-remake':
         prompt+='\nThe supplied image is the previous version. Do not copy its old text. Never change the approved dialogue, title or timing. Preserve nonempty screen, label and prop. Use compact screen text on one line. Only include supported scene controls. Do not add a hypothetical panel beside the real result.'
+    if core in ('editor','director','board','review','comparison'):
+        prompt+='\nFor a user action, use a cards scene with control (the short button caption), pulse_words (one to three distinct spoken indices, each triggers a visible press), rows (two short starting states), rows_after (two short outcomes), change_word at or after the last pulse, and optional icon from mug, box, book, chip, phone, timer, chat, target. Only use repeated presses when supported by the brief. A control board illustrates what happened, not just a label. Use the same object and identifiers in the final proof. For a physical demonstration, use two lines separated by a newline to distinguish opposed directions or actors. Keep the comparison layout for numeric facts.'
+    if role.startswith('critic-audio-'):
+        prompt+='\nThis is a narrow wording check. Review only the changed line pairs against the claim ledger. Reject any change in meaning, lost condition, negation or number. Do not evaluate timing, graphics, old cues or untouched beats. Return approved and findings.'
     if role.startswith('critic-speech'):
         prompt+='\nThis pass is exclusively for pronunciation and intelligibility. Do not reopen story or board decisions. Distinguish recognition uncertainty from a real issue. Examine both languages together. Return audio_score as an integer from 1 to 5. A score below 4 requires a specific line, evidence and a speakable repair. Judge the supplied evidence and disclose listening limits. Only block on significant meaning or intelligibility problems.'
+        prompt+='\nIf a take was reviewed, use its direct listening evidence alongside the two decodes. An earlier rejection applied to the earlier recording only. Evaluate the selected take, preserving all technical distinctions and negations.'
+    if role.startswith('listening-takes-'):
+        prompt+='\nCompare these two complete readings of the same line. Return choice (integer 0 for the first, 1 for the alternate, or null if neither is clear), evidence and reason. Choose only a reading with the intended meaning and clear critical words. If both work, prefer the more conversational, expressive delivery supported by the observations. Do not assume that a different style prompt improved the audio. If a critical word is unclear in both, return null. Do not use the selected movie review format.'
     if core not in ('narration','listening','feed'):
         prompt+='\nThe operator explicitly supplied the app descriptor and invitation offer in the packet. These are first-party product information and the required closing invitation. Do not infer an official brand, imply outcomes or add features beyond this information. The required practical takeaway precedes this invitation. Use one relevant benefit from the supplied offer. The CTA is a separate editorial requirement and must not be removed.'
     prompt+='\nThe CLI schema requires a string in handoff. Encode the complete handoff object as a JSON string in that field.'
@@ -152,7 +163,7 @@ def invoke(path,role,packet,extra,images,deadline):
          'assets':'Blender rig, poses, anchors, and procedural props generated in the studio. No external character assets.',
          'diagram':'Quad shows four rotating propellers on a wooden frame with a controller and motor detail. Phone with animated waiting dots, chip, timer, two active layers over a stationary base (stack), book, chat, target, and other listed props. Only slots and one draw a four-to-one ratio.',
          'instruction':'Use this specification for technical decisions. Never ask the operator for rig details. Select the nearest supported visual.'}
-    if core in ('narration','listening','feed'):
+    if core in ('narration','listening','feed') or role.startswith('critic-audio-'):
         data=extra['request']
     else:
         data=dict(packet=packet,task=extra,remaining_questions=3-len(packet.get('asked',{}).get(core,[])),available_props=PROPS,rig=rig,ownership=role+'.json')
@@ -245,6 +256,8 @@ class Run:
     def execute(self):
         p=self.path
         c=self.context
+        if (p/'visual-overrides.json').is_file():
+            return self.render_editorial()
         if self.info.get('verify_selected'):
             return self.select(read(p/'comparison.json'),self.info['winner'],read(p/'review.json').get('defects',[]))
         if (p/'polish.json').is_file():
@@ -313,6 +326,9 @@ class Run:
             if claim['url'].startswith('kb:'):
                 require(any(d['id']==claim['url'][3:] for d in self.packet['documents']),'Nonexistent knowledge source')
         c['audience']=self.agent('audience')
+        angles=('practice a skill on a project','prepare for an interview','keep skills current as technology changes')
+        topic_key=hashlib.sha256(self.packet['topic'].casefold().encode()).digest()
+        c['closing_angle']=angles[topic_key[0]%len(angles)]
         suffix=self.script_suffix
         c['writer']=self.agent('writer'+suffix,{'previous_error':self.info.get('script_error'),'request':'Rebuild the script using the verified claims. Resolve the previous validation issue. Make the opening and title clear to an unfamiliar viewer. Put the surprising contrast in the title using common words. Show why the outcome was unexpected before revealing the explanation.'} if suffix else None)
         def story():
@@ -367,9 +383,13 @@ class Run:
         previous=self.path/'previous-board.png'
         shots=[{k:v for k,v in b.items() if k not in ('words','visemes')} for b in s['beats']]
         plan=self.agent('editor-polish-remake',{'shots':shots,'prior_review':self.context['prior_review'],
+            'opening_notes':self.context.get('opening_notes',[]),
             'request':'Review the previous phone board against the revised opening. Return repairs with zero-based shot, screen, label, prop and optional scene. Keep strong shots. Remove competing text. For a contrast, show both supported values together at frame zero without unrelated hypothetical outcomes. For cards use two short rows without digits and put numeric facts on the screen. Preserve the physical mechanism and approved speech. An empty list is valid.'},
             [previous] if previous.exists() else [])
-        fixes=plan['repairs']
+        fixes=plan.get('repairs')
+        if fixes is None:
+            fixes=[item for item in plan['findings'] if {'shot','screen','label','prop'}<=item.keys()]
+            require(fixes or plan.get('approved') is True,'Missing structured visual repairs')
         require(isinstance(fixes,list) and len(fixes)<=len(shots),'Invalid remake plan')
         for fix in fixes:
             index=fix['shot']
@@ -387,12 +407,25 @@ class Run:
                         exact=[i for i,word in enumerate(tokens) if word==value.strip('.,!?…').casefold()]
                         if len(exact)==1: changes[key]=exact[0]
                         else: changes.pop(key)
-                beat['scene']={**beat.get('scene',{}),**changes,'prop':beat['prop']}
+                previous=beat.get('scene',{})
+                if changes.get('mode',previous.get('mode'))!=previous.get('mode'):
+                    previous={}
+                beat['scene']={**previous,**changes,'prop':beat['prop']}
+                if 'control' in changes:
+                    if changes.get('rows_after')==changes.get('rows'):
+                        # Repeated presses can change the counter and headline alone.
+                        beat['scene'].pop('rows_after',None)
+                    beat['effects']=[dict(type='tap',word=i) for i in changes['pulse_words']]
             try:
                 validate(s)
             except ValueError as error:
                 if 'unsupported screen numbers' not in str(error): raise
                 spell_example_numbers(beat)
+                if beat.get('scene',{}).get('control') and not beat['scene'].get('rows_after'):
+                    # The press indicators already communicate repetition.
+                    # Omit a redundant numerical headline without a cited value.
+                    if any(char.isdigit() for char in beat['scene'].get('after_screen','')):
+                        beat['scene'].pop('after_screen')
                 validate(s)
             if 'direction' in beat:
                 beat['direction'].update({key:beat[key] for key in ('screen','label','prop','camera_mode','scene') if key in beat})
@@ -463,6 +496,7 @@ class Run:
                 continue
             result=self.agent('critic-opening'+suffix,{'request':'Check only the new title and opening against the approved episode. Does the title identify the subject and stakes without context? Does the first line lead into the next beat? Check the verified claims. Leave duration to the measured pass.'})
             if result['approved']:
+                c['opening_notes']=result.get('findings',[])
                 state(self.path,title=s['title'])
                 return
             feedback=result['findings']
@@ -553,6 +587,46 @@ class Run:
             (self.path/'critic-measured.json').unlink(missing_ok=True)
             self.context.pop('reuse_board',None)
 
+    def audition_take(self,beat,index,segment):
+        """Compare complete recordings before changing an approved script."""
+        import listening
+        from media import alternate_recording
+        p=self.path
+        target,alternative=alternate_recording(p,beat,index)
+        original=p/f'beat{index}.wav'
+        alternate=target/'beat0.wav'
+        takes=[dict(recognition=recognition,heard=listening.performance(path,index))
+               for path,recognition in ((original,segment),(alternate,alternative))]
+        digest=hashlib.sha256(json.dumps(takes,sort_keys=True).encode()).hexdigest()[:16]
+        decision=self.agent('listening-takes-'+digest,dict(expected=beat['text'],takes=takes))
+        choice=decision['choice']
+        require(choice is None or type(choice)==int and choice in (0,1),'Invalid take selection')
+        if choice==1:
+            first=target/'first.wav'
+            if not first.exists(): shutil.copyfile(original,first)
+            shutil.copyfile(alternate,original)
+            shutil.copyfile(target/'beat0.parler',p/f'beat{index}.parler')
+            beat['alternate_take']=True
+        return dict(beat=index,choice=choice,reason=decision['reason'],heard=takes[choice]['heard'] if choice is not None else None)
+
+    def compare_takes(self,s,result,evidence):
+        indices=[]
+        for finding in result.get('findings',[]):
+            if finding.get('severity','').lower() not in ('blocker','block','blocking','critical','major'): continue
+            index=finding_beat(finding,s['beats'])
+            if index is not None and 0<=index<len(s['beats']) and index not in indices:
+                indices.append(index)
+        decisions=[]
+        for index in indices[:3]:
+            if self.deadline-time.monotonic()<420: break
+            self.stage('listening',f'Comparing two readings of line {index+1}')
+            try:
+                decisions.append(self.audition_take(s['beats'][index],index,evidence['segments'][index]))
+            except (ValueError,KeyError,subprocess.SubprocessError,Block) as error:
+                self.stage('audio',f'Alternate take unavailable for line {index+1}. Checking the original recording.')
+                write(self.path/f'take-error-{index}.json',{'error':type(error).__name__})
+        return decisions
+
     def resolve_disputed_speech(self,s,report):
         """Check actual sound before asking for one distinct, targeted pickup."""
         import listening
@@ -568,7 +642,7 @@ class Run:
             digest=hashlib.sha256(clip.read_bytes()).hexdigest()
             cache=p/f'pickup-listen-{digest[:16]}.json'
             if not cache.exists():
-                write(cache,listening.listen(clip,dict(beat=index,start=0,end=8)))
+                write(cache,dict(heard=listening.performance(clip,index)))
             defects.append(dict(finding,beat=index,audio_observation=read(cache)['heard']))
         if not defects: raise Block('Speech review could not identify a specific line')
         self.revise_speech(s,{'defects':defects},evidence,'pickup')
@@ -614,6 +688,11 @@ class Run:
     def produce(self,s):
         p=self.path
         c=self.context
+        production=self.packet.get('voice_production')
+        if production:
+            from narration.production import sections
+            for item,beat in zip(sections(s['beats'],s['voice'],production.get('dictionary')),s['beats'],strict=True):
+                beat['speech']=item['spoken_text']
         speeds=[beat['speed'] for beat in s['beats']]
         visual_plan=[beat.copy() for beat in s['beats']]
         for attempt in range(4):
@@ -631,7 +710,20 @@ class Run:
                         narrate(p,s)
                     if s.get('language')=='hinglish':
                         evidence=read(p/'speech-check.json')
-                        result=self.agent('critic-speech'+('-'+str(attempt) if attempt else ''),{'review':'Compare the intended Devanagari speech to both independent decodes beat by beat. Check English terms with the English decode and Hindi with the Hindi decode. Ignore harmless spelling, punctuation and transliteration differences. Flag any missing words, altered facts, incorrect acronyms, negations, or changed meaning. Do not assume correct pronunciation without evidence. Return approved and findings with problematic lines.','transcript':evidence['segments']})
+                        request={'review':'Compare the intended Devanagari speech to both independent decodes beat by beat. Check English terms with the English decode and Hindi with the Hindi decode. Ignore harmless spelling, punctuation and transliteration differences. Flag any missing words, altered facts, incorrect acronyms, negations, or changed meaning. Do not assume correct pronunciation without evidence. Return approved and findings with problematic lines.','transcript':evidence['segments']}
+                        key=hashlib.sha256(json.dumps(request,sort_keys=True).encode()).hexdigest()[:12]
+                        result=self.agent('critic-speech-'+key,request)
+                        if not attempt and s.get('voice')=='rohit' and not result['approved']:
+                            takes=self.compare_takes(s,result,evidence)
+                            if any(t['choice']==1 for t in takes):
+                                write(p/'story.json',s)
+                                narrate(p,s)
+                                evidence=read(p/'speech-check.json')
+                                request['transcript']=evidence['segments']
+                            if takes:
+                                evidence['takes']=request['takes']=takes
+                                key=hashlib.sha256(json.dumps(request,sort_keys=True).encode()).hexdigest()[:12]
+                                result=self.agent('critic-speech-'+key,request)
                         rating=result.get('audio_score')
                         if rating is not None:
                             require(type(rating)==int and 1<=rating<=5,'Invalid audio assessment')
@@ -684,6 +776,10 @@ class Run:
                             if '?' in text and s.get('voice')=='rohit':
                                 revised[-1]['delivery']='question'
                     self.apply_cues(revised,repair)
+                    changes=[dict(beat=index,before=before['text'],after=after['text'],
+                                  before_speech=before.get('speech'),after_speech=after.get('speech'),ids=after['ids'])
+                             for index,(before,after) in enumerate(zip(s['beats'],revised,strict=True))
+                             if (before['text'],before.get('speech'))!=(after['text'],after.get('speech'))]
                     s['beats']=revised
                     c['writer']['beats']=s['beats']
                     c['writer']['hook']=revised[0]['text']
@@ -692,7 +788,7 @@ class Run:
                     validate(s)
                     digest=hashlib.sha256(json.dumps([(b['text'],b.get('speech')) for b in revised]).encode()).hexdigest()[:12]
                     role=('critic-audio' if not attempt else 'critic-audio-final')+'-'+digest
-                    verdict=self.agent(role,{'review':'Pre-synthesis factual and editorial review only. Speech, timing and lip sync are checked after synthesis. Do not require measured timing in this pass.'})
+                    verdict=self.agent(role,{'changes':changes,'claims':s['claims'],'language':s['language']})
                     if not verdict['approved']:
                         return self.reject_audio_repair(verdict)
                     write(p/'story.json',s)
@@ -744,11 +840,17 @@ class Run:
             shots=[b['direction'] for b in timed]
         from media import finish_timing
         finish_timing(p,s)
+        if production:
+            from narration.production import finish
+            finish(p,s,production)
         from media import write_captions
         s['pronunciations']=pronunciations(s,c['audio'])
         write_captions(p,s)
         write(p/'storyboard.json',timed)
         write(p/'story.json',s)
+        if self.packet.get('visual') in ('editorial','reel'):
+            write(p/'visual-overrides.json',{})
+            return self.render_editorial()
         self.stage('artist','Preparing the workshop and Bit’s performance')
         shutil.copy(ROOT/'bit.py',p/'bit.py')
         for asset in (ROOT/'rig').iterdir():
@@ -787,10 +889,106 @@ class Run:
             acceptance=inspect_board('editor-board',c['editor']['findings'])
             if acceptance['approved'] is not True:
                 acceptance=inspect_board('editor-final',acceptance['findings'])
-                if acceptance['approved'] is not True: raise Block(str(acceptance['findings'])[:650])
+                if acceptance['approved'] is not True:
+                    # The last review needs an actual change before it can inspect
+                    # the same frames again. Apply only the requested scene fields.
+                    repairs=self.agent('board-repair-final',{'feedback':acceptance['findings'],
+                        'shots':summary(timed),'request':'Return repairs [{shot,scene}] with zero-based shot indices. Include only the changed scene fields. Resolve the specific blockers without changing text, narration, timing or claims.'})
+                    patches=repairs.get('repairs')
+                    if patches is None:
+                        proposed=repairs['scenes']
+                        require(len(proposed)==len(timed),'Incomplete corrected scenes')
+                        patches=[{'shot':i,'scene':scene} for i,scene in enumerate(proposed)]
+                    for fix in patches:
+                        index=fix['shot']
+                        require(type(index)==int and 0<=index<len(timed),'Invalid board repair')
+                        beat=timed[index]
+                        fields={k:v for k,v in fix['scene'].items() if k in ('accents','accents_after','icon','poses','pulse_words','pose_word','change_word','reveal_word','rows','rows_after')}
+                        beat['scene'].update(fields)
+                        beat['direction']['scene']=beat['scene']
+                    validate(s)
+                    write(p/'storyboard.json',timed)
+                    write(p/'story.json',s)
+                    film=Film(p)
+                    film.board()
+                    digest=hashlib.sha256((p/'board1.png').read_bytes()).hexdigest()[:12]
+                    acceptance=inspect_board('editor-recheck-final-'+digest,acceptance['findings'])
+                    if not acceptance['approved']:
+                        self.render(film,1)
+                        return state(p,status='quality_blocked',stage='review',winner=1,score=None,message='Draft ready. The visual review found an unresolved issue.')
         if (p/'storyboard-cut1.json').exists():
             film.beats=read(p/'storyboard-cut1.json')
         self.finish(film,s)
+    def render_editorial(self):
+        """Opt-in Remotion composition using the recorded narration and timed storyboard."""
+        p=self.path
+        self.stage('artist','Selecting environments and composing the visual plan')
+        if not (p/'plan.json').exists() or not (p/'visual-ready.json').exists():
+            subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet['visual']],input=(p/'visual-overrides.json').read_bytes(),
+                           cwd=ROOT,check=True,timeout=25)
+            write(p/'visual-ready.json',{'approved':'automatic'})
+        if not (p/'dialogue.wav').exists():
+            shutil.copyfile(p/('master.wav' if (p/'master.wav').exists() else 'mix.wav'),p/'dialogue.wav')
+        for mode in ('preview','final'):
+            if not (p/f'{mode}.mp4').exists():
+                self.stage('render','Rendering the '+mode)
+                subprocess.run(['node',ROOT/'visual/render.mjs',p,mode],cwd=ROOT,check=True,timeout=600)
+        self.stage('review','Checking the rendered scenes and soundtrack')
+        from visual.quality import inspect
+        report=inspect(p)
+        shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
+        write(p/'checks1.json',report)
+        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish.',
+                                         'plan':read(p/'plan.json'),'checks':report},[p/'contact.jpg'])
+        audio=report['soundtrack']
+        approved=(review.get('approved') is True and read(p/'speech-check.json').get('verified') is True
+                  and not audio['clipped_samples'] and not audio['silences'])
+        write(p/'review.json',dict(review,approved=approved,soundtrack=audio))
+        if not approved and review.get('findings') and not audio['silences'] and not audio['clipped_samples'] and read(p/'speech-check.json').get('verified'):
+            try:
+                return self.repair_editorial(review)
+            except (Block,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+                write(p/'visual-repair-error.json',{'error':str(error)[:350]})
+        state(p,status='needs_visual_review' if approved else 'quality_blocked',stage='review',winner=1,score=None,
+              message='Cut ready for playback.' if approved else 'Draft ready. Check the visual and voice review before publishing.')
+
+    def repair_editorial(self,review):
+        """Review one targeted new cut against the original, preserving its voice and evidence."""
+        p=self.path
+        plan=read(p/'plan.json')
+        request={'request':'Correct the concrete findings in the Remotion plan. Return repairs, an array of objects with zero-based shot and only the fields that must change. Use title, afterTitle, and for comparison diagrams labels, after, accents, afterAccents, changeWord. Optionally use final (last row state) and finalWord when there are two separate events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use two short rows, and only supported claims. If no change is justified, return repairs: [].',
+                 'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
+        request['palette']=['blue','gold','red','green','mint','yellow','neutral']
+        for attempt in range(2):
+            role='editor-visual-repair' if not attempt else 'editor-visual-repair-retry'
+            response=self.agent(role,request,[p/'contact.jpg'])
+            result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(response['repairs']).encode(),cwd=ROOT,capture_output=True,timeout=20)
+            if not result.returncode: break
+            warning=result.stderr.decode(errors='replace')[:1800]
+            if attempt: raise ValueError(warning)
+            request.update(previous=response['repairs'],validation_error=warning)
+        revised=p/'visual-revision'
+        revised.mkdir(exist_ok=True)
+        shutil.copyfile(p/'plan-repaired.json',revised/'plan.json')
+        shutil.copyfile(p/'dialogue.wav',revised/'dialogue.wav')
+        self.stage('render','Rendering the corrected scene states')
+        if not (revised/'final.mp4').exists():
+            subprocess.run(['node',ROOT/'visual/render.mjs',revised,'final'],cwd=ROOT,check=True,timeout=min(900,self.deadline-time.monotonic()))
+        from visual.quality import inspect
+        checks=inspect(revised)
+        shutil.copyfile(revised/'final.mp4',p/'cut2.mp4')
+        write(p/'checks2.json',checks)
+        verdict=self.agent('editor-visual-final',{'request':'Review the corrected cut against every original finding. Compare the first sheet with the second and inspect the updated plan. Report approved only when every material issue is resolved, no new issue was introduced and each spoken result appears at its correct cue. Return findings for unresolved issues and label minor notes separately.',
+                           'previous':review['findings'],'plan':read(revised/'plan.json'),'checks':checks},[p/'contact.jpg',revised/'contact.jpg'])
+        audio=checks['soundtrack']
+        passed=verdict.get('approved') is True and not audio['silences'] and not audio['clipped_samples']
+        write(p/'comparison.json',dict(verdict,approved=passed,soundtrack=audio))
+        if passed:
+            shutil.copyfile(revised/'plan.json',p/'plan.json')
+            shutil.copyfile(revised/'contact.jpg',p/'contact.jpg')
+        state(p,status='needs_visual_review' if passed else 'quality_blocked',stage='review',winner=2,score=None,
+              message='Corrected cut ready for playback.' if passed else 'Draft ready. Check the remaining findings.')
+
     def finish(self,film,s):
         p=self.path
         timed=film.beats
@@ -963,11 +1161,14 @@ class Run:
     def render(self,film,version):
         p=self.path
         movie=p/f'cut{version}.mp4'
-        if (p/f'checks{version}.json').exists(): return
+        fingerprint=hashlib.sha256((p/f'board{version}.png').read_bytes()).hexdigest()
+        checks=p/f'checks{version}.json'
+        if checks.exists() and read(checks).get('board_sha256')==fingerprint: return
         def progress(i,total):
             self.stage('render',f'Cut {version} · shot {i+1} of {total}')
         film.encode(movie,progress=progress)
         check(p,version)
+        write(checks,dict(read(checks),board_sha256=fingerprint))
     def review(self,version):
         p=self.path
         role='comparison' if version==2 else 'review'

@@ -61,13 +61,17 @@ def produce(folder, beats):
                     'explanation':'clear and deliberate, with a measured tone',
                     'conversational':'expressive and conversational, with a moderate pitch',
                     'invitation':'friendly and confident, with a warm tone'}[delivery]
+        alternate=beat.get('alternate_take',False)
+        if alternate:
+            style_text='conversational and expressive, with crisp consonants, a slight pause around technical words and a distinct change in pitch on the main point'
+            pace='moderate'
         prompt = f"Rohit's voice is {style_text}. He speaks conversational Hindi with an Indian accent at a {pace} speaking rate, close to the microphone, with very clear audio and no background noise."
         cache=folder/f'beat{index}.parler'
         wav=folder/f'beat{index}.wav'
         key=hashlib.sha256(json.dumps([REVISION,beat['speech'],prompt]).encode()).hexdigest()
         if cache.exists() and wav.exists() and cache.read_text()==key:
             continue
-        torch.manual_seed(471+index)
+        torch.manual_seed((947 if alternate else 471)+index)
         style = description(prompt, return_tensors='pt')
         text = tokenizer(beat['speech'], return_tensors='pt')
         with torch.inference_mode():

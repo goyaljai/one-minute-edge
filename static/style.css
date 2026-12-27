@@ -33,6 +33,11 @@ body{font-family:Roboto,Arial,sans-serif;background:radial-gradient(ellipse at t
 .finished #details>button{min-height:44px;padding:12px 16px;color:#c2d9ef}
 .finished #details>button.primary{color:#241b10}
 #preview details audio{width:100%;margin-top:14px}
+.visual-choice{display:flex;align-items:center;gap:12px;margin-top:14px}
+.visual-choice input{width:20px;height:20px;accent-color:#f5a77e}
+.visual-scene{padding:14px 0;border-bottom:1px solid #ffffff22}
+.visual-scene select{width:100%;margin-top:10px;min-height:42px}
+.visual-scene p{font-size:14px;margin:5px 0}
 @media(max-width:750px){
   main{padding-top:18px}
   #panel .finished{grid-template-columns:minmax(0,1fr);gap:0}

@@ -39,7 +39,7 @@ export function AnimatedSubtitle({cues, settings: overrides, canvasHeight}) {
   const page = pages.find(p => p.start <= seconds && seconds < p.end);
   if (!page) return null;
   const words = page.rows.flat();
-  const active = currentWord(words, seconds);
+  const active = settings.highlightWords===false ? -1 : currentWord(words, seconds);
   const {gap, padding, rowHeight, size} = page;
   const radius = settings.borderRadius * scale;
   const duration = Math.max(0, settings.highlightDuration);
@@ -52,6 +52,8 @@ export function AnimatedSubtitle({cues, settings: overrides, canvasHeight}) {
     <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center'}}>
       <div style={{
         position: 'absolute', top: center - (canvasHeight ? top : 0), transform: 'translateY(-50%)',
+        left: settings.horizontalCenter ? settings.horizontalCenter * width : undefined,
+        translate: settings.horizontalCenter ? '-50% 0' : undefined,
         padding, borderRadius: radius, background: settings.backgroundColor, color: settings.textColor,
         fontFamily: settings.fontFamily, fontSize: size, fontWeight: settings.fontWeight,
         boxShadow: `0 ${4 * scale}px ${12 * scale}px rgba(7, 31, 27, 0.15)`,

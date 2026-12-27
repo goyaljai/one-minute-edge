@@ -43,6 +43,17 @@ def listen(movie,window,timeout=150):
         require(heard and 'mtmd batch encoding done' in result.stderr.decode(errors='replace'),'Audio listener did not process the clip')
         return dict(window,heard=heard)
 
+def performance(path, index):
+    """Listen to a whole take, including its ending, independently of the script."""
+    import wave
+    with wave.open(str(path),'rb') as audio:
+        duration=audio.getnframes()/audio.getframerate()
+    digest=hashlib.sha256(path.read_bytes()).hexdigest()
+    cache=path.parent/f'heard-{digest[:16]}.json'
+    if not cache.is_file():
+        save(cache,listen(path,dict(beat=index,start=0,end=duration)))
+    return load(cache)['heard']
+
 def inspect(folder,cut,progress):
     movie=folder/f'cut{cut}.mp4'
     board=folder/'storyboard-cut1.json' if cut==1 and (folder/'storyboard-cut1.json').exists() else folder/'storyboard.json'

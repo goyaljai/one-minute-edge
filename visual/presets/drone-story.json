@@ -1,0 +1,69 @@
+{
+  "beats": [
+    {
+      "title": "Why does a drone spin?",
+      "text": "Four propellers spin clockwise. So why does the drone itself turn counterclockwise?",
+      "speed": 1.0,
+      "screen": "Why does a drone spin?",
+      "label": "Rotation",
+      "prop": "quad",
+      "ids": [
+        "flight"
+      ]
+    },
+    {
+      "title": "The frame twists back",
+      "text": "Watch the frame. Each motor twists a propeller, and the propeller twists the motor back. That push is called reaction torque. With all four turning the same way, those twists add up.",
+      "speed": 1.0,
+      "screen": "The frame twists back",
+      "label": "Torque",
+      "prop": "quad",
+      "ids": [
+        "flight"
+      ]
+    },
+    {
+      "title": "Opposite pairs cancel",
+      "text": "Reverse one diagonal pair. Now two turn clockwise, and two turn counterclockwise. Look at the arrows. At equal torque, the twists cancel.",
+      "speed": 1.0,
+      "screen": "Opposite pairs cancel",
+      "label": "Balance",
+      "prop": "quad",
+      "ids": [
+        "flight"
+      ]
+    },
+    {
+      "title": "Lift without the spin",
+      "text": "But wait. If those twists cancel, why does the drone still rise? All four propellers push air down, so the upward forces add together.",
+      "speed": 1.0,
+      "screen": "Lift without the spin",
+      "label": "Lift",
+      "prop": "quad",
+      "ids": [
+        "flight"
+      ]
+    },
+    {
+      "title": "Lift without the spin",
+      "text": "Lift without the spin.",
+      "speed": 1.0,
+      "screen": "Lift without the spin",
+      "label": "Lift",
+      "prop": "quad",
+      "ids": [
+        "flight"
+      ]
+    }
+  ],
+  "language": "english",
+  "app": "Lift without the spin",
+  "claims": [
+    {
+      "id": "flight",
+      "url": "https://www.grc.nasa.gov/www/k-12/airplane/newton3.html",
+      "support_location": "Newton\u2019s third law",
+      "claim": "Reaction torque and thrust"
+    }
+  ]
+}

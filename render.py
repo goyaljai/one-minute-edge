@@ -15,6 +15,8 @@ def aligned(d,text,zone,size,color='white',minimum=34,max_lines=2):
     x,y,X,Y = zone
     parts=[' '.join(line.split()) for line in text.splitlines() if line.strip()]
     text=' '.join(parts)
+    if len(parts)>1:
+        max_lines=max(max_lines,len(parts))
     face=FONT if all(ord(c) in GLYPHS for c in text) else SYMBOL_FONT
     if face==SYMBOL_FONT:
         require(all(ord(c) in SYMBOL_GLYPHS for c in text),'Missing font glyph')
@@ -79,6 +81,10 @@ def scene_timing(beat):
         indices=scene['pulse_words']
         require(isinstance(indices,list) and 1<=len(indices)<=3,'Invalid pulse cues')
         scene['pulse_at']=[position(i) for i in indices]
+    if 'control' in scene:
+        require(scene.get('mode')=='cards' and 'pulse_at' in scene and 'change_at' in scene,'Missing interactive cues')
+        require(len(scene['rows'])==2 and len(scene.get('rows_after',scene['rows']))==2,'Expected two states')
+        require(scene.get('rows_after')!=scene['rows'] or scene.get('after_screen') or len(scene['pulse_at'])>1,'Action must change the result')
     return scene
 
 def review_frames(beat):
@@ -101,6 +107,7 @@ def review_frames(beat):
     for cue in cues:
         target=start+math.ceil(cue*(end-start)-1e-8)
         frames.update((target-1,target))
+        if cue in scene.get('pulse_at',[]): frames.add(target+4)
     return sorted(n for n in frames if start<=n<end)
 
 def comparison_values(screen):
@@ -132,10 +139,99 @@ def comparison_plate(canvas, values, progress=0):
         else:
             aligned(draw,value,(77,y+12,643,y+174),94,INK,minimum=38)
 
+@lru_cache(maxsize=1)
+def illustrated_poses():
+    """Slice the four authored cels, retaining their shared baseline and mouth anchors."""
+    sheet=Image.open(ROOT/'rig/bit-sheet.png').convert('RGBA')
+    width,height=sheet.width//2,sheet.height//2
+    poses=[]
+    for index,(mx,my) in enumerate(((322,261),(947,260),(301,886),(921,882))):
+        x,y=(index%2)*width,(index//2)*height
+        cel=sheet.crop((x,y,x+width,y+height))
+        # Ignore isolated transparent edge noise when checking the visible bounds.
+        cel.putalpha(cel.getchannel('A').point(lambda value:0 if value<32 else value))
+        poses.append((cel,((mx-x)/width,(my-y)/height)))
+    return poses
+
+@lru_cache(maxsize=64)
+def mouth_shape(viseme,smile):
+    """Draw a curved lip line and a mouth interior, rather than a glowing disc."""
+    w,h={'aa':(18,10),'O':(10,10),'U':(8,7),'E':(18,5),'I':(17,4),'PP':(14,0),'FF':(15,2)}.get(viseme,(15,3))
+    layer=Image.new('RGBA',(240,156))
+    pen=ImageDraw.Draw(layer)
+    def edge(sign):
+        points=[]
+        for x in range(-w*4,w*4+1):
+            u=x/(w*4)
+            curve=1-u*u
+            y=(smile*curve+sign*h*curve**.6)*4
+            points.append((120+x,78+round(y)))
+        return points
+    upper,lower=edge(-1),edge(1)
+    if h:
+        pen.polygon(upper+lower[::-1],fill='#050e1e')
+        if h>=5:
+            pen.line([(x,y+5) for x,y in upper[len(upper)//5:-len(upper)//5]],fill='#fffdf7',width=5)
+        if h>=9:
+            pen.ellipse((100,90,140,109),fill='#fa947e')
+    pen.line(upper,fill='#73ead6',width=7)
+    if h: pen.line(lower,fill='#51bcaf',width=5)
+    return layer.resize((60,39),Image.Resampling.LANCZOS)
+
+def interaction_board(beat,progress):
+    """One control, visible presses and a receipt tied to the same action."""
+    scene=beat['scene']
+    control=scene['control']
+    pulses=scene['pulse_at']
+    require(isinstance(control,str) and 0<len(control)<=16 and 1<=len(pulses)<=3,'Invalid interaction')
+    require(all(a<b for a,b in zip(pulses,pulses[1:])),'Repeated press cue')
+    require(scene['change_at']>=pulses[-1],'Missing outcome after action')
+    changed=progress>=scene['change_at']
+    rows=scene.get('rows_after',scene['rows']) if changed else scene['rows']
+    im=Image.new('RGBA',(280,440))
+    d=ImageDraw.Draw(im)
+    d.rounded_rectangle((2,16,278,418),30,fill='#fffdf7')
+    d.rounded_rectangle((96,28,184,36),4,fill='#b7cbc5')
+    icon=scene.get('icon')
+    if icon:
+        require(icon in ('mug','box','book','chip','phone','timer','chat','target'),'Unknown interaction icon')
+        image=prop_plate(icon)
+        require(image is not None,'Missing interaction icon')
+        image=image.crop(image.getbbox())
+        image.thumbnail((70,68),Image.Resampling.LANCZOS)
+        im.alpha_composite(image,((280-image.width)//2,45))
+    for i,word in enumerate(rows):
+        top=122+i*65
+        accents=scene.get('accents_after' if changed else 'accents')
+        color='#9ae4c5' if changed and word!=scene['rows'][i] else '#e2edea'
+        if accents:
+            palette={'red':'#ffb3a3','blue':'#afdaff','green':'#7be4af','yellow':'#ffda65','gold':GOLD,'mint':'#9ae4c5','neutral':'#e2edea'}
+            require(len(accents)==2 and all(v in palette for v in accents),'Invalid card colors')
+            color=palette[accents[i]]
+        d.rounded_rectangle((12,top,268,top+58),15,fill=color)
+        aligned(d,word,(20,top+3,260,top+55),32,'#173d35',minimum=22)
+    span=(beat['end_frame']-beat['start_frame'])/FPS
+    hits=[(progress-at)*span for at in pulses if progress>=at]
+    pressed=hits and hits[-1]<.22
+    top=281+(5 if pressed else 0)
+    d.rounded_rectangle((22,288,258,358),22,fill='#17493f')
+    d.rounded_rectangle((22,top,258,top+69),22,fill='#f5a77e' if pressed else '#236555')
+    aligned(d,control,(31,top+4,249,top+66),35,INK if pressed else 'white',minimum=25)
+    for index in range(len(pulses)):
+        x=140+38*index-19*(len(pulses)-1)
+        d.rounded_rectangle((x-13,372,x+13,398),6,fill='#236555' if index<len(hits) else '#b7cbc5')
+        if index<len(hits):
+            d.line((x-7,385,x-2,390,x+7,379),fill='white',width=4)
+    if hits and hits[-1]<.4:
+        radius=round(12+hits[-1]*90)
+        d.ellipse((229-radius,313-radius,229+radius,313+radius),outline='#f57b46',width=4)
+        d.ellipse((214,298,244,328),fill='#fffdf7',outline=INK,width=3)
+    return im
+
 def scene_graphic(b,progress,index,second):
     scene=b.get('scene',{})
     mode=scene.get('mode','single')
-    if mode=='single' or progress<scene.get('switch_at',0):
+    if mode=='single' or ('control' not in scene and progress<scene.get('switch_at',0)):
         return graphic(b,progress,index,second)
     im=Image.new('RGBA',(280,440))
     d=ImageDraw.Draw(im)
@@ -157,6 +253,8 @@ def scene_graphic(b,progress,index,second):
             d.line((cx,cy,cx+size*.25*math.sin(angle),cy-size*.25*math.cos(angle)),fill=GOLD,width=5)
     if mode=='cards':
         rows=scene['rows']
+        if 'control' in scene:
+            return interaction_board(b,progress)
         if 'rows_after' in scene and progress>=scene['change_at']:
             rows=scene['rows_after']
         icon=scene.get('icon')
@@ -168,9 +266,15 @@ def scene_graphic(b,progress,index,second):
         require(len(rows)==2 and all(isinstance(row,str) and 0<len(row)<=32 and not re.search(r'\d|\[|\]',row) for row in rows),'Invalid illustrative cards')
         font_size=32 if max(map(len,rows))>18 else 36
         for i,text in enumerate(rows):
+            if i==1 and progress<scene.get('reveal_at',0):
+                continue
             y=93+i*119 if icon else 25+i*155
             height=108 if icon else 137
-            tint='#a5bfcd'
+            tint=('#fffdf7','#f5a77e')[i] if 'reveal_at' in scene else '#a5bfcd'
+            if i==1 and 'reveal_at' in scene:
+                # A short settle follows the spoken reveal, without moving the first row.
+                elapsed=(progress-scene['reveal_at'])*(b['end_frame']-b['start_frame'])/FPS
+                y+=round(14*max(0,1-elapsed/.24)**2)
             tap=False
             if i==1 and 'effects' in b:
                 elapsed=progress*(b['end_frame']-b['start_frame'])/FPS
@@ -247,7 +351,7 @@ def graphic(b,progress,index,second):
         d.rounded_rectangle((x,y+a,X,y+A),r,fill=c)
     plate=prop_plate(p)
     if plate:
-        label=b['label']
+        label=scene.get('after_label',b['label']) if progress>=scene.get('switch_at',2) else b['label']
         if p=='slots' and progress>.65:
             plate=prop_plate('one')
             label='4 bits'
@@ -283,7 +387,19 @@ def graphic(b,progress,index,second):
                 im.alpha_composite(part,(8+dx,56+dy))
             layer_label=scene.get('layer_label')
             if layer_label:
-                aligned(d,layer_label,(5,0,275,46),36,MINT,minimum=30,max_lines=1)
+                im=Image.new('RGBA',(280,440))
+                d=ImageDraw.Draw(im)
+                # Each independently revealed layer gets its own identity.
+                for layer,top in enumerate((24,94)):
+                    visible=layer==0 or progress>=scene.get('reveal_at',.5)
+                    color='#9ae4c5' if visible else '#657485'
+                    d.rounded_rectangle((12,top,268,top+54),16,fill=color)
+                    aligned(d,layer_label if visible else '…',(20,top+1,260,top+53),33,INK,minimum=25,max_lines=1)
+                d.line((140,150,140,180),fill=MINT,width=5)
+                d.polygon([(128,172),(152,172),(140,190)],fill=MINT)
+                d.rounded_rectangle((12,194,268,288),18,fill='#fffdf7')
+                aligned(d,label,(22,196,258,286),36,INK,minimum=23)
+                return im
         if p=='phone':
             # A moving loading indicator gives the opening question a visual payoff.
             for j in range(3):
@@ -353,7 +469,10 @@ def graphic(b,progress,index,second):
             for i in range(3):
                 for j in range(3):
                     rect(66+i*53,-76+j*53,107+i*53,-35+j*53,MINT if (i+j+int(progress*8))%3 else '#258e92',8)
-    aligned(d,label,(4,327,276,436),42 if second else 38,MINT,minimum=26,max_lines=3)
+    if progress>=scene.get('switch_at',2):
+        label=scene.get('after_label',label)
+    if b.get('start_frame') or not b.get('screen'):
+        aligned(d,label,(4,327,276,436),42 if second else 38,MINT,minimum=26,max_lines=3)
     return im
 
 def rate_sensor(canvas,draw,scene,progress,tilt):
@@ -554,8 +673,14 @@ class Film:
         story=load(folder/'story.json') if (folder/'story.json').is_file() else {}
         self.title=story.get('title','')
         self.series=story.get('series','')
+        choices=[name for name in ('night','loft','ridge') if (ROOT/'rig'/(name+'.png')).is_file()]
+        setting=story.get('setting')
+        if setting not in choices:
+            key=story.get('topic',self.title).casefold().encode()
+            setting=choices[hashlib.sha256(key).digest()[0]%len(choices)]
         timing(self.beats)
         for beat in self.beats:
+            beat['setting']=setting
             beat['scene']=scene_timing(beat)
             if 'rows_after' in beat['scene']:
                 require(beat['scene'].get('mode')=='cards' and 'change_at' in beat['scene'],'Missing card change cue')
@@ -565,7 +690,18 @@ class Film:
         self.anchors=load(folder/'anchors.json')
         self.poses=[Image.open(folder/f'pose{i}.png').convert('RGBA') for i in range(10)]
         self.actions=load(ROOT/'rig/action.json') if (ROOT/'rig/action.json').exists() else {}
+        self.illustration=illustrated_poses() if (ROOT/'rig/bit-sheet.png').is_file() else None
         self.base = self.poses[0].getbbox()
+        self.opening_crop=None
+        opening=self.beats[0]
+        if cinema.camera(0,opening,len(self.beats)) in ('macro','insert') and opening['scene'].get('mode','single')=='single':
+            # A stable crop over the whole shot keeps rotating graphics from
+            # changing scale as their silhouette changes.
+            bounds=[scene_graphic(opening,k/12,0,cut==2).getbbox() for k in range(12)]
+            bounds=[box for box in bounds if box]
+            if bounds:
+                self.opening_crop=(max(0,min(box[0] for box in bounds)-9),max(0,min(box[1] for box in bounds)-9),
+                                   min(280,max(box[2] for box in bounds)+9),min(440,max(box[3] for box in bounds)+9))
 
     def frame(self,i,n):
         b=self.beats[i]
@@ -577,7 +713,7 @@ class Film:
         headline=b['screen']
         # A switch can introduce the cards before their contents change.
         if p>=scene.get('change_at',scene.get('switch_at',2)):
-            headline=scene.get('after_screen',scene.get('after_label',headline))
+            headline=scene.get('after_screen',headline)
         values=comparison_values(headline) if scene.get('mode')=='cards' else None
         if values and i==0 and self.title and not scene.get('show_actor'):
             aligned(ImageDraw.Draw(canvas),self.title,(34,45,686,284),66,minimum=38)
@@ -596,20 +732,33 @@ class Film:
                 heading.rounded_rectangle((left,166,left+322,290),20,fill=('#fffdf7','#f5a77e')[pos])
                 aligned(heading,value,(left+10,172,left+312,284),49,INK,minimum=31)
         else:
-            cinema.title(canvas,headline,mode,aligned,font,opening_title=self.title if i==0 else '',series=self.series)
+            opening_title=self.title if i==0 else ''
+            if i==0 and scene.get('mode')=='cards':
+                headline=opening_title or headline
+                opening_title=''
+            cinema.title(canvas,headline,mode,aligned,font,opening_title=opening_title,series=self.series)
         actor,object_layout=cinema.layout(mode,p)
         d=ImageDraw.Draw(canvas)
         if actor:
             cx,cy,size=actor
             poses=b.get('scene',{}).get('poses',[i%6,(i+2)%6])
-            pose=poses[int(p>=scene.get('pose_at',.52))]
+            moment=scene.get('pose_at',scene.get('change_at',scene.get('reveal_at',.52)))
+            pose=poses[int(p>=moment)]
+            if object_layout and p>=moment:
+                pose=1 if mode=='reverse' else 4
             if mode=='presenter' and 'poses' not in scene:
                 pose=3 if p<.52 else 2
+            if i==len(self.beats)-1 and mode=='presenter':
+                cy-=68
+                size=round(size*.83)
             anchor=self.anchors[str(pose)]
             plate=self.poses[pose]
-            if self.actions:
+            if self.illustration:
+                expression=3 if pose in (3,5) else 1 if pose in (0,4) else 2 if pose==1 else 0
+                plate,anchor=self.illustration[expression]
+                size=round(size*(.7 if mode=='presenter' else .84))
+            elif self.actions:
                 # Hold a gesture through the phrase instead of looping it twice per shot.
-                moment=scene.get('pose_at',.52)
                 phase=(p-moment)*(b['end_frame']-b['start_frame'])/FPS
                 step=0 if phase<-.32 else 1 if phase<0 else 3 if phase<.22 else 4
                 if int(elapsed*FPS)%83 in (40,41): step=2
@@ -617,34 +766,50 @@ class Film:
                 anchor=self.actions[key]
                 plate=prop_plate(key)
             actor=plate.resize((size,size),Image.Resampling.BILINEAR)
-            angle=2.8*math.sin(elapsed*2)+1.5*math.sin(4*p)
+            reaction=max(0,1-abs(p-moment)*10)
+            angle=1.2*math.sin(elapsed*2)+2.4*reaction
             if mode=='reverse': angle*=-1
             actor=actor.rotate(angle,resample=Image.Resampling.BILINEAR)
             bbox=actor.getbbox()
-            x=cx-(bbox[0]+bbox[2])//2
-            y=cy-(bbox[1]+bbox[3])//2+int(7*math.sin(elapsed*3.1))
+            x=cx-size//2
+            baseline=cy+round(size*.33)
+            y=baseline-round(size*(578/627 if self.illustration else 448/540))
             require(x+bbox[0]>=10 and x+bbox[2]<=710 and y+bbox[1]>=302 and y+bbox[3]<=938,'Host outside safe area')
             if object_layout:
                 require((x+bbox[2]<=387 if mode=='wide' else x+bbox[0]>=331),'Host outside shot')
+            shadow=cinema.contact_shadow()
+            canvas.paste('#050910',(cx-140,baseline-35,cx+140,baseline+35),shadow)
             canvas.paste(actor,(x,y),actor)
             ax,ay=anchor
             r=math.radians(angle)
             mx=x+size*(.5+(ax-.5)*math.cos(r)+(ay-.5)*math.sin(r))
             my=y+size*(.5+(ay-.5)*math.cos(r)-(ax-.5)*math.sin(r))
             v=next((v['text'] for v in b['visemes'] if v['start']<=t<v['end']),'PP')
-            width,height={'aa':(15,13),'O':(9,11),'U':(7,8),'E':(15,6),'I':(13,7),'PP':(12,2),'FF':(13,3)}.get(v,(12,5))
             scale=size/490
-            width,height=width*scale,height*scale
-            d.ellipse((mx-21*scale,my-15*scale,mx+21*scale,my+15*scale),fill='#101930')
-            d.ellipse((mx-width,my-height,mx+width,my+height),fill=MINT)
-            if height>8: d.ellipse((mx-width+3,my-height+3,mx+width-3,my+height-3),fill='#04111b')
+            smile=4 if b.get('delivery')=='invitation' or i==len(self.beats)-1 else 2
+            if self.illustration:
+                # Keep the drawn smile at rest. During speech, animate the visor
+                # inside the same face anchor, without moving the eyes.
+                scale*=1.25
+                d.ellipse((mx-17*scale,my-10*scale,mx+17*scale,my+11*scale),fill='#061530')
+            lips=mouth_shape(v,smile).resize((round(74*scale),round(48*scale)),Image.Resampling.LANCZOS)
+            lips=lips.rotate(angle,resample=Image.Resampling.BILINEAR)
+            canvas.paste(lips,(round(mx-lips.width/2),round(my-lips.height/2)),lips)
         if object_layout:
             cx,cy,scale=object_layout
             prop=scene_graphic(b,p,i,self.cut==2)
-            prop=prop.resize((int(280*scale),int(440*scale)),Image.Resampling.LANCZOS)
+            if i==0 and self.opening_crop:
+                prop=prop.crop(self.opening_crop)
+                scale=min(620/prop.width,574/prop.height)*(0.95+.05*p)
+            elif scene.get('control') and not actor:
+                scale=1.44
+            prop=prop.resize((int(prop.width*scale),int(prop.height*scale)),Image.Resampling.LANCZOS)
             x,y=cx-prop.width//2,cy-prop.height//2
             require(x>=14 and x+prop.width<=706 and y>=284 and y+prop.height<=965,'Prop outside safe area')
             canvas.paste(prop,(x,y),prop)
+        if i==len(self.beats)-1 and mode=='presenter':
+            d.rounded_rectangle((60,790,660,903),32,fill='#f5a77e')
+            aligned(d,'Download the app',(76,802,644,892),52,'#173d35',minimum=36,max_lines=1)
         if self.subtitles:
             self.subtitles.paste(canvas,n)
         else:
@@ -655,7 +820,7 @@ class Film:
     def board(self):
         out=self.folder
         sheet=Image.new('RGB',(5*270,2*270),INK)
-        for i,pose in enumerate(self.poses):
+        for i,pose in enumerate([plate for plate,_ in self.illustration] if self.illustration else self.poses):
             small=pose.resize((270,270))
             sheet.paste(small,(i%5*270,i//5*270),small)
         sheet.save(out/'character.png')
@@ -693,7 +858,7 @@ class Film:
     def encode(self,output,limit=None,progress=None):
         nframes = limit or self.beats[-1]['end_frame']
         args=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','720x1280','-r',str(FPS),'-i','pipe:0',
-              '-i',str(self.folder/'mix.wav' if (self.folder/'mix.wav').exists() else self.folder/'narration.wav'),'-t',str(nframes/FPS),'-c:v','libx264','-threads','2','-preset','veryfast','-crf','18',
+              '-i',str(self.folder/'master.wav' if (self.folder/'master.wav').exists() else self.folder/'mix.wav' if (self.folder/'mix.wav').exists() else self.folder/'narration.wav'),'-t',str(nframes/FPS),'-c:v','libx264','-threads','2','-preset','veryfast','-crf','18',
               '-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart',str(output)]
         with subprocess.Popen(args,stdin=subprocess.PIPE) as process:
             for i,b in enumerate(self.beats):
@@ -721,7 +886,7 @@ def check(folder,cut):
         lead=load(folder/'mix-check.json')['narration']['lead_in']
     require(.2<=lead<=.4,'Opening narration out of bounds')
     require(abs(len(samples)/RATE-float(v['duration']))<.06,'Truncated audio stream')
-    with wave.open(str(folder/'mix.wav')) as source:
+    with wave.open(str(folder/('master.wav' if (folder/'master.wav').exists() else 'mix.wav'))) as source:
         reference=np.frombuffer(source.readframes(source.getnframes()),dtype='<i2').astype(float)
     duration=min(len(reference),len(samples))
     similarity=float(np.corrcoef(reference[:duration],samples[:duration])[0,1])

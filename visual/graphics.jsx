@@ -1,0 +1,137 @@
+import React from 'react';
+import {useCurrentFrame,interpolate,staticFile} from 'remotion';
+
+const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
+const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
+const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+const label={fontFamily:'Nunito, Arial',fontSize:28,fontWeight:800,fill:ink,textAnchor:'middle'};
+
+function Rotor({x,y,dir,frame}){
+  const spin=dir*frame*12;
+  return <g transform={'translate('+x+' '+y+')'}>
+    <circle r="65" fill="#DDEEE9"/>
+    <path d="M -42 33 A 54 54 0 1 1 51 13" transform={dir<0?'scale(-1 1)':''}
+      fill="none" stroke={dir>0?green:orange} strokeWidth="7" strokeLinecap="round"/>
+    <path d="M 37 6 L 51 25 L 63 1" fill={dir>0?green:orange} transform={dir<0?'scale(-1 1)':''}/>
+    <g transform={'rotate('+spin+')'}>
+      <path d="M -44 -8 Q -21 -20 0 -5 Q 15 12 43 6 Q 18 20 0 6 Q -14 -11 -44 -8Z" fill={ink}/>
+      <ellipse rx="45" ry="6" fill={ink}/>
+    </g>
+    <circle r="9" fill={paper} stroke={ink} strokeWidth="5"/>
+  </g>
+}
+
+export function RotorDiagram({diagram}){
+  const f=useCurrentFrame();
+  const changing=diagram.type==='balance';
+  const cue=diagram.cue??30;
+  const reversed=changing&&f>=cue;
+  const resolved=reversed&&f>=(diagram.resultCue??cue);
+  const turn=changing?0:-Math.min(15,f*.1);
+  const rotors=[[-124,-88],[124,-88],[-124,88],[124,88]];
+  return <svg viewBox="0 0 760 420" width="100%" height="100%" aria-label="Overhead motor diagram">
+    <rect width="760" height="420" rx="28" fill={paper}/>
+    <g transform={'translate(235 205) rotate('+turn+')'}>
+      <path d="M -124 -88 L 124 88 M 124 -88 L -124 88" stroke={ink} strokeWidth="23" strokeLinecap="round"/>
+      <rect x="-48" y="-35" width="96" height="70" rx="15" fill={ink}/>
+      <path d="M -13 8 L 0 -13 L 13 8" stroke="#63E0D1" strokeWidth="6" fill="none"/>
+      {rotors.map(([x,y],i)=><Rotor key={i} x={x} y={y} dir={reversed&&[0,3].includes(i)?-1:1} frame={f}/>)}
+    </g>
+    <rect x="460" y="52" width="268" height="316" rx="22" fill="#EEF3EF"/>
+    <text {...label} x="594" y="103" fontSize={Math.min(32,410/diagram.labels[0].length)}>{diagram.labels[0]}</text>
+    {[-1,1].map((dir,i)=><g key={dir} transform={'translate('+(i===0?531:657)+' 200) scale('+dir+' 1)'}>
+      <path d="M -39 18 A 43 43 0 1 1 39 18" stroke={i===0?orange:green} fill="none" strokeWidth="8" strokeLinecap="round"/>
+      <path d="M 23 8 L 37 32 L 54 10" fill={i===0?orange:green}/>
+    </g>)}
+    <text {...label} x="531" y="271" fontSize="30">{reversed?'Pair A':'Frame'}</text>
+    <text {...label} x="657" y="271" fontSize="30">{reversed?'Pair B':'Rotors'}</text>
+    <text {...label} x="594" y="326" fontSize="29" fill={resolved?green:orange}>{resolved?diagram.labels[2]:reversed?'Equal torque?':diagram.labels[1]}</text>
+  </svg>
+}
+
+export function LiftDiagram({diagram}){
+  const f=useCurrentFrame();
+  const rise=ease(f,diagram.cue,diagram.cue+56);
+  const y=190-75*rise;
+  return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect width="760" height="420" rx="28" fill={paper}/>
+    <g transform={'translate(0 '+y+')'}>
+      <path d="M 155 30 L 605 30 M 295 30 L 273 76 L 307 76 M 465 30 L 487 76 L 453 76" stroke={ink} strokeWidth="14" strokeLinecap="round" fill="none"/>
+      <rect x="300" y="0" width="160" height="62" rx="24" fill={ink}/>
+      <circle cx="380" cy="31" r="16" fill="#57E8F1"/>
+      {[172,588].map(x=><g key={x}>
+        <rect x={x-26} y="-4" width="52" height="48" rx="10" fill={ink}/>
+        <ellipse cx={x} cy="-10" rx={98+8*Math.sin(f*.7)} ry="7" fill={green}/>
+        {[0,1,2].map(k=><path key={k} d={'M '+(x-47+k*47)+' 65 v 58 l -9 -12 m 9 12 l 9 -12'} stroke={green} strokeWidth="6" fill="none" opacity={.7+.25*Math.sin(f*.14-k)}/>)}
+      </g>)}
+      <path d="M 380 -19 V -79 l -14 15 M 380 -79 l 14 15" fill="none" stroke={orange} strokeWidth="9" strokeLinecap="round" opacity={rise}/>
+      <text {...label} x="470" y="-53" fill={orange} opacity={rise}>{diagram.labels[1]}</text>
+      <text {...label} x="380" y="134" fill={green}>{diagram.labels[0]}</text>
+    </g>
+    <path d="M 65 364 H 695" stroke="#B9C9C8" strokeWidth="3"/>
+    <ellipse cx="380" cy="365" rx={168-55*rise} ry="9" fill="#13293a" opacity={.2-.12*rise}/>
+  </svg>
+}
+
+export function ComparisonBoard({diagram}){
+  const f=useCurrentFrame();
+  const changed=f>=(diagram.cue??0);
+  const rows=diagram.final&&f>=diagram.finalCue?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
+  const accents=changed&&diagram.afterAccents?diagram.afterAccents:diagram.accents;
+  const hits=(diagram.presses??[]).filter(frame=>frame<=f);
+  const active=hits.length>0&&f-hits.at(-1)<7;
+  const top=diagram.icon?114:24;
+  const height=((diagram.control?306:401)-top)/rows.length;
+  const paired=diagram.layout==='pair'&&rows.length===2&&!diagram.control;
+  return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect width="760" height="420" rx="28" fill={paper}/>
+    {!paired&&diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="307" y="18" width="146" height="92"/>}
+    {rows.map((row,index)=>{
+      const y=top+height*index;
+      const lines=row.split('\n');
+      const size=Math.min(40,1030/Math.max(...lines.map(line=>line.length)),(height-14)/(1.12*lines.length));
+      const fill=surfaces[accents?.[index]]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
+      if(paired){
+        const x=28+index*360;
+        const parts=row.split(/\s*•\s*|\n/);
+        return <g key={index} transform={'translate('+x+' 24)'}>
+          <rect width="344" height="372" rx="26" fill={fill}/>
+          {diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="90" y="26" width="164" height="140"/>}
+          {parts.map((text,i)=><text key={i} {...label} x="172" y={diagram.icon?244+(i-(parts.length-1)/2)*48:198+(i-(parts.length-1)/2)*48} fontSize={Math.min(38,480/text.length)}>{text}</text>)}
+        </g>;
+      }
+      return <g key={index}>
+        <rect x="40" y={y} width="680" height={height-10} rx="22" fill={fill}/>
+        {lines.map((line,i)=><text key={i} {...label} x="380" y={y+(height-10)/2+size*(.35+(i-(lines.length-1)/2)*1.12)} fontSize={size}>{line}</text>)}
+      </g>;
+    })}
+    {diagram.control&&<g>
+      <rect x="198" y={active?334:326} width="364" height="72" rx="23" fill={active?'#F5A77E':'#1B6252'}/>
+      <text {...label} fill={active?ink:paper} x="380" y={active?381:373} fontSize="35">{diagram.control}</text>
+      {hits.map((hit,i)=><circle key={hit} cx={585+i*35} cy="363" r="10" fill={green}/>)}
+      {active&&<circle cx="516" cy="361" r={12+4*(f-hits.at(-1))} fill="none" stroke={ink} strokeWidth="4"/>}
+    </g>}
+  </svg>
+}
+
+export function Diagram({diagram}){
+  const f=useCurrentFrame();
+  if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram}/>;
+  if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
+  if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;
+  const labels=diagram.labels;
+  const count=Math.max(1,labels.length);
+  const step=680/count;
+  return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect width="760" height="420" rx="28" fill={paper}/>
+    {labels.map((name,i)=>{
+      const x=40+step*(i+.5);
+      const p=ease(f,(diagram.cue??0)+i*12,(diagram.cue??0)+i*12+10);
+      return <g key={i} opacity={p} transform={'translate(0 '+(1-p)*15+')'}>
+        {i>0&&<path d={'M '+(x-step*.58)+' 210 h 24 l -8 -7 m 8 7 l -8 7'} stroke={green} strokeWidth="5" fill="none"/>}
+        <rect x={x-step*.4} y="148" width={step*.8} height="124" rx="16" fill={i===labels.length-1?'#F5A77E':'#DDEEE9'}/>
+        <text {...label} x={x} y="219" fontSize={Math.min(30,(step*.68)/Math.max(1,name.length)*1.7)}>{name}</text>
+      </g>
+    })}
+  </svg>
+}

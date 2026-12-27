@@ -116,6 +116,13 @@ def voice_sample():
     if voice_status()['status']!='ready': abort(404)
     return send_file(DATA/'audition/beat0.wav')
 
+@app.get('/api/voice/compare/<voice>')
+def comparable_voice_sample(voice):
+    if voice not in ('indic','rohit'): abort(404)
+    path=DATA/'voice-study'/voice/'beat0.wav'
+    if not path.is_file(): abort(404)
+    return send_file(path)
+
 @app.get('/')
 def index():
     return send_file(ROOT/'static/index.html')
@@ -179,6 +186,22 @@ def create():
         sources=clean('sources',12000),references=clean('references',2000),target_seconds=50,
         answers={},documents=[],assumptions=[],version=1)
     if packet['lane'] not in ['Auto','Build','Get Hired','Level Up']: abort(400)
+    visual=clean('visual',16)
+    if visual not in ('','editorial','reel'): abort(400)
+    if visual: packet['visual']=visual
+    production=clean('voice_production',16)
+    if production:
+        if production!='master' or voice not in ('rohit','indic'): abort(400)
+        dictionary={}
+        for line in clean('pronunciation',1200).splitlines():
+            if not line.strip(): continue
+            term,sep,spoken=line.partition('=')
+            term,spoken=term.strip(),spoken.strip()
+            if not sep or not term or not spoken or len(term)>60 or len(spoken)>90 or not re.fullmatch(r'[\u0900-\u097f .,!?"\-]+',spoken): abort(400)
+            dictionary[term]=spoken
+        profile=clean('voice_profile',20,'balanced')
+        if profile not in ('balanced','gentle','deess'): abort(400)
+        packet['voice_production']={'profile':{'compress':profile!='gentle','deess':profile=='deess'},'dictionary':dictionary}
     for file in request.files.getlist('files'):
         if not file.filename: continue
         if len(packet['documents'])>=4 or Path(file.filename).suffix.lower() not in ('.txt','.md'): abort(400)
@@ -195,6 +218,7 @@ def create():
         packet['run_id']=id
         write(path/'packet.json',packet)
         info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[])
+        if visual: info['visual']=visual
         write(path/'state.json',info)
     return info,201
 
@@ -277,6 +301,31 @@ def action(id,action):
     p=runpath(id)
     with locked():
         info=read(p/'state.json')
+        if action=='visual':
+            if info['status'] not in TERMINAL or not (p/'storyboard.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
+            body=request.get_json(silent=True) or {}
+            overrides=body.get('environments',{}) if isinstance(body,dict) else None
+            mode=body.get('format',info.get('visual','editorial')) if isinstance(body,dict) else None
+            if mode not in ('editorial','reel'): abort(400)
+            if not isinstance(overrides,dict) or any(not index.isdigit() or int(index)>=len(read(p/'storyboard.json')) or value not in ('studio','stage','lab') for index,value in overrides.items()): abort(400)
+            new_id=secrets.token_hex(16)
+            target=RUNS/new_id
+            target.mkdir(mode=0o700)
+            try:
+                for name in ('story.json','storyboard.json','mix.wav','master.wav','speech-check.json','timing.json','narration-review.json','research.json','plan.json','narration.mp3','voice-production.json','voice.json'):
+                    if (p/name).is_file(): shutil.copyfile(p/name,target/name)
+                if (p/'voice-production.json').is_file():
+                    for item in read(p/'voice-production.json')['sections']:
+                        name=f"beat{item['index']}.wav"
+                        shutil.copyfile(p/name,target/name)
+                write(target/'packet.json',dict(read(p/'packet.json'),run_id=new_id,visual=mode))
+                write(target/'visual-overrides.json',overrides)
+                result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
+                write(target/'state.json',result)
+                return result,201
+            except Exception:
+                shutil.rmtree(target)
+                raise
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}
@@ -291,6 +340,11 @@ def action(id,action):
             return queue_revision(p,info,True,'Open on the surprising result. Keep effective scenes and preserve any explicitly requested title.',remake=True)
         opening=action=='opening' and info['status'] in ('needs_visual_review','approved')
         if (opening or action=='improve' and info['status']=='quality_blocked') and (p/'review.json').is_file():
+            if not opening and (p/'visual-overrides.json').is_file() and not (p/'cut2.mp4').exists():
+                info.pop('production_started',None)
+                info.update(status='queued',stage='editor',message='Repairing the visual plan',updated=time.time())
+                write(p/'state.json',info)
+                return info
             notes=''
             if opening:
                 body=request.get_json(silent=True)
@@ -334,10 +388,18 @@ def detail(id):
         latest_revision=read(revision/'state.json')
         if latest_revision['status']=='running':
             info['revision_message']='Cut 3 · '+latest_revision['message']
-    if info['status']=='running' and info['stage']=='audio' and info.get('voice')=='rohit' and (p/'lines.json').exists():
+    if info['status']=='running' and info['stage']=='render' and info.get('visual'):
+        revision=p/'visual-revision'
+        progress=(revision if revision.is_dir() else p)/'render-progress.json'
+        if progress.is_file():
+            frame=read(progress)
+            label='Cut 2' if revision.is_dir() else frame['mode'].title()
+            info['message']=f"{label} · {frame['renderedFrames']} of {frame['total']} frames"
+    if info['status']=='running' and info['stage']=='audio' and info.get('voice') in ('rohit','indic') and (p/'lines.json').exists():
         lines=read(p/'lines.json')
-        completed=sum((p/f'beat{i}.parler').is_file() and (p/f'beat{i}.wav').is_file() for i in range(len(lines)))
-        info['message']=f'Rohit · {completed} of {len(lines)} lines recorded' if completed<len(lines) else 'Checking speech and timing'
+        name,suffix=('Rohit','parler') if info['voice']=='rohit' else ('IndicF5','indic')
+        completed=sum((p/f'beat{i}.{suffix}').is_file() and (p/f'beat{i}.wav').is_file() for i in range(len(lines)))
+        info['message']=f'{name} · {completed} of {len(lines)} lines recorded' if completed<len(lines) else 'Checking speech and timing'
     for label,name in [('story','story.json'),('research','research-repair.json' if (p/'research-repair.json').exists() else 'research.json'),('plan','audience.json'),('review','review.json'),('comparison','comparison.json'),('checks','checks1.json'),('speech','speech-check.json'),('editor','editor.json')]:
         if (p/name).exists(): info[label]=read(p/name)
     if info.get('winner')==2 and (p/'checks2.json').is_file():
@@ -346,12 +408,22 @@ def detail(id):
         if (p/name).is_file(): info[label]=read(p/name)
     if (p/'review-verification.json').is_file():
         info['verification']=read(p/'review-verification.json')
+    if (p/'rejected-repair.json').is_file():
+        info['rejected_repair']=read(p/'rejected-repair.json')
+    if (p/'plan.json').is_file():
+        info['visual_plan']=read(p/'plan.json')
+    if (p/'voice-production.json').is_file():
+        info['voice_production']=read(p/'voice-production.json')
     revisions=[p/(name+'.json') for name in ('editor-board','editor-repair','editor-final','editor-recheck')]
     latest=max((path for path in revisions if path.is_file()),key=lambda path:path.stat().st_mtime_ns,default=None)
     if latest:
         info['latest_editor']=read(latest)
     names=['cut1.mp4','cut2.mp4','narration.mp3','board1.png','board2.png','performance.mp4','character.png','subtitles.srt','storyboard.json','speech-check.json','checks1.json','checks2.json','review.json','comparison.json','research.json','story.json','voice.json','job.log','timing.json','audio.json','audio-direction.json','both.zip','frame-manifest1.json','frame-manifest2.json']
     names.extend(('narration-review.json','listening-review.json','listening1.json','listening2.json'))
+    names.extend(('plan.json','preview.mp4','contact.jpg'))
+    if info.get('voice_production'):
+        names.extend(['master.wav','voice-production.json'])
+        names.extend(item['raw'] for item in info['voice_production']['sections'])
     if (p/'checks3.json').exists():
         names.extend(('cut3.mp4','checks3.json','board3.png','review3.json','narration3.mp3','cuts.zip'))
         info['checks']=read(p/'checks3.json')

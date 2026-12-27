@@ -166,6 +166,7 @@ def mixed_timing(folder,beats):
             previous=load(cache)
             segment=previous['segment']
             if previous['audio']==key and segment['expected']==beat['speech'] and segment['display']==beat['text']:
+                beat['timing_quality']='estimated' if segment.get('timing') else 'aligned'
                 reports.append(segment)
                 continue
         if stt is None:
@@ -200,6 +201,7 @@ def mixed_timing(folder,beats):
             positions=np.linspace(0,len(active)-1,len(roman)+1)
             times=np.interp(positions,np.arange(len(active)),active)/FPS
             reports[-1]['timing']='Approximate speech timing from the audio envelope'
+        beat['timing_quality']='estimated' if reports[-1].get('timing') else 'aligned'
         meta={'words':roman,'wtimes':(times[:-1]*1000).tolist(),'wdurations':(np.diff(times)*1000).tolist(),
               'visemes':shapes,'vtimes':[j*1000/FPS for j in range(len(shapes))],
               'vdurations':[1000/FPS]*len(shapes),'phonemes':[None]*len(shapes)}
@@ -207,6 +209,15 @@ def mixed_timing(folder,beats):
         save(cache,dict(audio=key,segment=reports[-1]))
     save(folder/'speech-check.json',{'language':'hi-en','segments':reports,'differences':[],'verified':False})
     return reports
+
+def alternate_recording(folder, beat, index):
+    """Generate a second performance in isolation. Never overwrite the first take."""
+    target=folder/'takes'/str(index)
+    target.mkdir(parents=True,exist_ok=True)
+    line=dict(beat,alternate_take=True)
+    save(target/'lines.json',[line])
+    command(ROOT/'parler-venv/bin/python',ROOT/'parler.py',target,timeout=300)
+    return target,mixed_timing(target,[line])[0]
 
 def display_words(words, pronunciations):
     """Map each visible token to the original speech span before splitting captions."""
@@ -401,6 +412,11 @@ def finish_timing(folder,story):
     changed=False
     for beat in beats:
         scene=beat.get('scene',{})
+        if scene.get('control'):
+            events=[dict(type='tap',word=i) for i in scene['pulse_words']]
+            beat['effects']=events
+            changed=True
+            continue
         cues=[scene[k] for k in ('switch_word','change_word','reveal_word') if k in scene]
         if len(cues)==1 and len(beat.get('effects',[]))==1:
             index=cues[0]

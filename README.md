@@ -2,6 +2,8 @@
 
 **Turn a technical question into a short, narrated explainer.** Give Studio a topic, choose a voice, and watch the agents build a vertical MP4. A script critic checks the claim, a director stages the demonstration, and a reviewer can request a second cut.
 
+The optional [Reel and landscape renderer](visual/README.md) uses Remotion, local artwork and the same timed storyboard. The [voice production workflow](narration/README.md) adds per-project pronunciation controls, matched Hinglish auditions and a separate mastered recording.
+
 <p align="center">
   <img src="docs/opening.jpg" width="245" alt="Bit points at a green completion alert alongside the actual and estimated training times">
   <img src="docs/payoff.jpg" width="245" alt="A duplicate run ID reveals a missing configuration">

@@ -1,0 +1,56 @@
+[
+  {
+    "text": "Android app mein AI chal raha hai. Lekin reply aane mein teen second kyun lag rahe hain?",
+    "speech": "एंड्रॉइड ऐप में ए आई चल रहा है। लेकिन रिप्लाई आने में तीन सेकंड क्यों लग रहे हैं?",
+    "speed": 1,
+    "delivery": "question"
+  },
+  {
+    "text": "Kotlin mein ek timer lagao. Button dabate hi clock shuru karo, aur pehla token milte hi rok do.",
+    "speech": "कॉटलिन में एक टाइमर लगाओ। बटन दबाते ही क्लॉक शुरू करो, और पहला टोकन मिलते ही रोक दो।",
+    "speed": 1,
+    "delivery": "conversational"
+  },
+  {
+    "text": "Jetpack Compose mein loading indicator dikh sakta hai, par isse model ki speed pata nahi chalti.",
+    "speech": "जेटपैक कंपोज़ में लोडिंग इंडिकेटर दिख सकता है, पर इससे मॉडल की स्पीड पता नहीं चलती।",
+    "speed": 1,
+    "delivery": "conversational"
+  },
+  {
+    "text": "Ab isi phone par wahi prompt dobara bhejo. Pehle test mein 3 seconds lage. Doosre mein sirf 1 second.",
+    "speech": "अब इसी फ़ोन पर वही प्रॉम्प्ट दोबारा भेजो। पहले टेस्ट में तीन सेकंड लगे। दूसरे में सिर्फ़ एक सेकंड।",
+    "speed": 1,
+    "delivery": "conversational"
+  },
+  {
+    "text": "Ye farq kahan se aaya? Ho sakta hai pehli baar model memory mein load ho raha tha.",
+    "speech": "ये फ़र्क कहाँ से आया? हो सकता है पहली बार मॉडल मेमरी में लोड हो रहा था।",
+    "speed": 1,
+    "delivery": "conversational"
+  },
+  {
+    "text": "Ek chhota LLM bhi dheere jawab de sakta hai. RAM mein fit hona aur tez chalna alag baatein hain.",
+    "speech": "एक छोटा एल एल एम भी धीरे जवाब दे सकता है। रैम में फिट होना और तेज़ चलना अलग बातें हैं।",
+    "speed": 1,
+    "delivery": "conversational"
+  },
+  {
+    "text": "Isliye dono tests ke liye same settings rakho. Phone ka temperature bhi note karo.",
+    "speech": "इसलिए दोनों टेस्ट के लिए सेम सेटिंग्स रखो। फ़ोन का टेम्परेचर भी नोट करो।",
+    "speed": 1,
+    "delivery": "conversational"
+  },
+  {
+    "text": "Ab ek aur sawaal. Agar pehla token jaldi aaya, toh kya poora jawab bhi jaldi aayega?",
+    "speech": "अब एक और सवाल। अगर पहला टोकन जल्दी आया, तो क्या पूरा जवाब भी जल्दी आएगा?",
+    "speed": 1,
+    "delivery": "question"
+  },
+  {
+    "text": "Agli baar dono timings compare karo. Tumhe pata chalega ki user asal mein kahan wait kar raha hai.",
+    "speech": "अगली बार दोनों टाइमिंग्स कंपेयर करो। तुम्हें पता चलेगा कि यूज़र असल में कहाँ वेट कर रहा है।",
+    "speed": 1,
+    "delivery": "conversational"
+  }
+]
