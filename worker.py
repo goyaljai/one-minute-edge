@@ -1277,18 +1277,21 @@ class Run:
         request['headlines']='A scene can have three headings. Keep title and afterTitle for the setup and rule. For a later outcome, set finalTitle and finalTitleWord, the zero-based word index for that outcome. Keep the rule visible until the outcome, then replace it with the actual result. Do not move the approved rule cue.'
         request['timing']='Use titleWord independently for the headline change. On a comparison, before is an optional array of initial rows, replaced by labels at beforeWord, after at changeWord and final at finalWord. On a timed process, before is one short setup string, visible from beforeWord until the first step. Use stepWords for the process itself. Keep finalAccents explicit when a status changes. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence.'
         request['timing']+=' Each word_cues entry lists [index, word, absolute frame]. Match the requested frame against this table. A question ending in ? is not the onset of its answer. If a finding names the correct frame but supplies a conflicting index, use the index for that frame.'
-        for attempt in range(2):
+        for attempt in range(3):
             images=[p/'contact.jpg'] if (p/'contact.jpg').exists() else []
             try:
-                response=self.agent(role if not attempt else role+'-retry',request,images)
+                name=role+('', '-retry', '-layout')[attempt]
+                if attempt==2:
+                    request['validation_error']='A description or empty array cannot be rendered. Return executable repairs for the named shots using existing fields. A surface replacement is valid even when the source diagram has an icon. It replaces the icon with a readable board. Keep controls and routes unchanged.'
+                response=self.agent(name,request,images)
             except Block as error:
-                if attempt: raise
+                if attempt==2: raise
                 request['validation_error']='Recheck the allowed fields and address all findings. The previous proposal was blocked: '+str(error)[:500]
                 continue
             result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(response['repairs']).encode(),cwd=ROOT,capture_output=True,timeout=20)
             if not result.returncode: break
             warning=result.stderr.decode(errors='replace')[:1800]
-            if attempt: raise ValueError(warning)
+            if attempt==2: raise ValueError(warning)
             request.update(previous=response['repairs'],validation_error=warning)
     def repair_editorial(self,review):
         """Review one targeted new cut against the original, preserving its voice and evidence."""
