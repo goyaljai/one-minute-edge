@@ -74,6 +74,12 @@ test('flight stages use the spoken switch and retain the physical view',()=>{
   const slowed=revise(fromStoryboard([beat]),[{shot:0,flight:'spin',afterFlight:'slow',switchWord:1}]);
   assert.equal(slowed.scenes[0].diagram.afterFlight,'slow');
   assert.equal(slowed.scenes[0].diagram.cue,15);
+  const original=fromStoryboard([beat]);
+  const testRoll=revise(original,[{shot:0,flight:'gust',afterFlight:'roll',switchWord:0,
+    challenge:{word:1,side:'left',answerWord:2}}]);
+  assert.deepEqual(testRoll.scenes[0].diagram.challenge,{frame:15,side:'left',answer:30});
+  assert.throws(()=>revise(original,[{shot:0,challenge:{word:1,side:'left',answerWord:2}}]));
+  assert.equal(revise(original,[{shot:0,flight:'assembly',afterFlight:'lift',diagonalWord:1}]).scenes[0].diagram.diagonalCue,15);
   assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,flight:'unsupported'}]));
   beat.scene.switch_word=99;
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.afterFlight,undefined);

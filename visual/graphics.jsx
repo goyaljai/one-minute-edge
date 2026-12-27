@@ -34,17 +34,22 @@ function FlightDiagram({diagram}){
   const side=['lift','roll','gust','controller'].includes(phase);
   const slowing=phase==='slow';
   const spinning=phase==='spin'||slowing;
-  const angle=spinning?-24*t*(slowing?.55:1):phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
+  const challenge=diagram.challenge;
+  const asking=challenge&&frame>=challenge.frame;
+  const answer=asking&&frame>=challenge.answer;
+  const angle=asking?(challenge.side==='left'?-12:12)*ease(frame,challenge.frame,challenge.frame+6):
+    spinning?-24*t*(slowing?.55:1):phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:phase==='roll'?12*(1-ease(t,0,.65)):0;
   const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
-  const caption=diagram.labels[changed?1:0];
+  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):diagram.labels[changed?1:0];
   return <svg width="100%" height="100%" viewBox="0 0 760 420" aria-label={caption}>
     <rect width="760" height="420" rx="28" fill="#132C36"/>
     <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
       <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
       {hubs.map(([x,y],i)=>{
         const clockwise=spinning||i===0||i===3;
-        const speed=slowing?5:phase==='roll'&&x>0?16:10;
+        const low=asking?(challenge.side==='left'?x<0:x>0):x>0;
+        const speed=slowing?5:phase==='roll'&&low&&(!asking||answer)?16:10;
         const turn=phase==='assembly'?0:elapsed*speed*(clockwise?1:-1);
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>
@@ -52,7 +57,8 @@ function FlightDiagram({diagram}){
           {!side&&phase!=='assembly'&&<g transform={clockwise?'':'scale(-1 1)'}>
             <path d="M -52 16 A 54 54 0 1 1 53 12 L 43 3 M 53 12 L 63 2" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"/>
           </g>}
-          {side&&x>0&&['controller','roll'].includes(phase)&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
+          {side&&low&&(!asking||answer)&&['controller','roll'].includes(phase)&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
+          {phase==='assembly'&&frame>=diagram.diagonalCue&&!clockwise&&<circle r="57" stroke="#8AE2D4" strokeWidth="5" fill="none"/>}
           {phase==='motor'&&i===0&&<circle r="65" fill="none" stroke="#FFDA8A" strokeWidth="5"/>}
         </g>;
       })}

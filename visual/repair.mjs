@@ -12,7 +12,7 @@ export function revise(original, repairs) {
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
-    allowed.push('flight','afterFlight','switchWord');
+    allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -34,6 +34,11 @@ export function revise(original, repairs) {
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
+    if(fix.diagonalWord!==undefined)diagram.diagonalCue=at(fix.diagonalWord);
+    if(fix.challenge){
+      const {word,side,answerWord}=fix.challenge;
+      diagram.challenge={frame:at(word),side,answer:at(answerWord)};
+    }
     if(fix.flight!==undefined||fix.afterFlight!==undefined||fix.switchWord!==undefined){
       if(!['rotors','balance','lift'].includes(diagram?.type))throw Error('A flight repair needs a rotor diagram');
       if(fix.flight!==undefined)diagram.flight=fix.flight;

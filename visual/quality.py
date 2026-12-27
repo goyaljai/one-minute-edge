@@ -54,6 +54,8 @@ def inspect(folder, filename='final.mp4'):
         route=diagram.get('route',{})
         cues.extend([route.get('send'),route.get('reply')])
         cues.extend(step['frame'] for step in diagram.get('steps',[]))
+        challenge=diagram.get('challenge',{})
+        cues.extend([diagram.get('diagonalCue'),challenge.get('frame'),challenge.get('answer')])
         for cue in cues:
             if cue is not None and 0<cue<duration: boundaries.add(start+cue)
         start+=duration

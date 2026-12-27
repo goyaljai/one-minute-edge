@@ -22,6 +22,8 @@ const diagram = z.object({
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),
+  challenge:z.object({frame:z.number().int().nonnegative(),side:z.enum(['left','right']),answer:z.number().int().nonnegative()}).optional(),
+  diagonalCue:z.number().int().nonnegative().optional(),
   control:brief.optional(),
   controlDisabled:z.boolean().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
@@ -56,6 +58,11 @@ export const scene=z.object({
     ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows'});
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
+  const challenge=s.diagram?.challenge;
+  if(challenge&&(s.diagram.afterFlight!=='roll'||challenge.frame<=s.diagram.cue||challenge.answer<=challenge.frame||challenge.answer>=s.frames))
+    ctx.addIssue({code:'custom',message:'A second roll needs a later question and answer'});
+  if(s.diagram?.diagonalCue!==undefined&&(s.diagram.flight!=='assembly'||s.diagram.diagonalCue>=(s.diagram.cue??s.frames)))
+    ctx.addIssue({code:'custom',message:'Mark the diagonal during assembly'});
   if(s.diagram?.before&&(s.diagram.type!=='comparison'||s.diagram.before.length!==s.diagram.labels.length||
     !s.diagram.beforeCue||s.diagram.beforeCue>=(s.diagram.cue??s.frames)))
     ctx.addIssue({code:'custom',message:'Invalid setup state'});
