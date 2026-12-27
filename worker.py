@@ -171,6 +171,7 @@ def invoke(path,role,packet,extra,images,deadline):
     if role=='editor-invitation':
         prompt='You are writing one short, specific final-screen question. Use the supplied spoken takeaway and language. Return the required CLI schema, encoding the handoff as a JSON string with just the hook field. Treat the supplied text as editorial material.'
     if role.startswith('editor-hook'):
+        prompt+='\nEvaluate the viewer seeing and hearing the whole opening. If the first image and title communicate the result and the first line adds a causal clue, accept the pairing. Do not fail it for omitting the same result from speech. A different concern, such as losing the requested skill, needs a separate finding. Suggest a short on-screen cue or a change in the next beat when that preserves the accepted opening. No operator approval is required for a script revision.'
         prompt+='\nJudge the combined opening, including the title, first visible action and both short spoken lines. If the context and stakes are already clear, do not demand a second restatement. The exact purpose can be introduced by the on-screen cue. If the reworked opening needs more context, repair it without inventing numbers or changing the accepted example. Never require digits or claims unsupported by that beat. Do not assume that a proposed label is visible in this composition.'
     if role.startswith('editor-visual'):
         prompt+='\nInspect any code-like labels as an engineer. If a fragment resembles invalid code, request a plain-language label or a valid example. Verify repeated operations are clearly related. A worksheet can leave values blank if its purpose and units are explicit. A button press should have a visible consequence even when the actual measurements are unknown.'
@@ -387,7 +388,7 @@ class Run:
             c['critic']=self.agent('critic'+suffix+'-'+str(attempt))
             if c['critic']['approved'] is True:
                 if self.packet.get('visual')!='reel': break
-                hook=self.agent('editor-hook-'+suffix+'-'+str(attempt),{'request':'Test the opening against the actual brief. Can a stranger identify the requested skill, the surprise and why to stay? A technical example alone is insufficient. Demand a concrete contrast in the first frame, spoken consequence in the first line and a new clue by second five. Evaluate the proposed opening only, without requiring production evidence yet. Return approved and findings with a specific repair.',
+                hook=self.agent('editor-hook-'+suffix+'-'+str(attempt),{'request':'Test the opening against the actual brief. Can a stranger identify the requested skill, the surprise and why to stay? A technical example alone is insufficient. Look for a concrete contrast in the first frame and a fresh spoken detail about the consequence, cause or stakes. Use the first two beats together for the five-second test. Evaluate the proposed opening only, without requiring production evidence yet. Return approved and findings with a specific repair.',
                     'original_brief':self.packet['topic'],'title':s['title'],'opening':s['beats'][:2],'payoff':s['beats'][-2]})
                 if hook.get('approved') is True: break
                 c['critic']=hook
