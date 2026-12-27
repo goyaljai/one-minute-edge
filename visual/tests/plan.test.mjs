@@ -59,6 +59,13 @@ test('plural acronyms retain the complete spoken time under the original spellin
   assert.deepEqual(timing.wtimes,[10,120]);
   assert.deepEqual(timing.wdurations,[110,120]);
 });
+test('unpronounceable capital letter groups keep the original code spelling',()=>{
+  assert.equal(spokenEnglish('Run SET NX. Then use a URL.'),'Run SET N X. Then use a URL.');
+  const timing={words:['N ','X.'],wtimes:[0,140],wdurations:[140,null]};
+  restoreDisplay(timing,'NX.');
+  assert.deepEqual(timing.words,['NX.']);
+  assert.deepEqual(timing.wdurations,[null]);
+});
 test('same storyboard supports both output sizes and rejects invalid ratios',()=>{
   assert.equal(plan.parse(demo).scenes.reduce((n,s)=>n+s.frames,0),900);
   assert.equal(plan.parse({...demo,width:1080,height:1920}).scenes.length,4);
