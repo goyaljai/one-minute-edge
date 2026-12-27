@@ -67,6 +67,8 @@ The worker processes one job at a time. The configured budget is 45 minutes per 
 
 For an existing Hinglish Reel, open **Remake from the brief** and select **Remake in US English with Eric**. This creates a linked run with new narration and captions. The previous cut stays available during production. The authenticated remake endpoint accepts `{"language":"english"}` for a queued or completed visual job. Omitting the language on a completed job retains its voice.
 
+On a finished Reel, **Match the opening to this topic** applies the current portrait library to the opening while retaining the reviewed audio and scene choices. The authenticated visual endpoint accepts `{"refresh_theme":true}`. The new cut must pass review before it replaces the playable version in the library.
+
 ## Limitations
 
 - Full episodes currently export as 9:16 H.264/AAC. The standalone subtitle renderer also supports square and landscape compositions.
