@@ -338,6 +338,9 @@ class Run:
         def story():
             result=dict(self.packet,**c['writer'],claims=claims)
             result.update(language=self.packet.get('language','english'),voice=self.packet.get('voice'))
+            if result.get('camera_mode')=='presenter':
+                for beat in result['beats']:
+                    if beat.get('prop')=='none': beat.setdefault('camera_mode','presenter')
             return result
         for attempt in range(5):
             s=story()
@@ -970,7 +973,7 @@ class Run:
         request={'request':'Correct the concrete findings in the Remotion plan. Return repairs, an array of objects with zero-based shot and only the fields that must change. Use title, afterTitle, and for comparison diagrams labels, after, accents, afterAccents, changeWord. Optionally use final (last row state) and finalWord when there are two separate events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use two short rows, and only supported claims. If no change is justified, return repairs: [].',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
         request['palette']=['blue','gold','red','green','mint','yellow','neutral']
-        request['timing']='Use titleWord independently for the headline change. Use changeWord for the first state change and finalWord only when a second row change is necessary. Use actual words as evidence. Do not assume every change occurs on the same word.'
+        request['timing']='Use titleWord independently for the headline change. Use changeWord for the first state change and finalWord only when a second row change is necessary. Use finalAccents for the last pair of colors. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence. Do not assume every change occurs on the same word.'
         for attempt in range(2):
             role='editor-visual-repair' if not attempt else 'editor-visual-repair-retry'
             response=self.agent(role,request,[p/'contact.jpg'])
@@ -1208,14 +1211,18 @@ def loop():
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         for path in jobs():
             if read(path/'state.json')['status']=='running':
-                state(path,status='queued',message='Resuming from the last completed stage')
+                state(path,status='queued',message='Resuming from the last completed stage',resume_at=time.time())
         while True:
             cleanup()
             (DATA/'ready').touch()
             with locked():
-                path=next((p for p in reversed(jobs()) if read(p/'state.json')['status']=='queued'),None)
+                queued=[(p,read(p/'state.json')) for p in jobs()]
+                path,info=min(((p,entry) for p,entry in queued if entry['status']=='queued'),
+                              key=lambda pair:pair[1]['created'],default=(None,None))
                 if path:
-                    info=read(path/'state.json')
+                    if 'resume_at' in info and 'production_started' in info:
+                        info['production_started']+=time.time()-info['resume_at']
+                    info.pop('resume_at',None)
                     info.update(status='running',updated=time.time())
                     write(path/'state.json',info)
             if not path:

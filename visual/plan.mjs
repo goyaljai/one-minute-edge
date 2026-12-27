@@ -13,7 +13,7 @@ const diagram = z.object({
   after:z.array(brief).max(6).optional(),
   final:z.array(brief).max(6).optional(),
   finalCue:z.number().int().nonnegative().optional(),
-  accents,afterAccents:accents,
+  accents,afterAccents:accents,finalAccents:accents,
   layout:z.enum(['stack','pair']).optional(),
   control:brief.optional(),
   presses:z.array(z.number().int().nonnegative()).max(3).optional(),

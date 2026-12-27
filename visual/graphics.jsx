@@ -76,8 +76,9 @@ export function LiftDiagram({diagram}){
 export function ComparisonBoard({diagram}){
   const f=useCurrentFrame();
   const changed=f>=(diagram.cue??0);
-  const rows=diagram.final&&f>=diagram.finalCue?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
-  const accents=changed&&diagram.afterAccents?diagram.afterAccents:diagram.accents;
+  const settled=diagram.final&&f>=diagram.finalCue;
+  const rows=settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
+  const accents=settled&&diagram.finalAccents?diagram.finalAccents:changed&&diagram.afterAccents?diagram.afterAccents:diagram.accents;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const active=hits.length>0&&f-hits.at(-1)<7;
   const top=diagram.icon?114:24;
@@ -90,7 +91,8 @@ export function ComparisonBoard({diagram}){
       const y=top+height*index;
       const lines=row.split('\n');
       const size=Math.min(40,1030/Math.max(...lines.map(line=>line.length)),(height-14)/(1.12*lines.length));
-      const fill=surfaces[accents?.[index]]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
+      const color=settled&&!diagram.finalAccents&&row!==diagram.after?.[index]?undefined:accents?.[index];
+      const fill=surfaces[color]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
       if(paired){
         const x=28+index*360;
         const parts=row.split(/\s*•\s*|\n/);

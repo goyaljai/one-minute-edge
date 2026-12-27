@@ -10,7 +10,7 @@ export function revise(original, repairs) {
     const scene=revised.scenes[fix.shot];
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
-    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','changeWord'];
+    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','changeWord'];
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.title)scene.title=fix.title;
@@ -23,7 +23,7 @@ export function revise(original, repairs) {
     if(fix.titleWord!==undefined)scene.titleCue=at(fix.titleWord);
     const diagram=scene.diagram;
     if(!diagram||diagram.type!=='comparison')continue;
-    for(const key of ['labels','after','final','accents','afterAccents']){
+    for(const key of ['labels','after','final','accents','afterAccents','finalAccents']){
       if(fix[key]===undefined)continue;
       if(!Array.isArray(fix[key])||fix[key].length!==diagram.labels.length)throw Error('Invalid row count');
       diagram[key]=fix[key];
@@ -32,7 +32,8 @@ export function revise(original, repairs) {
       if(fix[key]===undefined)continue;
       diagram[target]=at(fix[key]);
     }
-    if(diagram.cue!==undefined&&diagram.presses?.some(press=>press>diagram.cue))throw Error('Result before action');
+    const outcome=diagram.finalCue??diagram.cue;
+    if(outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
   }
   const result=plan.parse(revised);
   if(JSON.stringify(plan.parse(original))===JSON.stringify(result))throw Error('No meaningful edits');
