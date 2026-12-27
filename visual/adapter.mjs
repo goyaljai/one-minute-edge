@@ -30,7 +30,7 @@ const policy=policyPath&&existsSync(policyPath)?JSON.parse(readFileSync(policyPa
 if(process.argv[3]==='reel'){
   if(policy.reelStyle==='editorial'&&!existing)initial.reelStyle=policy.reelStyle;
   if(policy.rivePilot===packet.run_id&&packet.run_id||policy.mascot==='rive'&&!existing)initial.mascot='rive';
-  if(policy.topicThemes&&packet.topic&&!initial.theme){
+  if(packet.topic&&((policy.topicThemes&&!initial.theme)||(packet.run_id&&packet.refresh_theme===packet.run_id))){
     const seed=createHash('sha256').update(packet.topic.trim().toLowerCase()).digest();
     initial.theme=selectTheme(packet.topic,seed);
   }

@@ -899,6 +899,23 @@ class Portal(unittest.TestCase):
         self.assertEqual(len(studio.jobs()),2)
         self.assertEqual(self.client.post(url+'/visual',json={'notes':[]},headers=self.h).status_code,400)
 
+    def test_reel_refresh_pins_the_new_theme_to_one_revision(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='needs_visual_review',winner=1)
+        studio.write(path/'storyboard.json',[])
+        studio.write(path/'plan.json',{'scenes':[]})
+        studio.write(path/'speech-check.json',{'verified':True})
+        (path/'mix.wav').write_bytes(b'mix')
+        url='/api/jobs/'+path.name+'/visual'
+        self.assertEqual(self.client.post(url,json={'refresh_theme':True,'format':'editorial'},headers=self.h).status_code,409)
+        child=studio.RUNS/self.client.post(url,json={'refresh_theme':True},headers=self.h).json['id']
+        self.assertEqual(studio.read(child/'packet.json')['refresh_theme'],child.name)
+        self.assertEqual(studio.read(path/'state.json')['revision'],child.name)
+        self.assertEqual(studio.read(path/'state.json')['status'],'needs_visual_review')
+        self.assertEqual(self.client.post(url,json={'refresh_theme':True},headers=self.h).json['id'],child.name)
+
     def test_review_repairs_reuse_soundtrack_and_leave_the_draft_playable(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)

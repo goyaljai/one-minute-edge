@@ -371,10 +371,10 @@ def queue_remake(p,info,notes,automatic=False,language=None):
         shutil.rmtree(target)
         raise
 
-def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes=''):
+def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
-    if (repair or notes) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
+    if (repair or notes or refresh_theme) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
         return read(RUNS/info['revision']/'state.json')
     if repair:
         if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
@@ -404,6 +404,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             write(target/'visual-feedback.json',{'findings':[{'evidence':notes}]})
             if (p/'contact.jpg').is_file(): shutil.copyfile(p/'contact.jpg',target/'contact.jpg')
         packet=dict(read(p/'packet.json'),run_id=new_id,visual=mode)
+        if refresh_theme: packet['refresh_theme']=new_id
         if presenter: packet['presenter']=presenter
         write(target/'packet.json',packet)
         write(target/'visual-overrides.json',overrides)
@@ -417,7 +418,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if notes:
             result.update(presenter_update=True,message='Refining the visuals from viewer feedback')
         write(target/'state.json',result)
-        if notes:
+        if notes or refresh_theme:
             info.update(revision=new_id)
             write(p/'state.json',info)
         if repair:
@@ -464,10 +465,16 @@ def action(id,action):
             if type(restage)!=bool or restage and (overrides or not (p/'plan.json').is_file()): abort(400)
             notes=body.get('notes','')
             if not isinstance(notes,str) or len(notes)>1200: abort(400)
+            refresh_theme=body.get('refresh_theme',False)
+            if type(refresh_theme) is not bool or refresh_theme and (
+                mode!='reel' or mode!=info.get('visual') or info['status'] not in ('approved','needs_visual_review')
+                or overrides or restage or presenter or not (p/'plan.json').is_file()
+                or not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified')):
+                abort(409)
             if notes.strip() and (info['status'] not in ('approved','needs_visual_review') or mode!=info.get('visual') or
                     restage or presenter or overrides or not (p/'plan.json').is_file() or
                     not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified')): abort(409)
-            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage,notes=notes.strip())
+            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage,notes=notes.strip(),refresh_theme=refresh_theme)
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}
