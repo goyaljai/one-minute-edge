@@ -150,6 +150,25 @@ export function chooseEnvironment(type,text){
   return scores.sort((a,b)=>b[1]-a[1])[0][0];
 }
 
+// A pickup changes the local clock of the recorded line. Keep approved
+// artwork and repairs only where the new take has identical local cues.
+export function retainPickupScenes(current,previous){
+  const prior=plan.parse(previous);
+  if(prior.width!==current.width||prior.height!==current.height||prior.scenes.length!==current.scenes.length)return current;
+  const scenes=current.scenes.map((scene,i)=>{
+    const old=prior.scenes[i];
+    const unchanged=old.frames===scene.frames&&old.words.length===scene.words.length&&
+      old.words.every((word,j)=>word.text===scene.words[j].text&&
+        Math.round(word.start*30)===Math.round(scene.words[j].start*30)&&
+        Math.round(word.end*30)===Math.round(scene.words[j].end*30));
+    if(!unchanged)return scene;
+    const kept={...old,words:scene.words};
+    delete kept.captions;
+    return kept;
+  });
+  return plan.parse({...prior,scenes});
+}
+
 export function attachCaptions(input,cues){
   let offset=0;
   const scenes=input.scenes.map(scene=>{

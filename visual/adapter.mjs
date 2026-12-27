@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -35,7 +35,15 @@ if(process.argv[3]==='reel'){
     initial.theme={color:seed.readUInt16BE(0)%360,backdrop:seed[2]%2?'reading':'hangar'};
   }
 }else delete initial.theme;
-const directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(initial):initial;
+let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(initial):initial;
+const draftPath=resolve(folder,'draft.json');
+if(!existing&&existsSync(draftPath)&&JSON.parse(readFileSync(draftPath)).audio_retry){
+  const source=JSON.parse(readFileSync(resolve(folder,'state.json'))).source;
+  if(/^[a-f0-9]{32}$/.test(source)){
+    const previous=resolve(folder,'..',source,'plan.json');
+    if(existsSync(previous))directed=retainPickupScenes(directed,JSON.parse(readFileSync(previous)));
+  }
+}
 if(directed.scenes.length===input.length){
   const rate=input[0].fps??24;
   for(const [i,scene] of directed.scenes.entries()){

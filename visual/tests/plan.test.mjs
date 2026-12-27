@@ -1,10 +1,24 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
+  const before=plan.parse(demo);
+  const current=structuredClone(before);
+  current.scenes[0].title='Original setup';
+  current.scenes[1].title='Changed line';
+  current.scenes[1].frames+=1;
+  const result=retainPickupScenes(current,before);
+  assert.equal(result.scenes[0].title,before.scenes[0].title);
+  assert.equal(result.scenes[1].title,'Changed line');
+  assert.equal(result.scenes[0].captions,undefined);
+  assert.equal(current.scenes[0].title,'Original setup');
+  current.scenes[0].words=[{text:'New',start:0,end:.2}];
+  assert.equal(retainPickupScenes(current,before).scenes[0].title,'Original setup');
+});
 test('Reel emphasis follows reliable speech cues and old plans keep their original styling',()=>{
   const beat={start_frame:90,emphasis_words:[0,2,4],words:[{start:3.3},{start:3.5},{start:4}]};
   assert.deepEqual(directEmphasis({frames:60},beat,30).map(t=>Math.round(t*30)),[9,30]);
