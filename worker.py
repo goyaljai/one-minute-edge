@@ -157,6 +157,8 @@ def invoke(path,role,packet,extra,images,deadline):
         prompt+='\nOnly the original user brief can require an exact title. A title chosen by an earlier agent or approved in a prior cut is editable. If a feed review rejected it, replace it with a concrete contrast grounded in the story.'
         prompt+='\nUse delivery exactly one of surprise, question, explanation, conversational, invitation. No prose directions in delivery. The prior draft is context, never a constraint to repeat an ineffective opening. Replace the old opening when it misses the strongest detail. For comparisons, put the actual and expected measurements in the screen, separated by vs. Keep their units.'
         prompt+='\nThis is a targeted opening edit. Return title, titles (three choices including title), hook_options (three alternatives), text, speech, screen, speed and delivery for the first beat only. Keep the original claim links and visual action. You may retain the original spoken line if it is already strong. For a supplied exact title use it verbatim. The spoken opening must lead directly into beat two. Do not change the rest of the episode.'
+    if role.startswith(('writer-feed','writer-critique')):
+        prompt+='\nThe immediately preceding script passed the display and source checks. Keep its approved screens, labels and scene data when feedback concerns the spoken hook alone. Repair the specific concern using the approved example. Do not reintroduce numbers removed by an earlier validation pass. A reviewer cannot turn an illustrative value into a sourced measurement.'
     if role=='critic-draft':
         prompt+='\nCheck the changed dialogue only. The requested visual improvements are handled after synthesis. Trust prior source verification unless a new claim appears.'
     if role=='board-repair':
@@ -388,7 +390,7 @@ class Run:
                 validate(s)
             except ValueError as error:
                 if attempt==4: raise Block(str(error))
-                c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':'Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text.'})
+                c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':'Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text. Keep the latest spoken hook and any earlier feed improvements. When a value is hypothetical, keep the example in speech and use the verified relationship on screen.'})
                 continue
             feed=self.check_feed(s)
             if not feed['approved']:
