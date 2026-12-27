@@ -166,10 +166,13 @@ export function fromStoryboard(beats,title){
     const character=actor?{id:'bit',position,gesture:position==='left'?'PointRight':position==='right'?'PointLeft':'Talk'}:undefined;
     const labels=b.scene?.rows??[b.label,b.screen];
     const cue=index=>Number.isInteger(index)&&b.words[index]?Math.min(frames-1,Math.max(0,Math.round(b.words[index].start*30)-start)):undefined;
-    const diagram=position==='center'?undefined:{type:b.prop==='quad'?(b.scene?.flight==='balanced'?'balance':b.scene?.flight==='lift'?'lift':'rotors'):b.scene?.mode==='cards'?'comparison':'flow',labels};
-    if(diagram&&b.scene?.mode==='cards'){
+    // Two simultaneous records stay side by side even if the director chose
+    // a single prop. Only explicitly timed steps imply a sequence.
+    const records=b.scene?.mode==='cards'||(b.scene?.mode==='single'&&b.scene.rows?.length===2&&!b.scene.steps?.length);
+    const diagram=position==='center'?undefined:{type:b.prop==='quad'?(b.scene?.flight==='balanced'?'balance':b.scene?.flight==='lift'?'lift':'rotors'):records?'comparison':'flow',labels};
+    if(diagram?.type==='comparison'){
       diagram.after=b.scene.rows_after;
-      diagram.layout=!b.scene.control&&labels.length===2&&['wide','reverse','macro'].includes(b.camera_mode)?'pair':'stack';
+      diagram.layout=!b.scene.control&&labels.length===2&&(i===0||['wide','reverse','macro'].includes(b.camera_mode))?'pair':'stack';
       diagram.accents=b.scene.accents;
       diagram.afterAccents=b.scene.accents_after;
       diagram.identifiers=b.scene.identifiers;

@@ -215,6 +215,17 @@ test('approved caption groups stay together in scene-local time',()=>{
   assert.equal(result.scenes[1].captions[0].words.length,2);
   assert.equal(result.scenes[1].captions[0].start,.5);
 });
+test('simultaneous records read as a comparison from frame zero, even on one prop',()=>{
+  const beat={screen:'Same request',label:'Load',text:'Try again',prop:'phone',camera_mode:'insert',
+    fps:30,start_frame:0,end_frame:75,words:[{text:'Try',start:.2,end:.7},{text:'again',start:.7,end:1}],
+    scene:{mode:'single',rows:['Before','After']}};
+  const result=fromStoryboard([beat]).scenes[0].diagram;
+  assert.equal(result.type,'comparison');
+  assert.equal(result.layout,'pair');
+  assert.deepEqual(result.labels,beat.scene.rows);
+  beat.scene.steps=[{label:'Try',word:0},{label:'Again',word:1}];
+  assert.equal(fromStoryboard([beat]).scenes[0].diagram.type,'flow');
+});
 test('process diagrams use the actual word onsets and retain legacy fallback',()=>{
   const beat={text:'Send receive confirm',screen:'A process',label:'Action',camera_mode:'insert',prop:'phone',
     fps:30,start_frame:90,end_frame:240,

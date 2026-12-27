@@ -257,7 +257,8 @@ def display_words(words, pronunciations):
         index += count
     return result
 
-def caption_groups(words, phrases):
+def caption_groups(words, phrases, language=None):
+    connectors={'and','or','with','if','for','to','in','at','on','by','from','when','because'}
     protected = set()
     tokens = [w['text'].strip('.,;:!?“”') for w in words]
     for phrase in phrases:
@@ -274,6 +275,15 @@ def caption_groups(words, phrases):
         sentence = word['text'].endswith(('.', '?', '!', '।', '…'))
         letter = bool(re.fullmatch(r'[A-Z][.!?]?',following))
         split = i-start>=4 and len(words)-i>2 and not following.endswith(('.', '?', '!', '।', '…'))
+        if language=='english' and i-start==3 and i+2<len(words) and not sentence:
+            # Keep short noun phrases and conjunctions with the words that follow.
+            tail=words[i+1:i+4]
+            next_word=tokens[i+1].casefold()
+            split=not following.endswith(('.', '?', '!')) and (
+                tail[-1]['text'].endswith(('.', '?', '!')) or
+                next_word in connectors)
+        if language=='english' and tokens[i].casefold() in connectors|{'a','an','the'}:
+            split=False
         if i in protected or letter or re.fullmatch(r'\d+|one|two|three|four|five|six|seven|eight|nine|ten',tokens[i],re.I):
             split = False
         if final or sentence or ((split or word['text'].endswith(',')) and not letter and word['end']-words[start]['start']>=.75):
@@ -293,7 +303,7 @@ def write_captions(folder,story):
             if claim['id'] in beat.get('ids',[]):
                 phrases.extend(re.findall(r'\b[A-Z][A-Za-z]+(?: (?:to|of|and|for|the|in|[A-Z][A-Za-z]+)){1,5}\b',claim['claim']))
         visible=display_words(words,story.get('pronunciations',{}))
-        groups=list(caption_groups(visible,phrases))
+        groups=list(caption_groups(visible,phrases,story.get('language')))
         for i, group in enumerate(groups):
             end=groups[i+1][0]['start'] if i+1<len(groups) else beat['end_frame']/FPS
             caption=dict(start=group[0]['start'],end=end,text=' '.join(w['text'] for w in group))

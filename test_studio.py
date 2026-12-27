@@ -661,6 +661,12 @@ class Contracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path:
             result=media.write_captions(Path(path),dict(language='hinglish',beats=[beat]))
             self.assertEqual([item['text'] for item in result],['First option, A.','Next choice, B.'])
+    def test_english_captions_keep_connectors_with_their_phrases(self):
+        text='Replay the same test with the cache enabled. Check both values and the final result.'
+        words=[dict(text=w,start=i*.3,end=i*.3+.28) for i,w in enumerate(text.split())]
+        groups=list(media.caption_groups(words,[],'english'))
+        self.assertEqual([w for group in groups for w in group],words)
+        self.assertEqual([group[-1]['text'] for group in groups],['test','enabled.','result.'])
     def test_lips_follow_distinct_visemes(self):
         closed=render.mouth_shape('PP',2)
         rounded=render.mouth_shape('O',2)
