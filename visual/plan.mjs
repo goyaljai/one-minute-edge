@@ -14,6 +14,7 @@ const diagram = z.object({
   final:z.array(brief).max(6).optional(),
   finalCue:z.number().int().nonnegative().optional(),
   accents,afterAccents:accents,finalAccents:accents,
+  identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
   control:brief.optional(),
   steps:z.array(z.object({label:brief.max(24),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
@@ -114,6 +115,8 @@ export function fromStoryboard(beats,title){
       diagram.layout=!b.scene.control&&labels.length===2&&['wide','reverse','macro'].includes(b.camera_mode)?'pair':'stack';
       diagram.accents=b.scene.accents;
       diagram.afterAccents=b.scene.accents_after;
+      diagram.identifiers=b.scene.identifiers;
+      diagram.afterIdentifiers=b.scene.after_identifiers;
       diagram.control=b.scene.control;
       diagram.icon=b.scene.icon;
       diagram.cue=cue(b.scene.change_word);

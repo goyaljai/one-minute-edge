@@ -79,6 +79,7 @@ export function ComparisonBoard({diagram}){
   const settled=diagram.final&&f>=diagram.finalCue;
   const rows=settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
   const accents=settled&&diagram.finalAccents?diagram.finalAccents:changed&&diagram.afterAccents?diagram.afterAccents:diagram.accents;
+  const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const active=hits.length>0&&f-hits.at(-1)<7;
   const top=diagram.icon?114:24;
@@ -90,20 +91,23 @@ export function ComparisonBoard({diagram}){
     {rows.map((row,index)=>{
       const y=top+height*index;
       const lines=row.split('\n');
-      const size=Math.min(40,1030/Math.max(...lines.map(line=>line.length)),(height-14)/(1.12*lines.length));
+      const size=Math.min(40,(identifiers?860:1030)/Math.max(...lines.map(line=>line.length)),(height-14)/(1.12*lines.length));
       const color=settled&&!diagram.finalAccents&&row!==diagram.after?.[index]?undefined:accents?.[index];
       const fill=surfaces[color]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
+      const marker=surfaces[identifiers?.[index]];
       if(paired){
         const x=28+index*360;
         const parts=row.split(/\s*•\s*|\n/);
         return <g key={index} transform={'translate('+x+' 24)'}>
           <rect width="344" height="372" rx="26" fill={fill}/>
+          {marker&&<circle cx="34" cy="34" r="14" fill={marker} stroke={ink} strokeWidth="2"/>}
           {diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="90" y="26" width="164" height="140"/>}
           {parts.map((text,i)=><text key={i} {...label} x="172" y={diagram.icon?244+(i-(parts.length-1)/2)*48:198+(i-(parts.length-1)/2)*48} fontSize={Math.min(38,480/text.length)}>{text}</text>)}
         </g>;
       }
       return <g key={index}>
         <rect x="40" y={y} width="680" height={height-10} rx="22" fill={fill}/>
+        {marker&&<circle cx="70" cy={y+(height-10)/2} r="14" fill={marker} stroke={ink} strokeWidth="2"/>}
         {lines.map((line,i)=><text key={i} {...label} x="380" y={y+(height-10)/2+size*(.35+(i-(lines.length-1)/2)*1.12)} fontSize={size}>{line}</text>)}
       </g>;
     })}

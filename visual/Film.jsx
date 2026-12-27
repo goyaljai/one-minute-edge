@@ -35,8 +35,10 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const cues=diagram?[diagram.cue,diagram.finalCue,diagram.resultCue,...(diagram.presses??[]),...(diagram.steps??[]).map(step=>step.frame)].filter(Number.isInteger):[];
   const lastCue=Math.max(-Infinity,...cues.filter(cue=>cue<=f));
   const reacting=f-lastCue<Math.round(fps*.95);
+  const holdResult=diagram?.after&&lastCue===(diagram.finalCue??diagram.cue)&&f-lastCue<fps*3;
+  const pointingNow=reacting||holdResult;
   const pointing=character.gesture==='PointLeft'||character.gesture==='PointRight';
-  const gesture=pointing&&cues.length?(reacting?character.gesture:'Talk'):gesturing?character.gesture:'Idle';
+  const gesture=pointing&&cues.length?(pointingNow?character.gesture:'Talk'):gesturing?character.gesture:'Idle';
   const cel=({PointRight:1,PointLeft:2,Celebrate:3,Greet:3})[gesture]??0;
   const time=(f+.5)/fps;
   const sound=mouth?.find(v=>v.start<=time&&v.end>time);
@@ -48,16 +50,17 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const tilt=Math.sin(f*.11)*1.3+reaction*side*4;
   const lift=gesture==='Celebrate'?Math.sin(Math.PI*ease(f-character.cue,0,25))*23:0;
   const offset=side*(portrait?42:85)*(1-entrance);
-  const angle=gesture==='Greet'?Math.sin(f*.19)*3:tilt;
-  const width=character.guide?(portrait?284:230):portrait?(position==='center'?460:348):position==='center'?390:344;
-  const x=portrait?(character.guide?350:position==='left'?80:position==='right'?575:265):position==='left'?106:position==='right'?830:445;
+  const aim=portrait&&pointing&&gesture===character.gesture?side*8*ease(f-Math.max(0,lastCue),0,6):0;
+  const angle=gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
+  const width=character.guide?(portrait?312:230):portrait?(position==='center'?460:348):position==='center'?390:344;
+  const x=portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580};
   const baseline=portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
     {portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
     <div style={{position:'absolute',bottom:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
     <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
-      {mascot==='rive'?<Freeze frame={gesturing&&gesture!=='Idle'&&gesture!=='Talk'?Math.min(f-(reacting?lastCue:character.cue),gesture==='Celebrate'?58:gesture==='Greet'?80:38):f}>
+      {mascot==='rive'?<Freeze frame={gesturing&&gesture!=='Idle'&&gesture!=='Talk'?Math.min(f-(pointingNow?lastCue:character.cue),gesture==='Celebrate'?58:gesture==='Greet'?80:38):f}>
         <RemotionRiveCanvas key={gesture} src={staticFile('bit.riv')} artboard="Bit" animation={bitAnimations.indexOf(gesture)} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>
       </Freeze>:
       <div style={{height:'100%',width:'100%',position:'relative',overflow:'hidden'}}>

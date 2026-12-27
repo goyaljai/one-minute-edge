@@ -102,6 +102,17 @@ test('an intermediate result may precede a press while the completed state follo
   assert.deepEqual(diagram.finalAccents,['mint','mint']);
   assert.throws(()=>revise(next,[{shot:0,finalWord:0}]),/before action/);
 });
+test('comparison identity markers survive state changes independently of row fills',()=>{
+  const beat={text:'Ready done',screen:'Results',label:'Results',start_frame:0,end_frame:90,fps:30,
+    camera_mode:'insert',scene:{mode:'cards',rows:['First','Second'],rows_after:['First','Complete'],change_word:1,
+      identifiers:['blue','gold'],accents_after:['mint','mint']},
+    words:[{text:'Ready',start:.1,end:.5},{text:'done',start:1,end:1.4}]};
+  const base=fromStoryboard([beat]);
+  const diagram=revise(base,[{shot:0,afterIdentifiers:['blue','green']}]).scenes[0].diagram;
+  assert.deepEqual(diagram.identifiers,['blue','gold']);
+  assert.deepEqual(diagram.afterIdentifiers,['blue','green']);
+  assert.deepEqual(diagram.afterAccents,['mint','mint']);
+});
 test('invitation is opt-in and confined to the closing presenter shot',()=>{
   const b={text:'Try it',screen:'App',label:'Try',camera_mode:'presenter',start_frame:0,end_frame:90,words:[]};
   const invitation={app:'Example',language:'hinglish',hook:'Khud try karoge?'};
