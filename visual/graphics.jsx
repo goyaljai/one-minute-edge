@@ -95,6 +95,31 @@ function Transmission({route,frame}){
   </g>;
 }
 
+function ComparisonText({row,icon}){
+  const parts=row.split(/\s*•\s*|\n|:\s+/).filter(Boolean);
+  const lines=[];
+  for(const part of parts){
+    let current='';
+    for(const word of part.split(/\s+/)){
+      if(current&&current.length+word.length+1>13){
+        lines.push(current);
+        current='';
+      }
+      current+=(current?' ':'')+word;
+    }
+    if(current)lines.push(current);
+  }
+  const available=icon?174:286;
+  const longest=Math.max(...lines.map(line=>line.length));
+  const size=Math.min(44,465/longest,available/(lines.length*1.22));
+  const middle=icon?252:186;
+  const leading=size*1.2;
+  return <g>
+    {lines.map((text,i)=><text key={i} {...label} x="172" y={middle+(i-(lines.length-1)/2)*leading+size*.35}
+        fontSize={size} fill={i===0&&parts.length>1?'#356158':ink}>{text}</text>)}
+  </g>;
+}
+
 export function ComparisonBoard({diagram}){
   const f=useCurrentFrame();
   const changed=f>=(diagram.cue??0);
@@ -120,12 +145,11 @@ export function ComparisonBoard({diagram}){
       const marker=surfaces[identifiers?.[index]];
       if(paired){
         const x=28+index*360;
-        const parts=row.split(/\s*•\s*|\n/);
         return <g key={index} transform={'translate('+x+' 24)'}>
           <rect width="344" height="372" rx="26" fill={fill}/>
           {marker&&<circle cx="34" cy="34" r="14" fill={marker} stroke={ink} strokeWidth="2"/>}
           {diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="90" y="26" width="164" height="140"/>}
-          {parts.map((text,i)=><text key={i} {...label} x="172" y={diagram.icon?244+(i-(parts.length-1)/2)*48:198+(i-(parts.length-1)/2)*48} fontSize={Math.min(38,480/text.length)}>{text}</text>)}
+          <ComparisonText row={row} icon={diagram.icon}/>
         </g>;
       }
       return <g key={index}>
