@@ -380,22 +380,37 @@ def narrate(folder,story):
         frames = math.ceil(len(data)/SAMPLES)
         data = np.pad(data,(0,frames*SAMPLES-len(data)))
         b.update(fps=FPS,start_frame=cursor,end_frame=cursor+frames,layout=ZONES,words=[],visemes=[])
-        if mixed:
-            # Map the full ASR interval onto the actual spoken samples after trimming.
-            # A recognizer may extend its last word past the end of the recording.
+        incomplete_end=not mixed and meta['wdurations'][-1] is None and meta['vtimes'][-1]+meta['vdurations'][-1]>len(samples)/24
+        if mixed or incomplete_end:
+            # Anchor an overlong model timeline to the measured speech interval.
             start=meta['wtimes'][0]
+            if incomplete_end:
+                last_end=meta['vtimes'][-1]+meta['vdurations'][-1]
+                meta['wdurations'][-1]=last_end-meta['wtimes'][-1]
+                meta['vtimes']=[value-start for value in meta['vtimes']]
             span=meta['wtimes'][-1]+meta['wdurations'][-1]-start
             require(span>0,'Empty recognition timeline')
             ratio=(active[-1]-active[0]+1)/(span*24)
             meta['wtimes']=[(value-start)*ratio for value in meta['wtimes']]
             meta['wdurations']=[value*ratio for value in meta['wdurations']]
+            if incomplete_end:
+                meta['vtimes']=[value*ratio for value in meta['vtimes']]
+                meta['vdurations']=[value*ratio for value in meta['vdurations']]
             offset=cursor*SAMPLES+lead+active[0]-left
         for key,prefix in [('words','w'),('visemes','v')]:
             for j,word in enumerate(meta[key]):
                 a = max(cursor*SAMPLES,offset+round(meta[prefix+'times'][j]*24))
                 if mixed and key=='visemes':
                     a = max(cursor*SAMPLES,cursor*SAMPLES+lead-left+round(meta['vtimes'][j]*24))
-                z = min((cursor+frames)*SAMPLES,a+round(meta[prefix+'durations'][j]*24))
+                duration=meta[prefix+'durations'][j]
+                if duration is None and key=='words':
+                    # HeadTTS may omit a duration for the last word. Use the
+                    # next measured onset or the audible end of this take.
+                    end=offset+round(meta['wtimes'][j+1]*24) if j+1<len(meta[key]) else cursor*SAMPLES+lead-left+active[-1]+1
+                else:
+                    require(duration is not None,'Missing speech duration')
+                    end=a+round(duration*24)
+                z = min((cursor+frames)*SAMPLES,end)
                 if z<=a: continue
                 item = dict(text=word.strip(),start=a/RATE,end=z/RATE)
                 if prefix=='v': item['phoneme']=meta['phonemes'][j]
