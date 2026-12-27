@@ -159,8 +159,9 @@ export function ComparisonBoard({diagram}){
       </g>;
     })}
     {diagram.control&&<g>
-      <rect x="198" y={active?334:326} width="364" height="72" rx="23" fill={active?'#F5A77E':'#1B6252'}/>
-      <text {...label} fill={active?ink:paper} x="380" y={active?381:373} fontSize="35">{diagram.control}</text>
+      <rect x="198" y={active?334:326} width="364" height="72" rx="23" fill={diagram.controlDisabled?'#D3DADF':active?'#F5A77E':'#1B6252'}/>
+      <text {...label} fill={diagram.controlDisabled?'#354655':active?ink:paper} x="380" y={active?381:373}
+        fontSize={Math.min(35,520/diagram.control.length)}>{diagram.control}</text>
       {hits.map((hit,i)=><circle key={hit} cx={585+i*35} cy="363" r="10" fill={green}/>)}
       {active&&<circle cx="516" cy="361" r={12+4*(f-hits.at(-1))} fill="none" stroke={ink} strokeWidth="4"/>}
     </g>}

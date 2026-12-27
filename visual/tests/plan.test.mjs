@@ -68,6 +68,11 @@ test('controls and outcomes follow measured word times in the new format',()=>{
   const result=scene.diagram;
   assert.deepEqual(result.afterAccents,beat.scene.accents_after);
   assert.deepEqual(result.presses,[0,12]);
+  const disabled=revise(fromStoryboard([beat]),[{shot:0,controlDisabled:true}]);
+  assert.deepEqual(disabled.scenes[0].diagram.presses,[]);
+  assert.equal(disabled.scenes[0].diagram.controlDisabled,true);
+  disabled.scenes[0].diagram.presses=[12];
+  assert.throws(()=>plan.parse(disabled),/disabled control/);
   assert.equal(result.cue,30);
   assert.deepEqual(result.after,beat.scene.rows_after);
   const original=fromStoryboard([beat],'Why did the file save twice?');

@@ -10,7 +10,7 @@ export function revise(original, repairs) {
     const scene=revised.scenes[fix.shot];
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
-    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels'];
+    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     if(Object.keys(fix).some(key=>!allowed.includes(key))) throw Error('Repair outside the visual contract');
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
     if(fix.environment)scene.environment=fix.environment;
@@ -30,6 +30,11 @@ export function revise(original, repairs) {
       diagram.labels=fix.stepLabels;
     }
     if(!diagram||diagram.type!=='comparison')continue;
+    if(fix.controlDisabled!==undefined){
+      if(!diagram.control||typeof fix.controlDisabled!=='boolean')throw Error('Invalid control state');
+      diagram.controlDisabled=fix.controlDisabled;
+      if(fix.controlDisabled)diagram.presses=[];
+    }
     if(fix.route){
       const {from,to,sendWord,replyWord,lost}=fix.route;
       diagram.route={from,to,send:at(sendWord),reply:replyWord===undefined?undefined:at(replyWord),lost};

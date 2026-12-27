@@ -18,6 +18,7 @@ const diagram = z.object({
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
   control:brief.optional(),
+  controlDisabled:z.boolean().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
     reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
@@ -45,6 +46,8 @@ export const scene=z.object({
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
   const route=s.diagram?.route;
+  if(s.diagram?.controlDisabled&&(!s.diagram.control||s.diagram.presses?.length))
+    ctx.addIssue({code:'custom',message:'A disabled control cannot be pressed'});
   if(route&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||route.send>=s.frames||
       (route.reply!==undefined&&(route.reply<=route.send||route.reply>=s.frames))||route.lost&&route.reply===undefined))
     ctx.addIssue({code:'custom',message:'Invalid transmission timing'});
@@ -135,6 +138,7 @@ export function fromStoryboard(beats,title){
       diagram.identifiers=b.scene.identifiers;
       diagram.afterIdentifiers=b.scene.after_identifiers;
       diagram.control=b.scene.control;
+      if(b.scene.control&&b.scene.control_disabled===true)diagram.controlDisabled=true;
       const route=b.scene.route;
       if(route&&labels.length===2){
         const send=cue(route.send_word);
@@ -146,7 +150,7 @@ export function fromStoryboard(beats,title){
       }
       diagram.icon=b.scene.icon;
       diagram.cue=cue(b.scene.change_word);
-      diagram.presses=(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);
+      diagram.presses=diagram.controlDisabled?[]:(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);
     }
     if(diagram?.type==='flow'&&Array.isArray(b.scene?.steps)){
       const steps=b.scene.steps.map(step=>({label:step?.label,frame:cue(step?.word)}));
