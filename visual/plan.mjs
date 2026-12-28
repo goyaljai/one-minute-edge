@@ -191,6 +191,22 @@ export function normalizeWorksheets(input){
   }
   return plan.parse(result);
 }
+export function retainPhysicalSubject(input){
+  const result=plan.parse(input);
+  for(let index=1;index<result.scenes.length-1;index++){
+    const shot=result.scenes[index];
+    const diagram=shot.diagram;
+    if(diagram?.type!=='flow'||!diagram.steps?.length||diagram.subjectFlight)continue;
+    if(!result.scenes[index-1].diagram?.flight||!result.scenes[index+1].diagram?.flight)continue;
+    const text=[shot.title,...shot.words.map(word=>word.text),...diagram.steps.map(step=>step.label)].join(' ');
+    if(!/\b(?:yaw|spin\w*|turn\w*|rotat\w*|twist\w*|stripe|torque)\b/i.test(text))continue;
+    // Keep the same physical subject visible across a timed explanation.
+    // Its spoken labels and word cues stay exactly as recorded.
+    diagram.subjectFlight='coast';
+    if(shot.character)shot.character.guide=true;
+  }
+  return plan.parse(result);
+}
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
 const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({
@@ -206,6 +222,7 @@ const diagram = z.object({
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics','device','blueprint']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
+  subjectFlight:z.literal('coast').optional(),
   levelCue:z.number().int().nonnegative().optional(),
   challenge:z.object({frame:z.number().int().nonnegative(),side:z.enum(['left','right']),answer:z.number().int().nonnegative()}).optional(),
   diagonalCue:z.number().int().nonnegative().optional(),
@@ -262,6 +279,8 @@ export const scene=z.object({
   }
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
+  if(s.diagram?.subjectFlight&&(s.diagram.type!=='flow'||!s.diagram.steps?.length))
+    ctx.addIssue({code:'custom',message:'A physical process needs timed steps'});
   const challenge=s.diagram?.challenge;
   const level=s.diagram?.levelCue;
   if(level!==undefined&&(s.diagram.afterFlight!=='roll'||level<=s.diagram.cue||level>=(challenge?.frame??s.frames)))
@@ -476,6 +495,8 @@ export function directBlenderPresenter(input){
   if(result.mascot!=='blender')return result;
   for(const [index,shot] of result.scenes.entries()){
     if(index===1&&result.scenes[0]?.openingPlate&&shot.diagram&&shot.character?.position==='left')
+      shot.character.guide=true;
+    if(shot.diagram?.afterFlight&&shot.diagram.cue>0&&shot.character)
       shot.character.guide=true;
     if(shot.diagram&&['PointRight','PointLeft'].includes(shot.character?.gesture)){
       // The portrait diagram is above the tabletop-sized presenter. A lateral

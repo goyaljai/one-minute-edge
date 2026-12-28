@@ -55,4 +55,8 @@ test('a tabletop presenter does not point laterally at a diagram above it',()=>{
   assert.equal(result.scenes[0].character.cue,0);
   assert.equal(source.scenes[0].character.gesture,'PointRight');
   assert.equal(directBlenderPresenter({...source,mascot:'rive'}).scenes[0].character.gesture,'PointRight');
+  const flight=structuredClone(source);
+  flight.scenes[0].diagram={type:'rotors',labels:['Before','After'],flight:'assembly',afterFlight:'spin',cue:20};
+  flight.scenes[0].character.gesture='Talk';
+  assert.equal(directBlenderPresenter(flight).scenes[0].character.guide,true);
 });

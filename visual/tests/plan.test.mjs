@@ -1,11 +1,34 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('a physical process keeps its subject between adjacent flight demonstrations',()=>{
+  const flight=structuredClone(demo.scenes[1]);
+  flight.diagram.flight='spin';
+  const middle=structuredClone(flight);
+  middle.title='The frame still turns';
+  middle.character={id:'bit',position:'left',gesture:'Talk',cue:0};
+  middle.diagram={type:'flow',labels:['Twists cancel','Frame spin slows'],
+    steps:[{label:'Twists cancel',frame:20},{label:'Frame spin slows',frame:90}]};
+  const ending=structuredClone(flight);
+  ending.diagram.flight='balanced';
+  const source={...demo,scenes:[flight,middle,ending]};
+  const staged=retainPhysicalSubject(source);
+  assert.equal(staged.scenes[1].diagram.subjectFlight,'coast');
+  assert.equal(staged.scenes[1].character.guide,true);
+  assert.deepEqual(staged.scenes[1].diagram.steps,middle.diagram.steps);
+  assert.equal(source.scenes[1].diagram.subjectFlight,undefined);
+  const unrelated=structuredClone(source);
+  unrelated.scenes[1].title='List the next steps';
+  unrelated.scenes[1].words=[];
+  unrelated.scenes[1].diagram.labels=['First step','Second step'];
+  unrelated.scenes[1].diagram.steps=[{label:'First step',frame:20},{label:'Second step',frame:90}];
+  assert.equal(retainPhysicalSubject(unrelated).scenes[1].diagram.subjectFlight,undefined);
+});
 test('a discovery closing card holds for scanning without moving its spoken cues',()=>{
   const source=structuredClone(demo);
   source.scenes.at(-1).invitation={app:'Level up with Jai',hook:'',simple:true,language:'english'};

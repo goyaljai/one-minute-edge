@@ -5,6 +5,16 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_visual_agent_shorthand_is_canonicalized_without_changing_claims(self):
+        repairs=[{'shot':0,'posterObject':'chat','posterClue':['Policy: 14 days','Bot: 30 days'],'clueWord':7},
+                 {'shot':1,'surface':'document'}]
+        result=worker.normalize_visual_repairs(repairs)
+        self.assertEqual(result[0]['posterObject'],'phone')
+        self.assertEqual(result[0]['posterClue'],{'before':'Policy: 14 days','after':'Bot: 30 days'})
+        self.assertEqual(result[1],repairs[1])
+        self.assertEqual(repairs[0]['posterObject'],'chat')
+        self.assertEqual(worker.normalize_visual_repairs([{'shot':0,'posterClue':['one']}])[0]['posterClue'],['one'])
+
     def test_timed_card_states_fail_before_render_when_cues_reorder(self):
         beat={'start_frame':0,'end_frame':90,
               'words':[{'text':word,'start':index*.5,'end':index*.5+.2}

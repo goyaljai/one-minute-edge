@@ -14,6 +14,23 @@ class Pause(Exception): pass
 class Block(Exception): pass
 class OpeningBlock(Block): pass
 
+def normalize_visual_repairs(repairs):
+    """Canonicalize unambiguous agent shorthand before strict plan validation."""
+    if not isinstance(repairs,list): return repairs
+    result=[]
+    for repair in repairs:
+        if not isinstance(repair,dict):
+            result.append(repair)
+            continue
+        item=dict(repair)
+        if item.get('posterObject') in ('chat','stack'):
+            item['posterObject']={'chat':'phone','stack':'folder'}[item['posterObject']]
+        clue=item.get('posterClue')
+        if isinstance(clue,list) and len(clue)==2 and all(isinstance(value,str) for value in clue):
+            item['posterClue']={'before':clue[0],'after':clue[1]}
+        result.append(item)
+    return result
+
 def opening_plate_enabled(packet):
     policy=DATA/'visual-policy.json'
     settings=read(policy) if policy.is_file() else {}
@@ -1471,8 +1488,10 @@ class Run:
                  'request':'Return repairs [{shot, openingFocus, surface, environment}] with only relevant fields. Shot 0 must have openingFocus, a natural, specific question or action of up to 34 characters, in Roman script. Show the transferable skill that the example demonstrates. Use a verb and an object. Do not repeat the headline, invent a fact, use a generic category or reveal the answer. It appears above the headline from frame zero. For a comparison with exactly two rows and no control, icon or route, optionally choose a surface: document for a written claim, receipt for a transaction, timeline for successive events, console for code or logs, metrics for measured values, device for app behavior, blueprint for a mechanism or architecture. Choose only where meaningful. The environment can be studio, workspace, lab or stage. Avoid the busy lab for text-heavy shots. Preserve the original story and do not add new scenes.'}
         if self.packet.get('discovery'):
             request['request']=('Choose topic-specific props, surfaces and settings. Return repairs with only relevant '
-                'fields from {shot,surface,environment,posterObject,posterClue,clueWord}. On shot 0, choose a '
-                'posterObject that depicts the actual subject when the default hero is unrelated. If the title or '
+                'fields from {shot,surface,environment,posterObject,posterClue,clueWord}. posterObject must be '
+                'one of quad, phone, chip, folder, book, box or target; a chat uses phone. posterClue must be '
+                'an object {before:"...",after:"..."}, not a list. Use opening_words for clueWord. On shot 0, '
+                'choose a posterObject that depicts the actual subject when the default hero is unrelated. If the title or '
                 'first two spoken beats contain a concrete conflict, the opening must give that hero two short, '
                 'source-grounded posterClue states and reveal the second at an opening word. Foreshadow the '
                 'conflict without showing its solution. A poster clue is neither a subtitle nor a diagram. '
@@ -1485,7 +1504,7 @@ class Run:
                 'Keep actions large and legible.')
         for attempt in range(2):
             result=self.agent('editor-purpose'+('-retry' if attempt else ''),request)
-            changes=result.get('repairs',[])
+            changes=normalize_visual_repairs(result.get('repairs',[]))
             if self.packet.get('discovery') and changes==[]: return
             if not changes or not all(isinstance(c,dict) and set(c)<= {'shot','openingFocus','surface','environment','posterObject','posterClue','clueWord'} for c in changes) or (not self.packet.get('discovery') and not any(c.get('shot')==0 and c.get('openingFocus') for c in changes)):
                 request['validation_error']='Use only the permitted keys. Include openingFocus on shot 0.'
@@ -1581,7 +1600,7 @@ class Run:
                 # reviewer verify the actual pixels before approving it.
                 write(p/'plan-repaired.json',plan)
                 return
-            result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(response['repairs']).encode(),cwd=ROOT,capture_output=True,timeout=20)
+            result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(normalize_visual_repairs(response['repairs'])).encode(),cwd=ROOT,capture_output=True,timeout=20)
             if not result.returncode: break
             warning=result.stderr.decode(errors='replace')[:1800]
             if attempt==2: raise ValueError(warning)

@@ -41,6 +41,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
   const side=['lift','roll','gust','controller'].includes(phase);
   const slowing=phase==='slow';
   const spinning=phase==='spin'||slowing;
+  const coasting=phase==='coast';
   const challenge=diagram.challenge;
   const asking=challenge&&frame>=challenge.frame;
   const answer=asking&&frame>=challenge.answer;
@@ -57,8 +58,14 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
   const airDown=inAssembly&&airCue!==undefined&&frame>=airCue;
   const previewing=phase==='spin'&&previewCue!==undefined&&frame>=previewCue;
   const proposedBalance=diagram.flight==='spin'&&diagram.afterFlight==='balanced'&&changed;
+  const coastCue=diagram.coastCue??durationInFrames;
+  const coastEnd=diagram.coastEnd??durationInFrames;
+  const coastTravel=Math.min(frame,coastCue)*.12+
+    Math.max(0,Math.min(frame,coastEnd)-coastCue)*.055+
+    Math.max(0,frame-coastEnd)*.012;
   const angle=asking?(challenge.side==='left'?-12:12)*ease(frame,challenge.frame,challenge.frame+6):
-    proposedBalance?-.16*(motionOffset+diagram.cue):spinning?-.16*spinTime:phase==='gust'?(lowLeft?-12:12)*ease(t,0,.35):phase==='controller'?(lowLeft?-12:12):roll?roll.tilt*(lowLeft?-1:1):0;
+    proposedBalance?-.16*(motionOffset+diagram.cue):coasting?-coastTravel:
+    spinning?-.16*spinTime:phase==='gust'?(lowLeft?-12:12)*ease(t,0,.35):phase==='controller'?(lowLeft?-12:12):roll?roll.tilt*(lowLeft?-1:1):0;
   const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
   const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':proposedBalance?'Opposing pairs':phase==='controller'?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[changed?1:0];
@@ -88,6 +95,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
           </g>}
           {side&&boosted&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
           {phase==='controller'&&frame>=slowCue&&physicalSide!==(lowLeft?'left':'right')&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#8AE2D4" strokeWidth="4" fill="none"/>}
+          {coasting&&frame>=coastCue&&[1,2].includes(i)&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#8AE2D4" strokeWidth="4" fill="none"/>}
           {inAssembly&&assemblyChanged&&!clockwise&&<circle r="57" stroke="#8AE2D4" strokeWidth="5" fill="none"/>}
           {inAssembly&&bladeChanged&&!clockwise&&<path d="M-27-13Q0-27 27-13M-27 13Q0 27 27 13" stroke="#8AE2D4" strokeWidth="5" strokeLinecap="round" fill="none"/>}
           {inAssembly&&airDown&&<path d="M0 63v28m-9-9 9 9 9-9" stroke="#8AE2D4" strokeWidth="5" strokeLinecap="round" fill="none"/>}
@@ -104,6 +112,30 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
     {phase==='flow'&&!inAssembly&&<path d="M60 356H700" strokeDasharray="20 32" strokeDashoffset={-elapsed*2} strokeWidth="5" stroke="#8AE2D4"/>}
     {!focus&&<text {...label} x="380" y="399" fontSize={Math.min(33,660/caption.length)} fill={paper}>{caption}</text>}
   </svg>;
+}
+
+function PhysicalFlightProcess({diagram,motionOffset}){
+  const frame=useCurrentFrame();
+  const active=[...(diagram.setup?[diagram.setup]:[]),...diagram.steps]
+    .filter(step=>frame>=step.frame).at(-1);
+  const name=active?.label;
+  const lines=name?splitLabel(name,29):[];
+  const coast={flight:'coast',labels:[diagram.setup?.label??diagram.steps[0].label,
+    diagram.steps.at(-1).label],coastCue:diagram.steps[1]?.frame??diagram.steps[0].frame,
+    coastEnd:diagram.steps.at(-1).frame};
+  return <div style={{position:'relative',width:'100%',height:'100%'}}>
+    <div style={{position:'absolute',inset:'-60px 0 155px'}}>
+      <FlightDiagram diagram={coast} focus motionOffset={motionOffset}/>
+    </div>
+    {name&&<div style={{position:'absolute',left:'9%',right:'9%',bottom:105,minHeight:100,
+      padding:'14px 24px',boxSizing:'border-box',display:'grid',alignContent:'center',
+      textAlign:'center',borderRadius:22,background:'#102934f2',border:'2px solid #81aaa9',
+      boxShadow:'0 14px 25px #05192377, inset 0 2px 0 #b5e0d033',
+      color:paper,fontFamily:'Nunito, Arial',fontWeight:900,fontSize:lines.length>1?35:41,
+      lineHeight:1.05}}>
+      {lines.map((line,index)=><div key={index}>{line}</div>)}
+    </div>}
+  </div>;
 }
 
 export function RotorDiagram({diagram}){
@@ -554,6 +586,8 @@ function ProcessDiagram({steps,surface,accents,purpose,setup}){
 export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false}){
   const f=useCurrentFrame();
   if(diagram.flight)return <FlightDiagram diagram={diagram} focus={focus} motionOffset={motionOffset} words={words}/>;
+  if(diagram.subjectFlight==='coast'&&diagram.type==='flow'&&diagram.steps)
+    return <PhysicalFlightProcess diagram={diagram} motionOffset={motionOffset}/>;
   if(diagram.setup&&diagram.surface!=='console'&&f>=diagram.setup.frame&&f<diagram.steps[0].frame){
     return <svg width="100%" height="100%" viewBox="0 0 760 420">
       <rect y="138" width="760" height="144" rx="28" fill={paper}/>

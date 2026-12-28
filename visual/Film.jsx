@@ -144,7 +144,9 @@ function DownloadInvitation({invitation,portrait}){
       opacity:appEnter,transform:'translateY('+(1-appEnter)*11+'px)'}}>{invitation.app}</div>
     <div style={{width:'100%',height:portrait?9:6,borderRadius:8,background:'#F5A77E'}}/>
     <div style={{fontSize:portrait?42:26,lineHeight:1.15,maxWidth:portrait?710:500}}>
-      {invitation.language==='hinglish'?'Google Play par yeh naam search karein':'Search this name on Google Play'}
+      {invitation.url?
+        invitation.language==='hinglish'?'Google Play se download ke liye scan karein':'Scan to download on Google Play':
+        invitation.language==='hinglish'?'Google Play par yeh naam search karein':'Search this name on Google Play'}
     </div>
     {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?12:8,opacity:codeEnter}}>
       <ListingCode url={invitation.url} size={portrait?320:190}/>
@@ -174,9 +176,10 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
-  const flightDiagram=Boolean(scene.diagram?.flight);
-  const diagramTop=portrait&&depthStyle?(flightDiagram?(scene.type==='detail'?390:420):330):portrait?(diagramFocus?395:448):144;
-  const diagramHeight=portrait&&depthStyle?(flightDiagram?(scene.type==='detail'?610:520):480):portrait?(diagramFocus?620:475):354;
+  const physicalFlow=Boolean(scene.diagram?.subjectFlight);
+  const flightDiagram=Boolean(scene.diagram?.flight||physicalFlow);
+  const diagramTop=portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?390:420):330):portrait?(diagramFocus?395:448):144;
+  const diagramHeight=portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?610:520):480):portrait?(diagramFocus?620:475):354;
   const resultCue=scene.diagram?.states?.at(-1)?.frame??scene.diagram?.finalCue??scene.diagram?.resultCue??
     (scene.diagram?.after||scene.diagram?.afterFlight?scene.diagram?.cue:undefined);
   const resultEmphasis=depthStyle&&Number.isInteger(resultCue)?ease(f,resultCue,resultCue+10):0;
@@ -214,7 +217,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
-      ...(portrait?{fontSize:54,verticalPosition:depthStyle && !flightDiagram ? .475 : .545,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
+      ...(portrait?{fontSize:54,verticalPosition:physicalFlow?.525:depthStyle && !flightDiagram ? .475 : .545,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
       ...(editorial?{editorial:true,emphasis:scene.emphasis,fontSize:scene.openingFocus?66:58,
         backgroundColor:'#102432f5',textColor:paper,highlightColor:'#f9ce96',highlightDuration:.14,
         borderRadius:22,maxWordsPerLine:4}:{}),
