@@ -167,6 +167,7 @@ class Contracts(unittest.TestCase):
         packet={'language':'english','voice':'eric','visual':'reel','discovery':True,'opening_plate':True}
         self.assertTrue(worker.opening_plate_enabled(packet))
         self.assertIn('title-only opening',worker.role_prompt('writer',packet,{}))
+        self.assertIn('explicitly names a subject',worker.role_prompt('writer',packet,{}))
         self.assertIn('title-only poster',worker.role_prompt('director',packet,{}))
         self.assertIn('not underscores or an ellipsis',worker.role_prompt('director',packet,{}))
         review=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{'openingPlate':True}]}})
@@ -174,6 +175,7 @@ class Contracts(unittest.TestCase):
         legacy=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{}]}})
         self.assertNotIn('renderer suppresses its retained diagram',legacy)
         self.assertIn('beat zero’s screen, prop and diagram are hidden',worker.hook_review_request(packet))
+        self.assertIn('explicitly named subject or scope',worker.hook_review_request(packet))
         self.assertIn('title can name the skill while the first line asks',worker.hook_review_request(packet))
         self.assertIn('visible title and first spoken line together',worker.role_prompt('editor-hook',packet,{}))
         self.assertNotIn('concrete contrast in the first frame',worker.hook_review_request(packet))
