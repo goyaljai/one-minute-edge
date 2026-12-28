@@ -11,11 +11,13 @@ const storyPath=resolve(folder,'story.json');
 const story=existsSync(storyPath)?JSON.parse(readFileSync(storyPath)):{};
 const existing=existsSync(path);
 let initial=existing?plan.parse(JSON.parse(readFileSync(path))):fromStoryboard(input,story.title);
-if(existing){
+if(existing&&!existsSync(resolve(folder,'visual-feedback.json'))){
   // A visual revision made directly from an audio pickup may inherit artwork
   // from an older worker that re-art-directed the pickup by mistake. Recover
   // the approved pre-pickup surfaces where the spoken words are unchanged;
-  // the normal theme and explicit visual edits still run below.
+  // the normal theme and explicit visual edits still run below. A reviewed
+  // repair already has an intentional plan; never restore pre-pickup art
+  // over its approved corrections.
   const statePath=resolve(folder,'state.json');
   const source=existsSync(statePath)?JSON.parse(readFileSync(statePath)).source:null;
   const parent=source&&resolve(folder,'..',source);

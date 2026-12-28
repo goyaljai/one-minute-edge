@@ -403,6 +403,19 @@ test('voice pickups preserve approved art and retime a changed local clock',()=>
   assert.equal(held.scenes[1].diagram.cue,18);
   assert.equal(retimed.scenes[1].diagram.surface,'receipt');
 });
+test('voice pickup retimes a sensor-to-controller label cue',()=>{
+  const approved=structuredClone(demo);
+  const scene=approved.scenes[0];
+  scene.diagram={type:'rotors',labels:['Sensor','Controller'],flight:'tilt',
+    afterFlight:'roll',lowSide:'right',labelCue:30,cue:60,levelCue:100};
+  const retimed=structuredClone(approved);
+  retimed.scenes[0].words=retimed.scenes[0].words.map((word,i)=>i>=4?
+    {...word,start:word.start+.2,end:word.end+.2}:word);
+  retimed.scenes[0].frames+=6;
+  const held=retainPickupScenes(retimed,approved);
+  assert.ok(held.scenes[0].diagram.labelCue>=30);
+  assert.ok(held.scenes[0].diagram.labelCue<=held.scenes[0].diagram.cue);
+});
 test('voice pickup moves a poster surprise with the spoken cue',()=>{
   const approved=structuredClone(demo);
   Object.assign(approved,{width:1080,height:1920,reelStyle:'editorial'});

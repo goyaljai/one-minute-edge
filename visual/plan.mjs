@@ -598,7 +598,7 @@ export function retainPickupScenes(current,previous){
     if(kept.invitation?.cue!==undefined)kept.invitation.cue=move(kept.invitation.cue);
     const d=kept.diagram;
     if(d){
-      for(const key of ['beforeCue','cue','resultCue','finalCue','enableCue','diagonalCue','previewCue','levelCue'])
+      for(const key of ['beforeCue','labelCue','cue','resultCue','finalCue','enableCue','diagonalCue','previewCue','levelCue'])
         if(d[key]!==undefined)d[key]=move(d[key]);
       if(d.presses)d.presses=d.presses.map(move);
       if(d.steps)d.steps.forEach(step=>step.frame=move(step.frame));

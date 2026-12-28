@@ -1,10 +1,39 @@
-import unittest, tempfile, copy, time, json
+import unittest, tempfile, copy, time, json, os, subprocess
 from pathlib import Path
 from unittest.mock import patch
 import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_visual_repair_keeps_its_plan_after_an_audio_pickup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            old=root/('a'*32)
+            pickup=root/('b'*32)
+            repair=root/('c'*32)
+            for path in (old,pickup,repair):path.mkdir()
+            approved=json.loads(Path('visual/presets/drone-plan.json').read_text())
+            approved['scenes'][0]['diagram']={'type':'rotors','labels':['Old sensor','Old actor'],
+                'flight':'tilt','afterFlight':'roll','lowSide':'right','cue':60,'levelCue':100}
+            newer=copy.deepcopy(approved)
+            newer['scenes'][0]['diagram']['labels']=['Sensor','Controller']
+            newer['scenes'][0]['diagram']['labelCue']=30
+            (old/'plan.json').write_text(json.dumps(approved))
+            (pickup/'draft.json').write_text(json.dumps({'audio_retry':True}))
+            (pickup/'state.json').write_text(json.dumps({'source':old.name}))
+            (repair/'state.json').write_text(json.dumps({'source':pickup.name}))
+            (repair/'plan.json').write_text(json.dumps(newer))
+            (repair/'storyboard.json').write_text('[]')
+            (repair/'visual-feedback.json').write_text(json.dumps({'findings':[]}))
+            (repair/'packet.json').write_text(json.dumps({'visual':'editorial','run_id':repair.name}))
+            env=dict(os.environ,STUDIO_DATA=str(root/'data'))
+            result=subprocess.run(['node','visual/adapter.mjs',str(repair),'editorial'],
+                input=b'{}',capture_output=True,env=env)
+            self.assertEqual(result.returncode,0,result.stderr.decode()[:600])
+            diagram=json.loads((repair/'plan.json').read_text())['scenes'][0]['diagram']
+            self.assertEqual(diagram['labels'],['Sensor','Controller'])
+            self.assertEqual(diagram['labelCue'],30)
+
     def test_visual_review_routes_only_exact_spoken_defects_to_pickup(self):
         story={'beats':[{'text':'The edge stays low.'},
                         {'text':'Will that edge rise again?'}]}
