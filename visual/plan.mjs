@@ -70,6 +70,38 @@ export function rotateSceneBackdrops(input,topic){
   }
   return plan.parse(result);
 }
+export function diversifyEvidenceSurfaces(input){
+  const result=plan.parse(input);
+  if(result.height!==1920||!result.reelStyle)return result;
+  const eligible=result.scenes.filter(shot=>shot.diagram?.type==='comparison'&&shot.diagram.labels.length===2&&
+    !shot.diagram.control&&!shot.diagram.route&&!shot.diagram.icon);
+  if(eligible.length<3)return result;
+  const terms={
+    document:['resume','bullet','portfolio','claim','report','interview','application'],
+    receipt:['order','orders','purchase','payment','transaction','receipt'],
+    timeline:['retry','retrying','twice','before','after','first','second','again','sequence'],
+    console:['log','logs','code','exception','stack','terminal','trace'],
+    device:['phone','app','mobile','tap','screen','checkout'],
+    blueprint:['model','architecture','network','layer','layers','database','constraint','server','motor','mechanism']
+  };
+  let lastStyled=-2;
+  for(const [index,shot] of result.scenes.entries()){
+    const d=shot.diagram;
+    if(!d||!eligible.includes(shot)||d.surface){
+      if(d?.surface)lastStyled=index;
+      continue;
+    }
+    if(index-lastStyled<2)continue;
+    if(measurementRows(d.labels)){
+      d.surface='metrics';lastStyled=index;continue;
+    }
+    const words=new Set([shot.title,...d.labels].join(' ').toLowerCase().match(/[a-z]+/g)??[]);
+    const ranked=Object.entries(terms).map(([name,tags])=>({name,score:tags.filter(tag=>words.has(tag)).length}))
+      .sort((a,b)=>b.score-a.score);
+    if(ranked[0].score){d.surface=ranked[0].name;lastStyled=index;}
+  }
+  return plan.parse(result);
+}
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
 const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,rotateSceneBackdrops,backdrops,comparisonLines,measurementRows,rollMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,backdrops,comparisonLines,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
@@ -53,6 +53,21 @@ test('new Reel backdrops rotate only when relevant and preserve a continuous fli
   assert.equal(rotateSceneBackdrops(input,topic).scenes[1].backdrop,'airfield');
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Before','After'],surface:'device'}},...demo.scenes.slice(1)]}));
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Model','Inference'],surface:'blueprint'}},...demo.scenes.slice(1)]}));
+});
+test('new Reel evidence boards gain spaced, semantic surfaces without changing older plans',()=>{
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,reelStyle:'editorial'});
+  for(const [i,shot] of input.scenes.entries()){
+    shot.type='comparison';
+    shot.diagram={type:'comparison',labels:i===0?['Resume bullet','Tools only']:i===2?['Request A • 1 order','Retry A • pending']:['Input','Output']};
+    shot.title=i===0?'Resume bullet':i===2?'Retry the request':'Result';
+  }
+  const result=diversifyEvidenceSurfaces(input);
+  assert.equal(result.scenes[0].diagram.surface,'document');
+  assert.equal(result.scenes[1].diagram.surface,undefined);
+  assert.equal(result.scenes[2].diagram.surface,'receipt');
+  assert.equal(input.scenes[0].diagram.surface,undefined);
+  assert.equal(diversifyEvidenceSurfaces(demo).scenes[0].diagram.surface,undefined);
 });
 test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
   const before=plan.parse(demo);
