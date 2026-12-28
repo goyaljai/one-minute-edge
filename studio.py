@@ -14,7 +14,7 @@ app = Flask(__name__,static_folder=None)
 app.config.update(MAX_CONTENT_LENGTH=12*1024*1024,MAX_FORM_MEMORY_SIZE=256*1024)
 ROLES = ['intake','research','audience','writer','critic','audio','director','artist','editor','render','review','comparison']
 TERMINAL = {'failed','quality_blocked','needs_visual_review','approved'}
-QUEUE_LIMIT = 12
+QUEUE_LIMIT = 16
 def read(path):
     return json.loads(path.read_text())
 def write(path,data):
