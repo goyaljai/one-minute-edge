@@ -648,6 +648,8 @@ class Contracts(unittest.TestCase):
             self.assertFalse(media.load(path/'speech-check.json')['verified'])
 
     def test_english_recognition_preserves_numbers_and_negatives(self):
+        self.assertEqual(media.normalized_english('Does your résumé prove it?',{}),
+                         media.normalized_english('Does your resume prove it?',{}))
         self.assertEqual(media.normalized_english('To review the checkout',{}),media.normalized_english('Too review the check out',{}))
         self.assertNotEqual(media.normalized_english('Two orders',{}),media.normalized_english('Too orders',{}))
         self.assertEqual(media.normalized_english('The backend expects four zero four',{}),media.normalized_english('The back end expects 404',{}))

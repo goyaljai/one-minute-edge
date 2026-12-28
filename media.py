@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib, json, math, re, shutil, subprocess, wave
+import hashlib, json, math, re, shutil, subprocess, unicodedata, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from fontTools.ttLib import TTFont
@@ -79,6 +79,9 @@ def normalized_english(text,dictionary):
     """Compare spoken forms without treating a changed quantity as a match."""
     for spoken,display in dictionary.items():
         text=re.sub(r'\b'+re.escape(spoken)+r'\b',lambda _:display,text,flags=re.I)
+    # Recognition usually omits accents from English loanwords such as résumé.
+    text=''.join(char for char in unicodedata.normalize('NFKD',text)
+                 if not unicodedata.combining(char))
     # Preserve identifier spelling for the display. Only the spoken comparison
     # splits a lowercase-to-uppercase boundary, as in a camelCase property.
     text=re.sub(r'(?<=[a-z])(?=[A-Z][a-z])',' ',text)
