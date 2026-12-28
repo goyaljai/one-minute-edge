@@ -4,6 +4,7 @@ import {AbsoluteFill, Sequence, Freeze, Img, staticFile, useCurrentFrame, interp
 import {RemotionRiveCanvas} from '@remotion/rive';
 import {AnimatedSubtitle} from '../subtitles/AnimatedSubtitle';
 import {Diagram} from './graphics';
+import {PosterArtifact} from './PosterArtifact';
 import {plan, headingAt} from './plan.mjs';
 import registry from './assets/manifest.json';
 
@@ -160,6 +161,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,
     </div>}
     {poster&&<div style={{position:'absolute',left:0,top:245,width:'100%',height:1040,background:'linear-gradient(180deg,#081a2500,#081a2588 30%,#081a2599 72%,#081a2500)',pointerEvents:'none'}}/>}
     {poster&&<div style={{position:'absolute',left:110,top:400,width:108,height:8,borderRadius:8,background:'#F5A77E',boxShadow:'0 3px 18px #08182566'}}/>}
+    {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}/>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:portrait?(diagramFocus?395:448):144,width,height:portrait?(diagramFocus?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
