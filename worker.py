@@ -1680,7 +1680,7 @@ class Run:
         shutil.copyfile(revised/'final.mp4',p/'cut2.mp4')
         write(p/'checks2.json',checks)
         images=[p/'contact.jpg',revised/'contact.jpg']+([revised/'boundaries.jpg'] if checks['boundary_frames'] else [])+[revised/'opening.jpg']+([revised/'focus.jpg'] if checks.get('focus_frames') else [])
-        verdict=self.agent('editor-visual-final',{'request':'Review the corrected cut against every original finding. Compare the first sheet with the second and inspect the updated plan. The third sheet shows each cue and its preceding frame in the order of checks.boundary_frames. When present, the last sheet enlarges the before/at pairs in checks.focus_frames; count visible rows there before claiming a duplicate state. Use the actual measured word onset rounded to the nearest frame. Do not use predicted or historical frame indices as approval criteria. Report approved only when every material issue is resolved, no new issue was introduced and each spoken result appears at its correct cue. Return findings for unresolved issues and label minor notes separately.',
+        verdict=self.agent('editor-visual-final',{'request':'Review the corrected cut against every original finding. Compare the first sheet with the second and inspect the updated plan. The third sheet shows each cue and its preceding frame in the order of checks.boundary_frames. When present, the last sheet enlarges the before/at pairs in checks.focus_frames; count visible rows there before claiming a duplicate state. Use the actual measured word onset rounded to the nearest frame. Do not use predicted or historical frame indices as approval criteria. Report approved only when every material issue is resolved, no new issue was introduced and each spoken result appears at its correct cue. If an exact spoken phrase itself contradicts the visible sequence or presupposes an unseen event, return spoken_defects [{beat,quote,evidence,repair}] with the exact quoted words from that zero-based beat. Do not add a visual event just to excuse a wrong word. Return findings for unresolved visual issues and label minor notes separately.',
                            'previous':review['findings'],'plan':read(revised/'plan.json'),'checks':checks},images)
         opening_gap=opening_clue_finding(read(revised/'plan.json'))
         if opening_gap:
@@ -1688,8 +1688,18 @@ class Run:
             if not isinstance(verdict.get('findings'),list): verdict['findings']=[]
             verdict['findings'].append(opening_gap)
         audio=checks['soundtrack']
-        passed=verdict.get('approved') is True and not audio['silences'] and not audio['clipped_samples']
+        spoken_defects=spoken_visual_defects(verdict,read(p/'story.json'))
+        passed=verdict.get('approved') is True and not spoken_defects and not audio['silences'] and not audio['clipped_samples']
         write(p/'comparison.json',dict(verdict,approved=passed,soundtrack=audio))
+        if spoken_defects and read(p/'speech-check.json').get('verified'):
+            with locked():
+                info=read(p/'state.json')
+                if not info.get('revision') or not (RUNS/info['revision']/'state.json').is_file():
+                    queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects})
+                else:
+                    state(p,status='quality_blocked',stage='review',winner=2,
+                          message='A narration correction is queued. This cut remains a draft.')
+            return
         if passed:
             shutil.copyfile(revised/'plan.json',p/'plan.json')
             shutil.copyfile(revised/'contact.jpg',p/'contact.jpg')
