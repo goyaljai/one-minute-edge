@@ -984,6 +984,29 @@ class Portal(unittest.TestCase):
         self.assertEqual(len(studio.jobs()),2)
         self.assertEqual(self.client.post(url+'/visual',json={'notes':[]},headers=self.h).status_code,400)
 
+    def test_title_plate_revision_does_not_ask_the_visual_agent_to_erase_rows(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='needs_visual_review',winner=1)
+        studio.write(path/'storyboard.json',[])
+        studio.write(path/'plan.json',{'scenes':[]})
+        studio.write(path/'speech-check.json',{'verified':True})
+        (path/'mix.wav').write_bytes(b'mix')
+        url='/api/jobs/'+path.name+'/visual'
+        self.assertEqual(self.client.post(url,json={'opening_plate':True,'notes':'Erase the board'},headers=self.h).status_code,400)
+        first=self.client.post(url,json={'opening_plate':True},headers=self.h)
+        self.assertEqual(first.status_code,201)
+        child=studio.RUNS/first.json['id']
+        self.assertTrue(studio.read(child/'packet.json')['opening_plate'])
+        self.assertFalse((child/'visual-feedback.json').exists())
+        self.assertEqual((child/'mix.wav').read_bytes(),b'mix')
+        self.assertEqual(self.client.post(url,json={'opening_plate':True},headers=self.h).json['id'],child.name)
+        studio.state(child,status='failed')
+        retry=self.client.post(url,json={'opening_plate':True},headers=self.h)
+        self.assertEqual(retry.status_code,201)
+        self.assertNotEqual(retry.json['id'],child.name)
+
     def test_reel_refresh_pins_the_new_theme_to_one_revision(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)

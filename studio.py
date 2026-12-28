@@ -420,8 +420,9 @@ def queue_remake(p,info,notes,automatic=False,language=None):
 def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False,opening_plate=False):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
-    if (repair or notes or refresh_theme) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
-        return read(RUNS/info['revision']/'state.json')
+    if (repair or notes or refresh_theme or opening_plate) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
+        previous=read(RUNS/info['revision']/'state.json')
+        if previous['status']!='failed': return previous
     if repair:
         if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
         if not (p/'review.json').is_file(): abort(409)
@@ -464,8 +465,10 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,message='Fixing the scenes flagged in review')
         if notes:
             result.update(presenter_update=True,message='Refining the visuals from viewer feedback')
+        if opening_plate:
+            result.update(presenter_update=True,message='Composing the title-only opening')
         write(target/'state.json',result)
-        if notes or refresh_theme:
+        if notes or refresh_theme or opening_plate:
             info.update(revision=new_id)
             write(p/'state.json',info)
         if repair:
@@ -521,7 +524,10 @@ def action(id,action):
             if not isinstance(notes,str) or len(notes)>1200: abort(400)
             refresh_theme=body.get('refresh_theme',False)
             opening_plate=body.get('opening_plate',False)
-            if type(opening_plate)!=bool or opening_plate and (mode!='reel' or not notes.strip()): abort(400)
+            if type(opening_plate)!=bool or opening_plate and (mode!='reel' or notes.strip() or restage or presenter or overrides or refresh_theme): abort(400)
+            if opening_plate and (info['status'] not in ('approved','needs_visual_review') or
+                    not (p/'plan.json').is_file() or not (p/'speech-check.json').is_file() or
+                    not read(p/'speech-check.json').get('verified')): abort(409)
             if type(refresh_theme) is not bool or refresh_theme and (
                 mode!='reel' or mode!=info.get('visual') or info['status'] not in ('approved','needs_visual_review')
                 or overrides or restage or presenter or not (p/'plan.json').is_file()
