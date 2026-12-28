@@ -396,9 +396,9 @@ def narrate(folder,story):
         # so anchor its approximate word clock to the first active sample.
         if not mixed:
             offset -= max(0, round(meta['wtimes'][0]*24)-active[0])
-        tail=int(.13*RATE)
+        tail=int((.42 if i==0 and story.get('visual') in ('reel','editorial') else .13)*RATE)
         if story.get('discovery'):
-            if i in (0,len(beats)-2):
+            if i==len(beats)-2:
                 tail=int(.31*RATE)
             if i==len(beats)-1:
                 tail=max(int(.45*RATE),3*RATE-(right-left))

@@ -26,6 +26,11 @@ class Contracts(unittest.TestCase):
         research=worker.role_prompt('research',packet,{})
         self.assertNotIn('required closing invitation',research)
         self.assertIn('required closing invitation',worker.role_prompt('writer',packet,{}))
+        self.assertIn('first narrated beat on its own',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
+
+    def test_requested_remake_runs_before_new_queued_episode(self):
+        self.assertLess(worker.queue_priority({'source':'earlier-run'}),worker.queue_priority({}))
+        self.assertLess(worker.queue_priority({'automatic_repair':True}),worker.queue_priority({'source':'earlier-run'}))
 
     def test_sentence_pickup_reuses_unchanged_clips(self):
         from narration.pickups import sentences,key,join
@@ -329,11 +334,15 @@ class Contracts(unittest.TestCase):
     def test_feed_rechecks_changed_openings_without_prior_context(self):
         run=object.__new__(worker.Run)
         run.packet={'topic':'A story about express trains'}
-        story={'title':'What went wrong?', 'beats':[{'text':'The express arrived last.', 'screen':'Two trains'}]}
+        story={'title':'What went wrong?', 'beats':[{'text':'The express arrived last.', 'screen':'Two trains',
+            'label':'Train race','prop':'timer'}, {'text':'The next beat reveals the answer.'}],
+            'hook_options':[{'text':'The express arrived last.','first_visible_action':'Unrendered scene'}]}
         with patch.object(run,'agent',return_value={'approved':False}) as agent:
             run.check_feed(story)
             role,preview=agent.call_args.args
-            self.assertEqual(set(preview),{'title','opening','headline'})
+            self.assertEqual(set(preview),{'title','opening','headline','label','prop'})
+            self.assertNotIn('next_line',preview)
+            self.assertNotIn('visible_action',preview)
             story['title']='Why did the express arrive last?'
             run.check_feed(story)
             self.assertNotEqual(agent.call_args.args[0],role)
