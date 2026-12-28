@@ -29,6 +29,10 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
   const wordCue=pattern=>{const word=words.find(part=>pattern.test(part.text));return word?Math.round(word.start*30):undefined};
   const speedCue=wordCue(/^speed/i)??0;
   const slowCue=wordCue(/^slow/i)??speedCue;
+  const reference=diagram.reference;
+  const horizonStory=reference?.kind==='horizon-drift';
+  const referenceCue=reference?.compareCue;
+  const fixedCue=reference?.horizonCue;
   const changed=diagram.afterFlight&&frame>=diagram.cue;
   const phase=changed?diagram.afterFlight:diagram.flight;
   const inAssembly=diagram.flight==='assembly'&&['assembly','flow'].includes(phase);
@@ -38,7 +42,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
   const elapsed=frame-start;
   const t=ease(frame,start,Math.max(start+1,end-1));
   const lowLeft=diagram.lowSide==='left';
-  const side=['lift','roll','gust','controller'].includes(phase);
+  const side=horizonStory||['lift','roll','gust','controller'].includes(phase);
   const slowing=phase==='slow';
   const spinning=phase==='spin'||slowing;
   const coasting=phase==='coast';
@@ -64,8 +68,10 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
     Math.max(0,Math.min(frame,coastEnd)-coastCue)*.055+
     Math.max(0,frame-coastEnd)*.012;
   const angle=asking?(challenge.side==='left'?-12:12)*ease(frame,challenge.frame,challenge.frame+6):
+    horizonStory&&['balanced','flow'].includes(phase)?8*(1-ease(frame,reference.horizonCue,reference.levelCue)):
     proposedBalance?-.16*(motionOffset+diagram.cue):coasting?-coastTravel:
     spinning?-.16*spinTime:phase==='gust'?(lowLeft?-12:12)*ease(t,0,.35):phase==='controller'?(lowLeft?-12:12):roll?roll.tilt*(lowLeft?-1:1):0;
+  const drift=phase==='flow'&&horizonStory?60*ease(frame,diagram.cue??0,durationInFrames-1):0;
   const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
   const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':proposedBalance?'Opposing pairs':phase==='controller'?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[changed?1:0];
@@ -73,12 +79,12 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
     <defs><linearGradient id="flight-surface" x2="0" y2="1"><stop stopColor="#244550"/><stop offset="1" stopColor="#102934"/></linearGradient></defs>
     {!focus&&<g><rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>
     <rect x="2" y="1" width="756" height="403" rx="28" fill="url(#flight-surface)" stroke="#52717a"/></g>}
-    <ellipse cx="380" cy={side?327:230} rx={side?152:155} ry={side?17:105} fill="#071b23" opacity={focus?".25":".65"} style={focus?{filter:"blur(9px)"}:undefined}/>
+    <ellipse cx={380+drift} cy={side?327:230} rx={side?152:155} ry={side?17:105} fill="#071b23" opacity={focus?".25":".65"} style={focus?{filter:"blur(9px)"}:undefined}/>
     {!side&&<g stroke="#fffdf7" fill="none" strokeLinecap="round">
       <path d="M380 46v71" strokeWidth="4" strokeDasharray="9 8" opacity=".85"/>
       <path d="M367 49l13-17 13 17" strokeWidth="5" strokeLinejoin="round"/>
     </g>}
-    <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
+    <g transform={'translate('+(380+drift)+' '+(207-rise)+') rotate('+angle+')'}>
       <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
       {!side&&<path d="M0 -67l-20 35h40z" fill="#ffea00" stroke="#13222a" strokeWidth="4"/>}
       {hubs.map(([x,y],i)=>{
@@ -104,6 +110,12 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
         </g>;
       })}
     </g>
+    {side&&referenceCue!==undefined&&fixedCue!==undefined&&fixedCue>=referenceCue&&
+      frame>=referenceCue&&<g strokeLinecap="round" fill="none">
+        <path d="M152 207H608" transform={`translate(${drift} 0) rotate(${angle} 380 207)`}
+          stroke="#FFDA8A" strokeWidth="6" strokeDasharray="17 11"/>
+        {frame>=fixedCue&&<path d="M152 207H608" stroke="#8AE2D4" strokeWidth="6"/>}
+      </g>}
     {phase==='lift'&&<g stroke="#8AE2D4" fill="none" strokeWidth="6">
       {[-1,1].map(sign=><path key={sign} transform={'translate('+(380+sign*92)+' '+(244-rise)+')'} d="M0 0V64L-10 53M0 64L10 53"/>)}
       <path d="M380 70V24L368 37M380 24L392 37" stroke="#FFDA8A" opacity={rise/54}/>
@@ -471,7 +483,7 @@ function DecisionDiagram({steps,accents}){
 
 function ProcessDiagram({steps,surface,accents,purpose,setup}){
   const frame=useCurrentFrame();
-  if(frame<steps[0].frame&&!(surface==='console'&&setup&&frame>=setup.frame))return null;
+  if(frame<steps[0].frame&&!(setup&&frame>=setup.frame))return null;
   const worksheet=purpose==='worksheet'||steps.every(step=>step.label.includes('?'));
   const tones=worksheet?steps.map(()=>'neutral'):accents;
   const visibleSteps=processRowsAt(steps,frame);
@@ -532,23 +544,28 @@ function ProcessDiagram({steps,surface,accents,purpose,setup}){
     <rect width="760" height="420" rx="24" fill="#123F4B"/>
     {[...Array(9)].map((_,i)=><path key={i} d={`M${i*95} 0V420`} stroke="#86B3B5" strokeOpacity=".12" strokeWidth="2"/>)}
     {[...Array(6)].map((_,i)=><path key={i} d={`M0 ${i*84}H760`} stroke="#86B3B5" strokeOpacity=".12" strokeWidth="2"/>)}
+    {setup&&frame>=setup.frame&&<g>
+      <rect x="24" y="15" width="712" height="53" rx="12" fill="#DDEEE9"/>
+      <text {...label} x="380" y="51" fontSize={Math.min(30,620/Math.max(1,setup.label.length))}>{setup.label}</text>
+    </g>}
     {visible.map(({label:name,frame:cue},i)=>{
       const count=steps.length;
       const paired=count===2;
-      const width=paired?285:600;
-      const left=paired?65+i*345:80;
-      const top=paired?114:28+i*126;
-      const lines=splitLabel(name,paired?19:30);
-      const size=Math.min(27,(width-(paired?28:115))*1.55/Math.max(...lines.map(line=>line.length)));
+      const width=620;
+      const left=70;
+      const top=paired?79+i*154:76+i*112;
+      const height=paired?133:101;
+      const lines=splitLabel(name,paired?29:32);
+      const size=Math.min(paired?38:34,890/Math.max(...lines.map(line=>line.length)));
       const active=i===visible.length-1;
       const progress=ease(frame,cue,cue+8);
-      return <g key={i} opacity={progress} transform={`translate(0 ${8*(1-progress)})`}>
-        {i>0&&<path d={paired?`M${left-28} 207h25 m-10 -10 l10 10 -10 10`:`M380 ${top-25}v23 m-10 -10 l10 10 10-10`} fill="none" stroke="#9AC8BD" strokeWidth="4"/>}
-        <rect x={left} y={top} width={width} height={paired?184:102} rx="18" fill={stepFill(i,active?'#F5A77E':'#DCEDE8')} stroke="#9AC8BD" strokeWidth="3"/>
-        <circle cx={paired?left+width/2:left+35} cy={paired?top+22:top+51} r="16" fill={stepMarker(i,'#17665B')}/>
-        <text {...label} x={paired?left+width/2:left+35} y={paired?top+31:top+60} fontSize="20" fill={paper}>{i+1}</text>
-        <text {...label} x={paired?left+width/2:left+72} textAnchor={paired?'middle':'start'} fontSize={size}>
-          {lines.map((line,j)=><tspan key={j} x={paired?left+width/2:left+72} y={(paired?top+103:top+51)+(j-(lines.length-1)/2)*size*1.05+size*.3}>{line}</tspan>)}
+      return <g key={i} transform={`translate(0 ${8*(1-progress)})`}>
+        {i>0&&<path d={`M380 ${top-12}v10`} fill="none" stroke="#9AC8BD" strokeWidth="4"/>}
+        <rect x={left} y={top} width={width} height={height} rx="18" fill={stepFill(i,active?'#F5A77E':'#DCEDE8')} stroke="#9AC8BD" strokeWidth="3"/>
+        <circle cx={left+37} cy={top+height/2} r="20" fill={stepMarker(i,'#17665B')}/>
+        <text {...label} x={left+37} y={top+height/2+8} fontSize="24" fill={paper}>{i+1}</text>
+        <text {...label} x={left+87} textAnchor="start" fontSize={size}>
+          {lines.map((line,j)=><tspan key={j} x={left+87} y={top+height/2+(j-(lines.length-1)/2)*size*1.04+size*.32}>{line}</tspan>)}
         </text>
       </g>;
     })}

@@ -26,6 +26,25 @@ test('one supported process becomes a close-up after repeated diagram shots',()=
   assert.equal(directed.scenes.filter(s=>s.type==='detail').length,1);
   assert.equal(source.scenes[3].type,'explanation');
 });
+test('a transient roll correction headline clears when the drone levels',()=>{
+  const shot={title:'Drone tips right',afterTitle:'Right motors faster',titleCue:10,frames:100,
+    diagram:{type:'rotors',labels:['Gust','Correction'],flight:'gust',afterFlight:'roll',lowSide:'right',cue:10}};
+  assert.equal(headingAt(shot,10),'Right motors faster');
+  assert.equal(headingAt(shot,68),'Right motors faster');
+  assert.equal(headingAt(shot,69),'');
+});
+test('horizon drift requires an explicit storyboard mode and ordered spoken cues',()=>{
+  const words=['Compare','horizon','level','then','drift'].map((text,i)=>({text,start:i*.5,end:i*.5+.4}));
+  const beat={text:'Compare horizon level then drift',screen:'Drift',label:'Balance',prop:'quad',
+    start_frame:0,end_frame:90,fps:30,camera_mode:'insert',words,
+    scene:{flight:'balanced',after_flight:'flow',switch_word:4}};
+  assert.equal(fromStoryboard([beat]).scenes[0].diagram.reference,undefined);
+  beat.scene.reference={kind:'horizon_drift',compare_word:0,horizon_word:1,level_word:2};
+  assert.deepEqual(fromStoryboard([beat]).scenes[0].diagram.reference,
+    {kind:'horizon-drift',compareCue:0,horizonCue:15,levelCue:30});
+  beat.scene.reference.level_word=4;
+  assert.equal(fromStoryboard([beat]).scenes[0].diagram.reference,undefined);
+});
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';

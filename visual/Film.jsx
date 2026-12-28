@@ -83,7 +83,7 @@ export function MascotCharacter({character,words,environment,backdrop,mascot,dia
     Math.sin(f*.10)*1.2+reaction*side*1.8:
     gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
   const width=mascot==='blender'&&portrait?
-    openingPlate?650:detailFocus?410:character.guide?diagram?.type==='flow'?530:570:lead?500:480:
+    openingPlate?650:detailFocus?410:character.guide?(diagram?.flight||diagram?.subjectFlight)?450:diagram?.type==='flow'?530:570:lead?500:480:
     openingPlate?580:lead?442:character.guide?(portrait?390:230):portrait?(position==='center'?460:348):position==='center'?390:344;
   const x=openingPlate?155:detailFocus?95:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
@@ -218,7 +218,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
-      ...(portrait?{fontSize:54,verticalPosition:physicalFlow ? .525 : detailFocus ? .535 : depthStyle && !flightDiagram ? .475 : .545,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
+      ...(portrait?{fontSize:54,verticalPosition:flightDiagram ? .525 : detailFocus ? .535 : depthStyle ? .475 : .545,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
       ...(editorial?{editorial:true,emphasis:scene.emphasis,fontSize:scene.openingFocus?66:58,
         backgroundColor:'#102432f5',textColor:paper,highlightColor:'#f9ce96',highlightDuration:.14,
         borderRadius:22,maxWordsPerLine:4}:{}),

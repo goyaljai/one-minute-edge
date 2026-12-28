@@ -255,6 +255,8 @@ const diagram = z.object({
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics','device','blueprint']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
+  reference:z.object({kind:z.literal('horizon-drift'),compareCue:z.number().int().nonnegative(),
+    horizonCue:z.number().int().nonnegative(),levelCue:z.number().int().nonnegative()}).optional(),
   subjectFlight:z.literal('coast').optional(),
   levelCue:z.number().int().nonnegative().optional(),
   challenge:z.object({frame:z.number().int().nonnegative(),side:z.enum(['left','right']),answer:z.number().int().nonnegative()}).optional(),
@@ -312,6 +314,11 @@ export const scene=z.object({
   }
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
+  const reference=s.diagram?.reference;
+  if(reference&&(s.diagram.flight!=='balanced'||s.diagram.afterFlight!=='flow'||
+    !(reference.compareCue<reference.horizonCue&&reference.horizonCue<reference.levelCue&&
+      reference.levelCue<s.diagram.cue&&s.diagram.cue<s.frames)))
+    ctx.addIssue({code:'custom',message:'Horizon drift needs ordered, measured reference and flow cues'});
   if(s.diagram?.subjectFlight&&(s.diagram.type!=='flow'||!s.diagram.steps?.length))
     ctx.addIssue({code:'custom',message:'A physical process needs timed steps'});
   const challenge=s.diagram?.challenge;
@@ -381,6 +388,11 @@ export const plan=z.object({
 
 export function headingAt(scene,frame){
   if(scene.finalTitle&&frame>=scene.finalTitleCue)return scene.finalTitle;
+  // A motor-correction headline describes a temporary imbalance. Once the
+  // measured roll has settled, let the diagram's level state carry the result
+  // instead of leaving an obsolete speed claim above it.
+  if(scene.afterTitle&&scene.diagram?.afterFlight==='roll'&&!scene.diagram.challenge&&
+     frame>=(scene.diagram.cue??Infinity)&&rollMotion(scene.diagram,frame,scene.frames).level)return '';
   if(scene.afterTitle&&frame>=(scene.titleCue??scene.diagram?.cue??scene.frames))return scene.afterTitle;
   return scene.title;
 }
@@ -730,6 +742,16 @@ export function fromStoryboard(beats,title){
       if(change!==undefined&&flight.safeParse(b.scene.after_flight).success){
         diagram.afterFlight=b.scene.after_flight;
         diagram.cue=change;
+      }
+      const reference=b.scene.reference;
+      if(reference?.kind==='horizon_drift'){
+        const compareCue=cue(reference.compare_word);
+        const horizonCue=cue(reference.horizon_word);
+        const levelCue=cue(reference.level_word);
+        if(diagram.flight==='balanced'&&diagram.afterFlight==='flow'&&
+          Number.isInteger(compareCue)&&Number.isInteger(horizonCue)&&Number.isInteger(levelCue)&&
+          compareCue<horizonCue&&horizonCue<levelCue&&levelCue<diagram.cue&&diagram.cue<frames)
+          diagram.reference={kind:'horizon-drift',compareCue,horizonCue,levelCue};
       }
       diagram.labels=[b.label,b.scene.after_label??b.screen];
     }
