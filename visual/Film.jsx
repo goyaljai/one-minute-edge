@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import React from 'react';
 import {AbsoluteFill, Sequence, Freeze, Img, staticFile, useCurrentFrame, interpolate, spring, useVideoConfig} from 'remotion';
 import {RemotionRiveCanvas} from '@remotion/rive';
@@ -91,10 +92,27 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   </div>
 }
 
+function ListingCode({url,size}){
+  const modules=React.useMemo(()=>QRCode.create(url,{errorCorrectionLevel:'M'}).modules,[url]);
+  const cells=[];
+  for(let row=0;row<modules.size;row++)for(let col=0;col<modules.size;col++){
+    if(modules.get(row,col))cells.push(`M${col+4} ${row+4}h1v1h-1z`);
+  }
+  return <svg width={size} height={size} viewBox={`0 0 ${modules.size+8} ${modules.size+8}`} shapeRendering="crispEdges">
+    <rect width="100%" height="100%" fill="white"/><path d={cells.join(' ')} fill="black"/>
+  </svg>
+}
 function DownloadInvitation({invitation,portrait}){
   const frame=useCurrentFrame();
   const cue=invitation.cue??0;
   const enter=cue ? .85+.15*ease(frame,cue,cue+7) : ease(frame,0,9);
+  if(invitation.simple)return <div style={{position:'absolute',left:portrait?112:690,top:portrait?220:100,
+      width:portrait?760:490,display:'grid',justifyItems:'center',gap:18,textAlign:'center',
+      padding:'26px 18px',borderRadius:28,background:paper,color:'#173D35'}}>
+    {invitation.url&&<ListingCode url={invitation.url} size={portrait?300:216}/>}
+    <div style={{fontSize:portrait?54:38,overflowWrap:'anywhere'}}>{invitation.app}</div>
+    <div style={{fontSize:portrait?38:28}}>Download the app from Play Store.</div>
+  </div>
   const action=invitation.language==='hinglish'?'Download karo':'Download';
   return <div style={{position:'absolute',left:portrait?126:816,top:portrait?1280:255,
       width:portrait?732:400,padding:portrait?'28px 24px':'22px 18px',borderRadius:32,
@@ -132,16 +150,16 @@ export function VisualScene({scene,layers,mascot,theme,editorial}){
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
     <EnvironmentLayer {...scene} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial}/>
-    {scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
+    {!scene.discovery&&scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
       textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
       color:theme?'hsl('+theme.color+' 75% 86%)':'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
       opacity:.85+.15*ease(f,0,8),transform:'translateY('+(1-ease(f,0,8))*6+'px)'}}>
       {scene.openingFocus}
     </div>}
-    {(!scene.invitation||scene.invitation.hook)&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {scene.diagram&&<div style={{position:'absolute',left,top:portrait?448:144,width,height:portrait?475:354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
+    {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
+    {scene.diagram&&<div style={{position:'absolute',left,top:portrait?(scene.discovery?395:448):144,width,height:portrait?(scene.discovery?565:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<MascotCharacter {...scene} mascot={mascot} editorial={editorial}/>}
+    {scene.character&&<MascotCharacter {...scene} character={scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
     {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
       ...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),

@@ -673,6 +673,12 @@ class Film:
         story=load(folder/'story.json') if (folder/'story.json').is_file() else {}
         self.title=story.get('title','')
         self.series=story.get('series','')
+        self.store_card=story.get('discovery',False)
+        self.store_qr=None
+        if self.store_card and story.get('store_url'):
+            import io, subprocess
+            raw=subprocess.check_output(['node',ROOT/'visual/store-qr.mjs',story['store_url']],timeout=10)
+            self.store_qr=Image.open(io.BytesIO(raw)).convert('RGB').resize((246,246),Image.Resampling.NEAREST)
         choices=[name for name in ('night','loft','ridge') if (ROOT/'rig'/(name+'.png')).is_file()]
         setting=story.get('setting')
         if setting not in choices:
@@ -809,7 +815,9 @@ class Film:
             canvas.paste(prop,(x,y),prop)
         if i==len(self.beats)-1 and mode=='presenter':
             d.rounded_rectangle((60,790,660,903),32,fill='#f5a77e')
-            aligned(d,'Download the app',(76,802,644,892),52,'#173d35',minimum=36,max_lines=1)
+            if self.store_qr:
+                canvas.paste(self.store_qr,(237,525))
+            aligned(d,'Download the app from Play Store.' if self.store_card else 'Download the app',(76,802,644,892),48,'#173d35',minimum=30,max_lines=2)
         if self.subtitles:
             self.subtitles.paste(canvas,n)
         else:

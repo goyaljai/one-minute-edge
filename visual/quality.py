@@ -96,6 +96,13 @@ def inspect(folder, filename='final.mp4'):
     opening.save(p/'opening.jpg',quality=95)
     if changes is not None: changes.save(p/'boundaries.jpg',quality=93)
     report={'frames':frames,'blank_frames':blank,'width':width,'height':height,'duration':count/plan['fps'],'audio_duration':float(audio['duration']),'samples':samples,'soundtrack':soundtrack(movie)}
+    listing=plan['scenes'][-1].get('invitation',{}).get('url')
+    if listing:
+        import io, zxingcpp
+        frame=subprocess.check_output(['ffmpeg','-v','error','-sseof','-0.35','-i',movie,'-frames:v','1','-vf','scale=540:-2','-c:v','png','-f','image2pipe','-'])
+        decoded=zxingcpp.read_barcode(Image.open(io.BytesIO(frame)))
+        if not decoded or decoded.text!=listing: raise ValueError('Closing QR does not decode to the configured listing')
+        report['decoded_store_url']=decoded.text
     report['boundary_frames']=boundary_frames
     report['opening_frames']=opening_frames
     (p/'visual-checks.json').write_text(json.dumps(report,indent=2))

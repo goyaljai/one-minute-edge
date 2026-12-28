@@ -67,6 +67,13 @@ if(directed.scenes.length===input.length){
     if(mouth.length)scene.mouth=mouth;
   }
 }
+if(packet.discovery){
+  const first=directed.scenes[0];
+  first.discovery=process.argv[3]==='reel';
+  const last=directed.scenes.at(-1);
+  last.invitation={app:packet.app,language:packet.language,hook:'',simple:true,cue:0};
+  if(packet.store_url)last.invitation.url=packet.store_url;
+}
 const timing=resolve(folder,'timing.json');
 const cues=existsSync(timing)?JSON.parse(readFileSync(timing)).subtitle_cues:undefined;
 writeFileSync(path,JSON.stringify(cues?.length?attachCaptions(directed,cues):plan.parse(directed),null,2));

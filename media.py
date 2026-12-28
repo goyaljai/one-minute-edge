@@ -136,7 +136,9 @@ def validate(story):
             require(not missing,f'Beat {i+1} has unsupported screen numbers {sorted(missing)}. Supported values: {sorted(allowed)}')
         if b['prop'] in ('slots','one'):
             require(any('quarter' in c['claim'].lower() for c in story['claims'] if c['id'] in b['ids']),'Unverified four-to-one diagram')
-    require(story['app'].lower() in beats[-1]['text'].lower() and story['app'].lower() in beats[-1]['screen'].lower(),'CTA name mismatch')
+    exact=story.get('discovery') and story['language']=='english'
+    spoken=beats[-1]['text']
+    require((spoken=='Download the app from Play Store.' if exact else story['app'].lower() in spoken.lower()) and story['app'].lower() in beats[-1]['screen'].lower(),'CTA name mismatch')
     for beat in beats:
         words=' '.join((beat['text'],beat['label'],beat['screen'])).lower().replace('’',"'")
         words=re.sub(r"\b(?:not|never|doesn't|does not|can't|cannot|won't|isn't|aren't|are not|no speed|no)\s+(?:a\s+)?guarantee(?:d|s)?\b",'',words)
@@ -391,7 +393,13 @@ def narrate(folder,story):
         # so anchor its approximate word clock to the first active sample.
         if not mixed:
             offset -= max(0, round(meta['wtimes'][0]*24)-active[0])
-        data = np.pad(samples[left:right],(lead, int(.13*RATE)))
+        tail=int(.13*RATE)
+        if story.get('discovery'):
+            if i in (0,len(beats)-2):
+                tail=int(.31*RATE)
+            if i==len(beats)-1:
+                tail=max(int(.45*RATE),3*RATE-(right-left))
+        data = np.pad(samples[left:right],(lead,tail))
         frames = math.ceil(len(data)/SAMPLES)
         data = np.pad(data,(0,frames*SAMPLES-len(data)))
         b.update(fps=FPS,start_frame=cursor,end_frame=cursor+frames,layout=ZONES,words=[],visemes=[])

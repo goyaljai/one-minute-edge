@@ -73,3 +73,12 @@ body{font-family:Roboto,Arial,sans-serif;background:radial-gradient(ellipse at t
   .row strong{grid-column:1/-1;font-size:15px}
   .row .tag{justify-self:start}
 }
+
+/* Give the workshop a lit foreground and the controls a tactile edge. */
+.hero{isolation:isolate;border:1px solid #526071;border-bottom:4px solid #28323d;box-shadow:inset 0 1px 0 #ffffff1a,0 18px 38px -20px #000b}
+.hero .cover{box-shadow:inset 0 -18px 34px -24px #020710}
+.actions .primary{border:1px solid #ffc48a;border-bottom:3px solid #a86630;box-shadow:0 4px 8px #070d1866}
+.actions .primary:active{transform:translateY(2px);box-shadow:none}
+.finished .player{border:1px solid #465463;border-bottom:4px solid #293442;box-shadow:0 16px 32px -18px #04080dd9}
+.finished .player video{border:1px solid #0c1016;box-sizing:border-box}
+#advanced input[name=remember_store]{width:20px;height:20px;accent-color:var(--accent)}

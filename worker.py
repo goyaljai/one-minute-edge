@@ -164,7 +164,7 @@ def role_prompt(role,packet,extra):
     if packet.get('language')=='english' and core in ('intake','audience','writer','audio','director'):
         prompt+='\nUse natural American English and familiar US examples. Default to a US audience unless the brief specifies another audience or setting. Preserve the original facts, names, currencies and units. Do not convert sourced numbers.'
     if packet.get('language')=='english' and core=='writer':
-        prompt+='\nMake the opening concrete enough to follow with sound off. Give the viewer a decision with a visible cost, then show what they would miss by making the obvious choice. Use conversational US wording, contractions and short subtitle-friendly clauses. Aim for 105–120 spoken words including the invitation.'
+        prompt+='\nMake the opening concrete enough to follow with sound off. Invite the viewer to notice one action, learn one useful skill, or recognize a meaningful situation. Let the picture establish the subject immediately. Leave a breath for the viewer to notice the clue before explaining it. Use conversational US wording, contractions and short subtitle-friendly clauses. Aim for 105–120 spoken words including the invitation.'
     if core=='writer' and packet.get('voice')=='rohit':
         prompt+='\nAim for 115–125 spoken words, including the invitation. Leave room for pauses and technical terms. Cut repeated setup before cutting the demonstration.'
     if packet.get('language')=='hinglish':
@@ -185,7 +185,10 @@ def role_prompt(role,packet,extra):
         prompt+='\nFor a real request between two endpoints, use mode cards with a route object containing from and to (short endpoint names, max 16 characters), send_word (the zero-based event word), optional reply_word and lost true only for a lost response. An animated signal moves between the endpoints. Keep the two record rows and any separate control cues intact. Do not use this for unrelated comparisons.'
         prompt+='\nWhen color identifies a particular entity, use scene.identifiers and scene.after_identifiers for the two small identity markers. Preserve the same marker for the same entity across shots. Use the row fill only for state. A neutral row is pending, mint is complete. Never imply a color identity without source support.'
         prompt+='\nUse cards for simultaneous comparisons and interactions. For a process use camera_mode insert, scene.mode single and scene.steps [{label,word}]. Use two or three labels of up to 36 characters with ascending zero-based word indices. For exclusive outcomes use three steps, one question and two possible answers, with scene.branch=true. Each answer connects only to the question. Set two accents by outcome, using the same color when both mean failure.'
-        prompt+='\nFor the final shot use camera_mode presenter, prop none and the exact approved app descriptor as screen. Include invitation_hook, a short viewer-facing challenge or question (up to 44 characters) specific to the skill just demonstrated. Use the narration language in Roman script. No product promises or second CTA. It will appear above Bit with the download invitation below.'
+        if not packet.get('discovery'):
+            prompt+='\nFor the final shot use camera_mode presenter, prop none and the exact approved app descriptor as screen. Include invitation_hook, a short viewer-facing challenge or question (up to 44 characters) specific to the skill just demonstrated. Use the narration language in Roman script. No product promises or second CTA. It will appear above Bit with the download invitation below.'
+        if packet.get('discovery'):
+            prompt+='\nOpen on the visible subject and its action. Use a single focal object whenever possible. Keep Bit to the side during demonstrations. Choose a board only if comparing values is essential. Use a presenter final shot and the configured app name as screen.'
         prompt+='\nBefore choosing a shot, check the previous shot’s final state. Do not reset the same interaction or reveal an outcome before its cause. Use a clear setting change for a new demonstration. Keep a failed operation visually distinct from a successful one. Use a short, independent result heading only when the outcome is spoken. Prefer an explicit before and after over two similar explanatory labels.'
     if core in ('narration','listening','feed'):
         # Deliberately exclude the brief, research, pictures and all earlier verdicts.
@@ -241,7 +244,10 @@ def role_prompt(role,packet,extra):
     if role.startswith('listening-takes-'):
         prompt+='\nCompare these two complete readings of the same line. Return choice (integer 0 for the first, 1 for the alternate, or null if neither is clear), evidence and reason. Choose only a reading with the intended meaning and clear critical words. If both work, prefer the more conversational, expressive delivery supported by the observations. Do not assume that a different style prompt improved the audio. If a critical word is unclear in both, return null. Do not use the selected movie review format.'
     if core in ('writer','audio','director','critic','review','editor','intake') and not role.startswith(('editor-purpose','critic-speech','critic-audio-')):
-        prompt+='\nThe operator explicitly supplied the app descriptor and invitation offer in the packet. These are first-party product information and the required closing invitation. Do not infer an official brand, imply outcomes or add features beyond this information. The required practical takeaway precedes this invitation. Use one relevant benefit from the supplied offer. The CTA is a separate editorial requirement and must not be removed.'
+        if packet.get('discovery') and packet.get('language')=='english':
+            prompt+='\nThe required closing invitation is exactly "Download the app from Play Store." Use this sentence as the entire final beat. Show the supplied app name on screen. Use the preceding beat for the practical payoff.'
+        else:
+            prompt+='\nThe operator explicitly supplied the app descriptor and invitation offer in the packet. These are first-party product information and the required closing invitation. Do not infer an official brand, imply outcomes or add features beyond this information. The required practical takeaway precedes this invitation. Use one relevant benefit from the supplied offer. The CTA is a separate editorial requirement and must not be removed.'
     prompt+='\nThe CLI schema requires a string in handoff. Encode the complete handoff object as a JSON string in that field.'
     return prompt
 
@@ -432,6 +438,8 @@ class Run:
         require(c['intake'].get('audience') and c['intake'].get('one_sentence_outcome'),'Incomplete intake')
         c['intake']['cta_constraints']='Close with a brief invitation to download '+self.packet['app']+' for '+self.packet['offer']
         c['research']=self.agent('research')
+        if self.packet.get('discovery') and self.packet['language']=='english':
+            c['intake']['cta_constraints']='End with the standalone sentence "Download the app from Play Store." The configured app name appears on screen.'
         source_ids={'kb:'+d['id'] for d in self.packet['documents']}
         claims=c['research']['claims']
         if any(citation['url'].startswith('kb:') and citation['url'] not in source_ids for citation in claims):
@@ -454,6 +462,10 @@ class Run:
             if result.get('camera_mode')=='presenter':
                 for beat in result['beats']:
                     if beat.get('prop')=='none': beat.setdefault('camera_mode','presenter')
+            if result.get('discovery') and result['language']=='english' and result.get('beats'):
+                closing=result['beats'][-1]
+                closing.update(text='Download the app from Play Store.',screen=result['app'],ids=[],prop='none',camera_mode='presenter')
+                result['cta_line']=closing['text']
             return result
         for attempt in range(5):
             s=story()
@@ -683,7 +695,7 @@ class Run:
             index=change['beat']
             require(type(index)==int and 0<=index<len(s['beats']),'Invalid pickup index')
             beat=s['beats'][index]
-            if index==len(s['beats'])-1 and s['app'].lower() not in change['text'].lower():
+            if index==len(s['beats'])-1 and (change['text']!='Download the app from Play Store.' if s.get('discovery') and s['language']=='english' else s['app'].lower() not in change['text'].lower()):
                 continue
             require(.88<=change['speed']<=1.08,'Invalid speed')
             updated.append(dict(beat=index,before=beat['text'],after=change['text'],ids=beat['ids'],
@@ -1197,7 +1209,7 @@ class Run:
                     shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
                 plan=read(p/'plan.json')
                 closing=plan['scenes'][-1]
-                if closing.get('character',{}).get('position')=='center' and not closing.get('invitation',{}).get('hook'):
+                if not closing.get('invitation',{}).get('simple') and closing.get('character',{}).get('position')=='center' and not closing.get('invitation',{}).get('hook'):
                     story=read(p/'story.json')
                     cta=self.agent('editor-invitation',{'request':'Write a short question or challenge for the final image that builds on the practical takeaway. Use the language of the episode and Roman script. No new claims, product names or extra CTA. Return only hook, a string of at most 44 characters.','takeaway':story['beats'][-2]['text'],'spoken_invitation':story['beats'][-1]['text']})
                     hook=cta.get('hook','')
@@ -1214,13 +1226,20 @@ class Run:
             if not (p/f'{mode}.mp4').exists():
                 self.stage('render','Rendering the '+mode)
                 subprocess.run(['node',ROOT/'visual/render.mjs',p,mode],cwd=ROOT,check=True,timeout=600)
+        if self.packet.get('discovery'):
+            board=read(p/'storyboard.json')
+            lines=[]
+            for i,b in enumerate(board):
+                cue=' · let the viewer notice the action' if i==0 else ' · hold on the takeaway' if i==len(board)-2 else ' · warm invitation, then hold' if i==len(board)-1 else ''
+                lines.append(f"{b['start_frame']/b['fps']:.2f}s{cue}\n{b['text']}")
+            (p/'recording-guide.txt').write_text('\n\n'.join(lines)+'\n')
         self.stage('review','Checking the rendered scenes and soundtrack')
         from visual.quality import inspect
         report=inspect(p)
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
         images=[p/'contact.jpg',p/'opening.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])
-        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. The measured word onset rounded to the nearest frame is the timing authority.',
+        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. Check the evidence stays visible during the planned beat before the closing.',
                                          'plan':read(p/'plan.json'),'checks':report},images)
         audio=report['soundtrack']
         approved=(review.get('approved') is True and read(p/'speech-check.json').get('verified') is True
@@ -1246,10 +1265,13 @@ class Run:
                  'narration':[b['text'] for b in story['beats']],
                  'scenes':[{'title':s['title'],'diagram':s.get('diagram')} for s in plan['scenes']],
                  'request':'Return repairs [{shot, openingFocus, surface, environment}] with only relevant fields. Shot 0 must have openingFocus, a natural, specific question or action of up to 34 characters, in Roman script. Show the transferable skill that the example demonstrates. Use a verb and an object. Do not repeat the headline, invent a fact, use a generic category or reveal the answer. It appears above the headline from frame zero. For a comparison with exactly two rows and no control, icon or route, optionally choose a surface: document for a written claim, receipt for a transaction, timeline for successive events, console for code or logs, metrics for measured values. Choose only where meaningful. The environment can be studio, workspace, lab or stage. Avoid the busy lab for text-heavy shots. Preserve the original story and do not add new scenes.'}
+        if self.packet.get('discovery'):
+            request['request']='Choose visual surfaces and environments for the opening and other scenes based on what the viewer should notice, using the supplied controls. Return repairs [{shot,surface,environment}]. Only use surfaces for an eligible two-row comparison. Keep concrete action large and legible. No extra headings. An empty list is valid.'
         for attempt in range(2):
             result=self.agent('editor-purpose'+('-retry' if attempt else ''),request)
             changes=result.get('repairs',[])
-            if not changes or not all(isinstance(c,dict) and set(c)<= {'shot','openingFocus','surface','environment'} for c in changes) or not any(c.get('shot')==0 and c.get('openingFocus') for c in changes):
+            if self.packet.get('discovery') and changes==[]: return
+            if not changes or not all(isinstance(c,dict) and set(c)<= {'shot','openingFocus','surface','environment'} for c in changes) or (not self.packet.get('discovery') and not any(c.get('shot')==0 and c.get('openingFocus') for c in changes)):
                 request['validation_error']='Use only the permitted keys. Include openingFocus on shot 0.'
                 continue
             patch=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(changes).encode(),cwd=ROOT,capture_output=True,timeout=20)

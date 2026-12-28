@@ -2,6 +2,7 @@ import os, json, re, time, secrets, shutil, fcntl, hmac, hashlib, tempfile, zipf
 import subprocess
 from pathlib import Path
 from contextlib import contextmanager
+from urllib.parse import urlsplit, parse_qs
 from flask import Flask, request, send_file, abort, jsonify
 from itsdangerous import URLSafeTimedSerializer, BadSignature
 
@@ -193,6 +194,28 @@ def episode_list(results):
             episodes.append(ready or live or runs[0])
     return episodes
 
+def store_defaults():
+    path=DATA/'store-settings.json'
+    return read(path) if path.is_file() else {'app':'the Play Store app','store_url':''}
+
+def store_url(value):
+    if not value: return ''
+    try:
+        parts=urlsplit(value)
+        ids=parse_qs(parts.query).get('id',[])
+        if (len(value)<=512 and parts.scheme=='https' and parts.netloc=='play.google.com'
+                and parts.path=='/store/apps/details' and len(ids)==1
+                and re.fullmatch(r'[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+',ids[0])
+                and not any(c.isspace() for c in value)):
+            return value
+    except ValueError:
+        pass
+    abort(400,description='Use a Google Play app listing URL with a package ID.')
+
+@app.get('/api/store-settings')
+def store_settings():
+    return store_defaults()
+
 @app.post('/api/jobs')
 def create():
     def clean(name,limit,default=''):
@@ -217,11 +240,12 @@ def create():
         if not (ROOT/'models/mixed'/name).is_file(): abort(409)
     packet=dict(topic=topic,language=language,voice=voice,audience=clean('audience',140,'Infer from topic'),goal=clean('goal',500),
         series=clean('series',32),
-        lane=clean('lane',30,'Auto'),app=clean('app',40,'the Play Store app'),
+        lane=clean('lane',30,'Auto'),app=clean('app',40,store_defaults()['app']),
         offer=clean('offer',180,'curated learning, practical AI projects and interview preparation'),
         sources=clean('sources',12000),references=clean('references',2000),target_seconds=50,
         answers={},documents=[],assumptions=[],version=1)
     if packet['lane'] not in ['Auto','Build','Get Hired','Level Up']: abort(400)
+    packet.update(store_url=store_url(request.form.get('store_url',store_defaults()['store_url']).strip()),discovery=True)
     visual=clean('visual',16)
     if visual not in ('','editorial','reel'): abort(400)
     if visual:
@@ -258,6 +282,8 @@ def create():
         info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[])
         if visual: info['visual']=visual
         write(path/'state.json',info)
+        if request.form.get('remember_store')=='on':
+            write(DATA/'store-settings.json',{k:packet[k] for k in ('app','store_url')})
     return info,201
 
 def recording_source(p,info):
@@ -362,6 +388,8 @@ def queue_remake(p,info,notes,automatic=False,language=None):
     replacing=info['status']=='queued'
     if not replacing and sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     packet=read(p/'packet.json')
+    if not packet.get('discovery'):
+        packet.update(store_defaults(),discovery=True)
     if language=='english':
         packet.update(language='english',voice='eric')
         packet.pop('voice_production',None)
@@ -620,6 +648,7 @@ def detail(id):
         info['latest_editor']=read(latest)
     names=['cut1.mp4','cut2.mp4','narration.mp3','board1.png','board2.png','performance.mp4','character.png','subtitles.srt','storyboard.json','speech-check.json','checks1.json','checks2.json','review.json','comparison.json','research.json','story.json','voice.json','job.log','timing.json','audio.json','audio-direction.json','both.zip','frame-manifest1.json','frame-manifest2.json']
     names.extend(('narration-review.json','listening-review.json','listening1.json','listening2.json'))
+    names.append('recording-guide.txt')
     names.extend(('plan.json','preview.mp4','contact.jpg','boundaries.jpg','opening.jpg'))
     if info.get('voice_production'):
         names.extend(['master.wav','voice-production.json'])

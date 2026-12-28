@@ -849,6 +849,19 @@ class Portal(unittest.TestCase):
         self.assertEqual(len(self.client.get('/api/jobs').json),5)
         self.assertEqual(self.client.get('/api/jobs/'+archived.name).status_code,200)
 
+    def test_store_defaults_and_episode_override(self):
+        self.client.set_cookie('studio','test-token')
+        url='https://play.google.com/store/apps/details?id=example.lesson'
+        def submit(**fields):
+            return self.client.post('/api/jobs',data=dict(topic='Demo',**fields),headers=self.h)
+        self.assertEqual(submit(store_url=url.replace('play.google.com','example.net')).status_code,400)
+        job=submit(app='Learn',store_url=url,remember_store='on')
+        self.assertEqual(job.status_code,201)
+        self.assertEqual(self.client.get('/api/store-settings').json,dict(app='Learn',store_url=url))
+        blank=submit(store_url='')
+        self.assertEqual(studio.read(studio.RUNS/blank.json['id']/'packet.json')['store_url'],'')
+        self.assertEqual(studio.read(studio.RUNS/submit().json['id']/'packet.json')['store_url'],url)
+
     def test_voice_selection(self):
         self.client.set_cookie('studio','test-token')
         data={'topic':'voice test','language':'hinglish','voice':'male'}

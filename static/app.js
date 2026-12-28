@@ -110,11 +110,19 @@ $('#voice-production').onchange=e=>{
   else setLanguage($('#voice').value==='indic'?'hinglish':$('#voice').value==='rohit'?'rohit':'english')
 }
 $('#runs').onclick=()=>location.assign('?runs')
+let storeReady
+function loadStoreDefaults(){return request('api/store-settings').then(settings=>{
+  for(const key of ['app','store_url']){
+    const input=$('#brief').elements[key]
+    if(!input.value) input.value=settings[key]
+  }
+})}
 $('#brief').onsubmit=async e=>{
   e.preventDefault()
   const submit=e.target.querySelector('[type=submit]')
   submit.disabled=true
   try{
+    await storeReady
     const data=new FormData(e.target)
     if(data.get('language')!=='hinglish')data.delete('voice_production')
     if(!data.has('voice_production')){
@@ -230,7 +238,7 @@ function render(j){
     if(next) panel+=next
     const cuts=[1,2,3].filter(n=>files['cut'+n+'.mp4'])
     const choices=cuts.length>1?'<div class="tools">'+cuts.map(n=>'<button data-cut="'+n+'" class="'+(n===chosen?'selected':'')+'">Cut '+n+(n===j.winner&&j.status!=='quality_blocked'?' · Best':'')+'</button>').join('')+'</div>':''
-    panel+='<div class="card player">'+choices+'<video playsinline controls preload="metadata" src="'+esc(files[cut])+'"></video><div class="tools">'+download(cut,j.status==='quality_blocked'||chosen!==j.winner?'Download cut '+chosen:'Download MP4')+source+'</div>'
+    panel+='<div class="card player">'+choices+'<video playsinline controls preload="metadata" src="'+esc(files[cut])+'"></video><div class="tools">'+download(cut,j.status==='quality_blocked'||chosen!==j.winner?'Download cut '+chosen:'Download MP4')+source+(j.story?.store_url?' <a href="'+esc(j.story.store_url)+'" target="_blank" rel="noopener">Google Play listing</a>':'')+'</div>'
     panel+='</div>'
   }else{
     panel+=agents(j)
@@ -401,6 +409,8 @@ async function init(){
     await request('session',location.hash.slice(1))
     history.replaceState(null,'',location.pathname+location.search)
   }
+  storeReady=loadStoreDefaults()
+  await storeReady
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
   setLanguage('english')
   await voiceStatus()
