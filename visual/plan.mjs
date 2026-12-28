@@ -191,15 +191,16 @@ export function rollMotion(diagram,frame,frames){
   const progress=elapsed/span;
   // Integrate the decreasing boost so the propeller's angle stays continuous
   // when the motor returns to normal speed or a new gust arrives.
-  const rightBoost=6*elapsed*(1-progress/2);
+  const recoveryBoost=6*elapsed*(1-progress/2);
+  const sign=diagram.lowSide==='left'?-1:1;
   const asking=!!challenge&&frame>=challenge.frame;
   const answer=asking&&frame>=challenge.answer;
   const nextBoost=answer?6*(frame-challenge.answer):0;
   return {
     tilt:12*(1-progress)**2,level:frame>=level,
-    highlight:asking?(answer?challenge.side:null):frame<level?'right':null,
-    left:frame*10+(challenge?.side==='left'?nextBoost:0),
-    right:frame*10+rightBoost+(challenge?.side==='right'?nextBoost:0)
+    highlight:asking?(answer?challenge.side:null):frame<level?(diagram.lowSide??'right'):null,
+    left:frame*10-sign*recoveryBoost+(challenge?.side==='left'?nextBoost:-nextBoost),
+    right:frame*10+sign*recoveryBoost+(challenge?.side==='right'?nextBoost:-nextBoost)
   };
 }
 

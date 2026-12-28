@@ -392,3 +392,19 @@ test('process diagrams use the actual word onsets and retain legacy fallback',()
   beat.scene.steps[1].word=99;
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.steps,undefined);
 });
+
+test('recovery and subsequent challenges use physical sides',()=>{
+  for(const lowSide of ['left','right'])for(const side of ['left','right']){
+    const d={cue:20,levelCue:50,lowSide,challenge:{frame:65,answer:80,side}};
+    const at=f=>rollMotion(d,f,100);
+    const high=lowSide==='left'?'right':'left';
+    assert.equal(at(21).highlight,lowSide);
+    assert.ok(at(21)[lowSide]-at(20)[lowSide]>10);
+    assert.ok(at(21)[high]-at(20)[high]<10);
+    assert.equal(at(65).highlight,null);
+    assert.equal(at(81).highlight,side);
+    assert.equal(at(81)[side]-at(80)[side],16);
+    const other=side==='left'?'right':'left';
+    assert.equal(at(81)[other]-at(80)[other],4);
+  }
+});

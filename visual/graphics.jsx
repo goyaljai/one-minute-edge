@@ -52,21 +52,20 @@ function FlightDiagram({diagram}){
     <rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>
     <rect x="2" y="1" width="756" height="403" rx="28" fill="url(#flight-surface)" stroke="#52717a"/>
     <ellipse cx="380" cy={side?327:230} rx={side?152:155} ry={side?17:110} fill="#071b23" opacity=".65"/>
-    {!side&&phase!=='assembly'&&<path d="M380 126v20" stroke="#fffdf7" strokeWidth="5" strokeLinecap="round"/>}
+    {!side&&<path d="M380 126v20" stroke="#fffdf7" strokeWidth="5" strokeLinecap="round"/>}
     <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
       <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
-      {!side&&phase!=='assembly'&&<path d="M0 -67l-20 35h40z" fill="#ffea00" stroke="#13222a" strokeWidth="4"/>}
+      {!side&&<path d="M0 -67l-20 35h40z" fill="#ffea00" stroke="#13222a" strokeWidth="4"/>}
       {hubs.map(([x,y],i)=>{
         const clockwise=spinning||i===0||i===3;
         const physicalSide=x<0?'left':'right';
-        const recoverySide=lowLeft?(x<0?'right':'left'):physicalSide;
         const low=asking?physicalSide===challenge.side:physicalSide===(lowLeft?'left':'right');
-        const turn=phase==='assembly'?0:(roll?roll[recoverySide]:spinning?spinTime*10:elapsed*10)*(clockwise?1:-1);
-        const boosted=roll?roll.highlight===recoverySide:phase==='controller'&&low;
+        const turn=phase==='assembly'?0:(roll?roll[physicalSide]:spinning?spinTime*10:elapsed*10)*(clockwise?1:-1);
+        const boosted=roll?roll.highlight===physicalSide:phase==='controller'&&low;
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>
           <image href={staticFile('blade.png')} x="-71" y="-71" width="142" height="142" transform={'scale(1 '+(side?.4:1)+') rotate('+turn+')'}/>
-          {!side&&phase!=='assembly'&&<g transform={clockwise?'':'scale(-1 1)'}>
+          {!side&&<g transform={clockwise?'':'scale(-1 1)'}>
             <path d="M -52 16 A 54 54 0 1 1 53 12 L 43 3 M 53 12 L 63 2" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"/>
           </g>}
           {side&&boosted&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
@@ -79,7 +78,7 @@ function FlightDiagram({diagram}){
       {[-1,1].map(sign=><path key={sign} transform={'translate('+(380+sign*92)+' '+(244-rise)+')'} d="M0 0V64L-10 53M0 64L10 53"/>)}
       <path d="M380 70V24L368 37M380 24L392 37" stroke="#FFDA8A" opacity={rise/54}/>
     </g>}
-    {phase==='gust'&&<path d="M47 168H184L165 151M184 168L165 185" fill="none" stroke="#8AE2D4" strokeWidth="8"/>}
+    {phase==='gust'&&<path transform={lowLeft?'translate(760 0) scale(-1 1)':undefined} d="M47 168H184L165 151M184 168L165 185" fill="none" stroke="#8AE2D4" strokeWidth="8"/>}
     {phase==='flow'&&<path d="M60 356H700" strokeDasharray="20 32" strokeDashoffset={-elapsed*2} strokeWidth="5" stroke="#8AE2D4"/>}
     <text {...label} x="380" y="399" fontSize={Math.min(33,660/caption.length)} fill={paper}>{caption}</text>
   </svg>;
