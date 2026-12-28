@@ -142,6 +142,12 @@ test('flight stages use the spoken switch and retain the physical view',()=>{
   assert.throws(()=>revise(original,[{shot:0,challenge:{word:1,side:'left',answerWord:2}}]));
   assert.equal(revise(original,[{shot:0,flight:'assembly',afterFlight:'lift',diagonalWord:1}]).scenes[0].diagram.diagonalCue,15);
   assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,flight:'unsupported'}]));
+  const assembly=fromStoryboard([beat]);
+  assembly.scenes[0].diagram.flight='assembly';
+  delete assembly.scenes[0].diagram.afterFlight;
+  assembly.scenes[0].diagram.cue=0;
+  assembly.scenes[0].diagram.diagonalCue=45;
+  assert.equal(plan.parse(assembly).scenes[0].diagram.diagonalCue,45);
   beat.scene.switch_word=99;
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.afterFlight,undefined);
 });
@@ -407,4 +413,25 @@ test('recovery and subsequent challenges use physical sides',()=>{
     const other=side==='left'?'right':'left';
     assert.equal(at(81)[other]-at(80)[other],4);
   }
+});
+
+test('controller changes both motor pairs before the body begins recovering',()=>{
+  const d={flight:'controller',cue:40,levelCue:70,lowSide:'left'};
+  const a=rollMotion(d,10,100),b=rollMotion(d,11,100);
+  assert.equal(b.left-a.left,16);
+  assert.equal(b.right-a.right,4);
+  const c=rollMotion(d,40,100),e=rollMotion(d,41,100);
+  assert.ok(e.left-c.left>10&&e.left-c.left<=16);
+  assert.ok(e.right-c.right<10&&e.right-c.right>=4);
+});
+
+test('measured controller words stage low-side acceleration before high-side slowdown',()=>{
+  const d={flight:'controller',cue:40,levelCue:70,lowSide:'left',speedCue:5,slowCue:25};
+  const at=f=>rollMotion(d,f,100);
+  assert.equal(at(4).left-at(3).left,10);
+  assert.equal(at(6).left-at(5).left,16);
+  assert.equal(at(24).right-at(23).right,10);
+  assert.equal(at(26).right-at(25).right,4);
+  assert.ok(at(41).left-at(40).left>10);
+  assert.ok(at(41).right-at(40).right<10);
 });

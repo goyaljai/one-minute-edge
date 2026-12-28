@@ -95,7 +95,15 @@ def inspect(folder, filename='final.mp4'):
     thumb.save(p/'contact.jpg',quality=91)
     opening.save(p/'opening.jpg',quality=95)
     if changes is not None: changes.save(p/'boundaries.jpg',quality=93)
-    report={'frames':frames,'blank_frames':blank,'width':width,'height':height,'duration':count/plan['fps'],'audio_duration':float(audio['duration']),'samples':samples,'soundtrack':soundtrack(movie)}
+    audio_check=soundtrack(movie)
+    closing=plan['scenes'][-1]
+    if closing.get('invitation',{}).get('simple') and closing.get('words'):
+        final_start=(count-closing['frames'])/plan['fps']
+        held=[gap for gap in audio_check['silences'] if gap[0]>=final_start+.75 and gap[1]>=count/plan['fps']-.1 and gap[1]-gap[0]<=1.5]
+        if held:
+            audio_check['intentional_closing_hold']=held
+            audio_check['silences']=[gap for gap in audio_check['silences'] if gap not in held]
+    report={'frames':frames,'blank_frames':blank,'width':width,'height':height,'duration':count/plan['fps'],'audio_duration':float(audio['duration']),'samples':samples,'soundtrack':audio_check}
     listing=plan['scenes'][-1].get('invitation',{}).get('url')
     if listing:
         import io, zxingcpp

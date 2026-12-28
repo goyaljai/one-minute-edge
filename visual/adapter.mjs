@@ -74,6 +74,15 @@ if(packet.discovery){
   last.invitation={app:packet.app,language:packet.language,hook:'',simple:true,cue:0};
   if(packet.store_url)last.invitation.url=packet.store_url;
 }
+for(const scene of directed.scenes){
+  const flight=scene.diagram?.flight;
+  if(flight!=='spin'&&flight!=='assembly')continue;
+  const reverse=scene.words.find(word=>/^revers/i.test(word.text));
+  if(!reverse)continue;
+  const cue=Math.min(scene.frames-1,Math.round(reverse.start*30));
+  if(flight==='spin'&&scene.diagram.previewCue===undefined)scene.diagram.previewCue=cue;
+  if(flight==='assembly'&&scene.diagram.diagonalCue===undefined)scene.diagram.diagonalCue=cue;
+}
 const timing=resolve(folder,'timing.json');
 const cues=existsSync(timing)?JSON.parse(readFileSync(timing)).subtitle_cues:undefined;
 writeFileSync(path,JSON.stringify(cues?.length?attachCaptions(directed,cues):plan.parse(directed),null,2));

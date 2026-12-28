@@ -51,6 +51,7 @@ const diagram = z.object({
   levelCue:z.number().int().nonnegative().optional(),
   challenge:z.object({frame:z.number().int().nonnegative(),side:z.enum(['left','right']),answer:z.number().int().nonnegative()}).optional(),
   diagonalCue:z.number().int().nonnegative().optional(),
+  previewCue:z.number().int().nonnegative().optional(),
   control:brief.optional(),
   controlDisabled:z.boolean().optional(),
   enableCue:z.number().int().nonnegative().optional(),
@@ -96,7 +97,7 @@ export const scene=z.object({
     ctx.addIssue({code:'custom',message:'Level recovery must finish before the next challenge'});
   if(challenge&&(s.diagram.afterFlight!=='roll'||challenge.frame<=s.diagram.cue||challenge.answer<=challenge.frame||challenge.answer>=s.frames))
     ctx.addIssue({code:'custom',message:'A second roll needs a later question and answer'});
-  if(s.diagram?.diagonalCue!==undefined&&(s.diagram.flight!=='assembly'||s.diagram.diagonalCue>=(s.diagram.cue??s.frames)))
+  if(s.diagram?.diagonalCue!==undefined&&(s.diagram.flight!=='assembly'||s.diagram.diagonalCue>=(s.diagram.afterFlight?s.diagram.cue:s.frames)))
     ctx.addIssue({code:'custom',message:'Mark the diagonal during assembly'});
   if(s.diagram?.before&&(s.diagram.type!=='comparison'||s.diagram.before.length!==s.diagram.labels.length||
     !s.diagram.beforeCue||s.diagram.beforeCue>=(s.diagram.cue??s.frames)))
@@ -191,7 +192,10 @@ export function rollMotion(diagram,frame,frames){
   const progress=elapsed/span;
   // Integrate the decreasing boost so the propeller's angle stays continuous
   // when the motor returns to normal speed or a new gust arrives.
+  const lead=side=>diagram.flight==='controller'?6*Math.max(0,Math.min(frame,cue)-(diagram[side]??0)):0;
   const recoveryBoost=6*elapsed*(1-progress/2);
+  const lowBoost=lead('speedCue')+recoveryBoost;
+  const highBoost=lead('slowCue')+recoveryBoost;
   const sign=diagram.lowSide==='left'?-1:1;
   const asking=!!challenge&&frame>=challenge.frame;
   const answer=asking&&frame>=challenge.answer;
@@ -199,8 +203,8 @@ export function rollMotion(diagram,frame,frames){
   return {
     tilt:12*(1-progress)**2,level:frame>=level,
     highlight:asking?(answer?challenge.side:null):frame<level?(diagram.lowSide??'right'):null,
-    left:frame*10-sign*recoveryBoost+(challenge?.side==='left'?nextBoost:-nextBoost),
-    right:frame*10+sign*recoveryBoost+(challenge?.side==='right'?nextBoost:-nextBoost)
+    left:frame*10+(sign<0?lowBoost:-highBoost)+(challenge?.side==='left'?nextBoost:-nextBoost),
+    right:frame*10+(sign>0?lowBoost:-highBoost)+(challenge?.side==='right'?nextBoost:-nextBoost)
   };
 }
 
@@ -358,6 +362,12 @@ export function fromStoryboard(beats,title){
     if(diagram?.type==='lift')Object.assign(diagram,{labels:['Air down','Lift up'],cue:cue(b.scene?.reveal_word)??0});
     if(diagram&&b.prop==='quad'&&flight.safeParse(b.scene?.flight).success){
       diagram.flight=b.scene.flight;
+      const wordCue=pattern=>{
+        const index=b.words.findIndex(word=>pattern.test(word.text));
+        return index<0?undefined:cue(index);
+      };
+      if(diagram.flight==='assembly')diagram.diagonalCue=diagram.diagonalCue??wordCue(/^revers/i);
+      if(diagram.flight==='spin')diagram.previewCue=wordCue(/^revers/i);
       if(['left','right'].includes(b.scene.low_side))diagram.lowSide=b.scene.low_side;
       const change=cue(b.scene.switch_word);
       if(change!==undefined&&flight.safeParse(b.scene.after_flight).success){
