@@ -12,7 +12,7 @@ export function revise(original, repairs) {
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
-    allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord','levelWord');
+    allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord','levelWord','reference');
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','posterClue','clueWord','posterObject','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
@@ -87,8 +87,25 @@ export function revise(original, repairs) {
         delete diagram.levelCue;
         delete diagram.challenge;
       }
+      if(diagram.reference&&(diagram.flight!=='balanced'||diagram.afterFlight!=='flow'))delete diagram.reference;
     }
     if(fix.levelWord!==undefined&&diagram?.afterFlight==='roll')diagram.levelCue=at(fix.levelWord);
+    if(fix.reference!==undefined){
+      if(fix.reference===null){
+        if(!diagram)throw Error('A reference repair needs a flight diagram');
+        delete diagram.reference;
+      }
+      else {
+        const reference=fix.reference;
+        if(!diagram||!['rotors','balance','lift'].includes(diagram.type)||
+          diagram.flight!=='balanced'||diagram.afterFlight!=='flow'||
+          Object.keys(reference).sort().join(',')!=='compareWord,horizonWord,kind,levelWord'||
+          reference.kind!=='horizon-drift')
+          throw Error('Horizon drift needs an existing balanced-to-flow flight shot');
+        diagram.reference={kind:'horizon-drift',compareCue:at(reference.compareWord),
+          horizonCue:at(reference.horizonWord),levelCue:at(reference.levelWord)};
+      }
+    }
     if(fix.branch!==undefined){
       if(typeof fix.branch!=='boolean'||diagram?.steps?.length!==3)throw Error('A decision needs three timed steps');
       diagram.branch=fix.branch;

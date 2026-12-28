@@ -43,7 +43,13 @@ test('horizon drift requires an explicit storyboard mode and ordered spoken cues
   assert.deepEqual(fromStoryboard([beat]).scenes[0].diagram.reference,
     {kind:'horizon-drift',compareCue:0,horizonCue:15,levelCue:30});
   beat.scene.reference.level_word=4;
-  assert.equal(fromStoryboard([beat]).scenes[0].diagram.reference,undefined);
+  const plain=fromStoryboard([beat]);
+  assert.equal(plain.scenes[0].diagram.reference,undefined);
+  const repaired=revise(plain,[{shot:0,reference:{kind:'horizon-drift',compareWord:0,horizonWord:1,levelWord:2}}]);
+  assert.deepEqual(repaired.scenes[0].diagram.reference,
+    {kind:'horizon-drift',compareCue:0,horizonCue:15,levelCue:30});
+  assert.equal(revise(repaired,[{shot:0,reference:null}]).scenes[0].diagram.reference,undefined);
+  assert.throws(()=>revise(plain,[{shot:0,reference:{kind:'horizon-drift',compareWord:2,horizonWord:1,levelWord:0}}]));
 });
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
