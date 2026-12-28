@@ -97,6 +97,17 @@ test('repeated icon cards gain an evidence surface without changing controlled o
   assert.equal(result.scenes[2].diagram.icon,'phone');
   assert.equal(input.scenes[0].diagram.icon,'phone');
 });
+test('a timed process can show its prior state before the first spoken step',()=>{
+  const beat={text:'Check the request, then result',screen:'One request',label:'Request',prop:'steps',
+    start_frame:0,end_frame:90,fps:30,camera_mode:'insert',
+    words:[{text:'Check',start:0,end:.3},{text:'the',start:.4,end:.6},{text:'request',start:1,end:1.3},{text:'then',start:1.5,end:1.8},{text:'result',start:2,end:2.3}],
+    scene:{mode:'single',prop:'steps',setup:{label:'Request pending',word:0},steps:[{label:'Send request',word:2},{label:'Read result',word:4}]}};
+  const shot=fromStoryboard([beat]).scenes[0];
+  assert.deepEqual(shot.diagram.setup,{label:'Request pending',frame:0});
+  assert.equal(shot.diagram.steps[0].frame,30);
+  beat.scene.setup.word=4;
+  assert.equal(fromStoryboard([beat]).scenes[0].diagram.setup,undefined);
+});
 test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
   const before=plan.parse(demo);
   const current=structuredClone(before);

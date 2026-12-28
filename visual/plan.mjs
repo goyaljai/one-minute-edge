@@ -437,6 +437,11 @@ export function fromStoryboard(beats,title){
       if(steps.length>=2&&steps.length<=3&&steps.every((step,i)=>typeof step.label==='string'&&step.label.trim()&&
         step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
+        const setup=b.scene.setup;
+        const setupFrame=cue(setup?.word);
+        if(typeof setup?.label==='string'&&setup.label.trim()&&setup.label.length<=36&&
+          setupFrame!==undefined&&setupFrame<steps[0].frame)
+          diagram.setup={label:setup.label,frame:setupFrame};
         if(b.scene.branch===true&&steps.length===3){
           diagram.branch=true;
           if(b.scene.accents?.length===2)diagram.accents=b.scene.accents;
