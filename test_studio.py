@@ -864,7 +864,7 @@ class Portal(unittest.TestCase):
         self.assertEqual(submit(store_url=url.replace('play.google.com','example.net')).status_code,400)
         job=submit(app='Learn',store_url=url,remember_store='on')
         self.assertEqual(job.status_code,201)
-        self.assertEqual(self.client.get('/api/store-settings').json,dict(app='Learn',store_url=url))
+        self.assertEqual(self.client.get('/api/store-settings').json,dict(app='Learn',store_url=url,app_rename_confirmed=False))
         blank=submit(store_url='')
         self.assertEqual(studio.read(studio.RUNS/blank.json['id']/'packet.json')['store_url'],'')
         self.assertEqual(studio.read(studio.RUNS/submit().json['id']/'packet.json')['store_url'],url)

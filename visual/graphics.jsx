@@ -47,11 +47,14 @@ function FlightDiagram({diagram}){
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
   const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':diagram.labels[changed?1:0];
   return <svg width="100%" height="100%" viewBox="0 0 760 420" aria-label={caption}>
-    <rect width="760" height="420" rx="28" fill="#132C36"/>
-    {!side&&spinning&&<path d="M380 35v22" stroke="#fffdf7" strokeWidth="5" strokeLinecap="round"/>}
+    <defs><linearGradient id="flight-surface" x2="0" y2="1"><stop stopColor="#244550"/><stop offset="1" stopColor="#102934"/></linearGradient></defs>
+    <rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>
+    <rect x="2" y="1" width="756" height="403" rx="28" fill="url(#flight-surface)" stroke="#52717a"/>
+    <ellipse cx="380" cy={side?327:230} rx={side?152:155} ry={side?17:110} fill="#071b23" opacity=".65"/>
+    {!side&&spinning&&<path d="M380 126v20" stroke="#fffdf7" strokeWidth="5" strokeLinecap="round"/>}
     <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
       <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
-      {!side&&spinning&&<path d="M0 -53l-11 20h22z" fill="#fff5b0" stroke="#192d32" strokeWidth="3"/>}
+      {!side&&spinning&&<path d="M0 -67l-20 35h40z" fill="#ffea00" stroke="#13222a" strokeWidth="4"/>}
       {hubs.map(([x,y],i)=>{
         const clockwise=spinning||i===0||i===3;
         const low=asking?(challenge.side==='left'?x<0:x>0):x>0;

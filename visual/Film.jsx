@@ -16,7 +16,7 @@ export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneTy
   const f=useCurrentFrame();
   const {width,height}=useVideoConfig();
   const t=ease(f,0,frames);
-  const zoom=camera==='push'?1+.035*t:1.018;
+  const zoom=camera==='push'?1+.025*t:1.018;
   const pan=camera==='pan'?14*(t-.5):0;
   const room=theme&&height>width&&sceneType==='establishing'?theme.backdrop:environment;
   return <AbsoluteFill style={{background:'#102e30',overflow:'hidden'}}>
@@ -24,6 +24,9 @@ export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneTy
     {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
     {layers.lighting&&<AbsoluteFill style={{background:'linear-gradient(180deg,#06152138,transparent 60%,#0a161638)'}}/>}
     {editorial&&<AbsoluteFill style={{background:'linear-gradient(180deg,#07162182,transparent 48%,#07162130 65%,transparent 88%)'}}/>}
+    {editorial&&layers.parallax&&<div style={{position:'absolute',left:-30,right:-30,bottom:height>width?42:12,height:height>width?30:16,
+      background:'linear-gradient(#53717c88,#112c38)',borderTop:'1px solid #a8c4cc55',borderRadius:'50%',
+      boxShadow:'0 12px 24px #06142066',transform:'translateX('+pan*2+'px)'}}/>}
     {layers.parallax&&<div style={{position:'absolute',bottom:-75,left:-16,width:1340,height:130,background:'linear-gradient(transparent,#09212655)',transform:'translateX('+pan*1.6+'px)'}}/>}
   </AbsoluteFill>
 }
@@ -157,7 +160,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial}){
       {scene.openingFocus}
     </div>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {scene.diagram&&<div style={{position:'absolute',left,top:portrait?(scene.discovery?395:448):144,width,height:portrait?(scene.discovery?565:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
+    {scene.diagram&&<div style={{position:'absolute',left,top:portrait?(scene.discovery?395:448):144,width,height:portrait?(scene.discovery?565:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<MascotCharacter {...scene} character={scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
     {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{

@@ -409,7 +409,7 @@ async function init(){
     await request('session',location.hash.slice(1))
     history.replaceState(null,'',location.pathname+location.search)
   }
-  storeReady=loadStoreDefaults()
+  storeReady=loadStoreDefaults().catch(error=>{fail(error)})
   await storeReady
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
   setLanguage('english')

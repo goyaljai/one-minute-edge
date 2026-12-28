@@ -283,7 +283,7 @@ def create():
         if visual: info['visual']=visual
         write(path/'state.json',info)
         if request.form.get('remember_store')=='on':
-            write(DATA/'store-settings.json',{k:packet[k] for k in ('app','store_url')})
+            write(DATA/'store-settings.json',{k:packet[k] for k in ('app','store_url','app_rename_confirmed')})
     return info,201
 
 def recording_source(p,info):
