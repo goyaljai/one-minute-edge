@@ -414,6 +414,17 @@ async function init(){
     await request('session',location.hash.slice(1))
     history.replaceState(null,'',location.pathname+location.search)
   }
+  if(guide){
+    $('#compose').hidden=true
+    $('#panel').hidden=true
+    $('#library').hidden=true
+    $('#guide').hidden=false
+    $('.status').hidden=true
+    $('#guide-link').classList.add('active')
+    $('#guide-link').setAttribute('aria-current','page')
+    document.title=$('#guide-title').textContent+' · One-Minute Edge'
+    return
+  }
   storeReady=loadStoreDefaults().catch(error=>{fail(error)})
   await storeReady
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
@@ -437,11 +448,6 @@ async function init(){
   $('#library').hidden=!library
   $('#guide').hidden=!guide
   $(guide?'#guide-link':library?'#runs':'#new').classList.add('active')
-  if(guide){
-    document.title=$('#guide-title').textContent+' · One-Minute Edge'
-    $('#guide-link').setAttribute('aria-current','page')
-    return
-  }
   if(id){refresh();setInterval(clock,1000)}
   else if(library) $('#list').innerHTML=rows(jobs)||'<p>Start a new episode in Studio.</p>'
   else if(jobs.length) $('#recent').innerHTML='<h2>Recent runs</h2>'+rows(jobs.slice(0,3))
