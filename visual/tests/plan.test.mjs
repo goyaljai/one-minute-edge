@@ -98,6 +98,13 @@ test('poster mystery is tied to a spoken word and cannot add unsupported numbers
   reel.scenes[0].openingPlate=true;
   const clue=revise(reel,[{shot:0,posterClue:{before:'Clockwise',after:'Backward?'},clueWord:10}]);
   assert.equal(clue.scenes[0].posterClue.cue,Math.round(reel.scenes[0].words[10].start*30));
+  const later=structuredClone(reel);
+  later.scenes[1].words[0].text='14';
+  const selected=revise(later,[{shot:0,posterObject:'phone',
+    posterClue:{before:'Old policy',after:'14 days?'},clueWord:10}]);
+  assert.equal(selected.scenes[0].posterObject,'phone');
+  assert.equal(selected.scenes[0].posterClue.after,'14 days?');
+  assert.throws(()=>revise(reel,[{shot:1,posterObject:'phone'}]));
   assert.throws(()=>revise(reel,[{shot:0,posterClue:{before:'Clockwise',after:'100 mph'},clueWord:10}]));
   assert.throws(()=>revise(reel,[{shot:1,posterClue:{before:'Clockwise',after:'Backward?'},clueWord:0}]));
 });
@@ -158,6 +165,7 @@ test('opening rooms are topic-aware, deterministic and backed by registered artw
   assert.equal(selectTheme('A hardware repair',seed).backdrop,'workbench');
   assert.equal(selectTheme('Android app phone users request production',seed).backdrop,'operations');
   assert.equal(selectTheme('How a Military Drone Works. Wind gust balance quadrotor flight control',seed).backdrop,'airfield');
+  assert.notEqual(selectTheme('AI model inference engineer tests a chatbot before shipping',seed).backdrop,'lab');
   assert.deepEqual(selectTheme('hiring',seed),selectTheme('Hiring!',seed));
   assert.doesNotThrow(()=>plan.parse({...demo,width:1080,height:1920,theme:selectTheme('?',seed)}));
 });
@@ -170,7 +178,16 @@ test('new Reel backdrops rotate only when relevant and preserve a continuous fli
   const rotated=rotateSceneBackdrops(input,topic);
   assert.equal(rotated.scenes[0].backdrop,'airfield');
   assert.equal(rotated.scenes[1].backdrop,'airfield');
-  assert.equal(rotated.scenes[2].backdrop,'hangar');
+  assert.equal(rotated.scenes[2].backdrop,'airfield');
+  const flight=(name,type='explanation')=>{
+    const {captions,...base}=structuredClone(demo.scenes[1]);
+    return {...base,type,frames:150,words:[],diagram:{type:'rotors',labels:['Rotor','Body'],flight:name}};
+  };
+  const chapters={...input,scenes:[structuredClone(demo.scenes[0]),flight('assembly','detail'),
+    flight('spin'),flight('balanced'),flight('balanced'),flight('controller'),
+    flight('lift','detail'),structuredClone(demo.scenes.at(-1))]};
+  assert.deepEqual(rotateSceneBackdrops(chapters,topic).scenes.map(s=>s.backdrop),
+    ['airfield','airfield','airfield','hangar','hangar','hangar','airfield','airfield']);
   assert.equal(input.scenes[2].backdrop,undefined);
   input.scenes[2].environment='workspace';
   input.scenes[2].reason='Selected by the viewer. Keep the workspace.';
@@ -423,6 +440,10 @@ test('flight stages use the spoken switch and retain the physical view',()=>{
   assert.ok(at(21).right-at(20).right>at(50).right-at(49).right);
   assert.equal(at(81).left-at(80).left,16);
   assert.throws(()=>revise(testRoll,[{shot:0,levelWord:1}]),/Level recovery/);
+  const motor=revise(testRoll,[{shot:0,afterFlight:'motor',switchWord:1,levelWord:2}]);
+  assert.equal(motor.scenes[0].diagram.afterFlight,'motor');
+  assert.equal(motor.scenes[0].diagram.levelCue,undefined);
+  assert.equal(motor.scenes[0].diagram.challenge,undefined);
   assert.throws(()=>revise(original,[{shot:0,challenge:{word:1,side:'left',answerWord:2}}]));
   assert.equal(revise(original,[{shot:0,flight:'assembly',afterFlight:'lift',diagonalWord:1}]).scenes[0].diagram.diagonalCue,15);
   assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,flight:'unsupported'}]));

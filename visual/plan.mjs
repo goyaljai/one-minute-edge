@@ -13,7 +13,7 @@ export const backdrops={
   hangar:{color:204,tags:['drone','propeller','flight','aircraft','aerodynamics','rotor','motor','aviation']},
   airfield:{color:198,tags:['wind','gust','stability','balance','quadrotor','outdoor','flight','drone']},
   operations:{color:162,tags:['app','phone','mobile','android','api','request','production','debug','server','users','scale']},
-  analysis:{color:147,tags:['analysis','architecture','algorithm','reasoning','system','testing','engineering']},
+  analysis:{color:147,tags:['analysis','architecture','algorithm','reasoning','system','testing','engineering','ai','model','inference','training','machine','network','computing']},
   reading:{color:33,tags:['books','experience','teaching','story','education','reading','literature','history']},
   interview:{color:335,tags:['résumé','resume','recruiter','candidate','interview','portfolio','hiring','recruitment']},
   terrace:{color:16,tags:['career','job','jobs','layoff','laid','transition','opportunity','change','future','city']},
@@ -28,7 +28,9 @@ export const backdrops={
 export function selectTheme(topic,seed){
   const words=new Set(topic.toLowerCase().match(/[\p{L}]+/gu)??[]);
   const headline=new Set(topic.split('\n')[0].toLowerCase().match(/[\p{L}]+/gu)??[]);
-  const ranked=Object.entries(backdrops).map(([name,entry])=>({
+  // The legacy lab is a cyan-neon set. Keep it available to stored plans,
+  // but ground new editorial episodes in the approved physical rooms.
+  const ranked=Object.entries(backdrops).filter(([name])=>name!=='lab').map(([name,entry])=>({
     name,score:entry.tags.filter(tag=>words.has(tag)).length+2*entry.tags.filter(tag=>headline.has(tag)).length
   })).sort((a,b)=>b.score-a.score);
   const matches=ranked.filter(item=>item.score===ranked[0].score);
@@ -51,9 +53,24 @@ export function rotateSceneBackdrops(input,topic){
       previous=shot.backdrop;
       continue;
     }
-    if(shot.type==='conclusion'||shot.environment==='stage'){
+    if(physical&&shot.type!=='conclusion'&&(shot.diagram?.flight||shot.environment==='lab')){
+      const prior=result.scenes[index-1];
+      const newChapter=index-lastChange>=3&&shot.diagram?.flight&&prior?.diagram?.flight&&
+        shot.diagram.flight!==prior.diagram.flight;
+      shot.backdrop=newChapter?(previous==='hangar'?'airfield':'hangar'):previous;
+      if(shot.backdrop!==previous)lastChange=index;
+      previous=shot.backdrop;
+      continue;
+    }
+    if(shot.type==='conclusion'||shot.environment==='stage'&&!shot.diagram?.control){
       // A takeaway or branded stage belongs to the topic's visual world.
       shot.backdrop=result.theme.backdrop;
+      continue;
+    }
+    if(!physical&&shot.environment==='stage'&&shot.diagram?.control){
+      shot.backdrop=result.theme.backdrop==='workspace'?'operations':'workspace';
+      previous=shot.backdrop;
+      lastChange=index;
       continue;
     }
     if(!['establishing','detail'].includes(shot.type)){
@@ -90,7 +107,7 @@ export function rotateSceneBackdrops(input,topic){
       continue;
     }
     const sceneWords=tokens([shot.title,shot.afterTitle,shot.diagram?.labels?.join(' '),shot.reason].join(' '));
-    const ranked=Object.entries(backdrops).map(([name,item])=>({name,
+    const ranked=Object.entries(backdrops).filter(([name])=>name!=='lab').map(([name,item])=>({name,
       score:item.tags.reduce((sum,tag)=>sum+(topicWords.has(tag)?1:0)+(sceneWords.has(tag)?3:0),0)+
         (name===result.theme.backdrop?2:0)})).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
     // A secondary setting must still match the story, even when rotation is due.

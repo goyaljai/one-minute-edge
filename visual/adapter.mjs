@@ -99,7 +99,7 @@ if(packet.discovery){
   if(first.discovery&&directed.reelStyle==='editorial'&&
     (packet.opening_plate===true||(!existing&&policy.openingPlate===true)))first.openingPlate=true;
   if(first.openingPlate&&!first.posterObject){
-    const objects={phone:'phone',chip:'chip',book:'book',box:'box',target:'target',quad:'quad',stack:'folder',folder:'folder'};
+    const objects={phone:'phone',chat:'phone',chip:'chip',book:'book',box:'box',target:'target',quad:'quad',stack:'folder',folder:'folder'};
     first.posterObject=input.slice(0,4).map(beat=>objects[beat.prop]).find(Boolean);
   }
   const last=directed.scenes.at(-1);
