@@ -31,6 +31,12 @@ test('fill only missing intervals and attach punctuation', () => {
   assert.deepEqual(timedWords({start:0,end:1,text:'a long'},'weighted').map(w=>w.start),[0,.2]);
   assert.throws(()=>timedWords({start:0,end:1,words:[{text:'x',start:2}]}));
 });
+test('a restored code operator keeps its own word timing',()=>{
+  const cue={start:0,end:1,words:[{text:'for',start:0,end:.4},
+    {text:'??.',start:.4,end:1,literal:true}]};
+  assert.deepEqual(timedWords(cue).map(word=>word.text),['for','??.']);
+  assert.equal(timedWords(cue)[1].start,.4);
+});
 test('no overflow across aspect ratios and page changes', () => {
   const context = {measureText: text => ({width:text.length*32})};
   const text = 'So her dark room is full of things. trainer.train(). veryLongIdentifierThatMustFit';

@@ -1260,6 +1260,11 @@ class Run:
     def render_editorial(self):
         """Opt-in Remotion composition using the recorded narration and timed storyboard."""
         p=self.path
+        if (p/'visual-feedback.json').is_file() and (p/'timing.json').is_file():
+            # A visual revision keeps its recorded words but may need a newer
+            # display-token rule. Rebuild captions before adapting the scene.
+            from media import write_captions
+            write_captions(p,read(p/'story.json'))
         # A remake has a source link but starts from a new script, unlike a visual revision.
         fresh=not self.info.get('source') or ('review_notes' in self.packet and not (p/'visual-feedback.json').exists() and not (p/'plan.json').exists())
         if (p/'draft.json').exists() and read(p/'draft.json').get('recheck'):fresh=True

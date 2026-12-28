@@ -274,12 +274,14 @@ def display_words(words, pronunciations):
         token = words[index]
         text = token['text']
         count = 1
+        literal = False
         for phrase in phrases:
             size = len(phrase.split())
             spoken = ' '.join(w['text'] for w in words[index:index+size])
             if spoken.startswith(phrase) and re.fullmatch(r'[.,!?;:…।”’]*', spoken[len(phrase):]):
                 text = aliases[phrase] + spoken[len(phrase):]
                 count = size
+                literal = True
                 break
         if count==1 and index+2<len(words) and words[index+1]['text'].casefold()=='dot':
             # An explicitly quoted property path is one visible code token.
@@ -290,7 +292,7 @@ def display_words(words, pronunciations):
                 text=path[1]+path[2]+'.'+path[3]+path[5]+path[4]+path[6]
                 count=3
         end = words[index+count-1]['end']
-        if result and re.fullmatch(r'[.,!?;:…।”’]+', text):
+        if result and count==1 and re.fullmatch(r'[.,!?;:…।”’]+', text):
             result[-1].update(text=result[-1]['text']+text, end=end)
         else:
             visible = text.split()
@@ -298,7 +300,8 @@ def display_words(words, pronunciations):
                 # A single spoken token expanded into a phrase shares its interval.
                 source = words[index+position] if len(visible)==count else token
                 result.append(dict(text=part, start=source['start'],
-                                   end=source['end'] if len(visible)==count else end))
+                                   end=source['end'] if len(visible)==count else end,
+                                   **({'literal':True} if literal else {})))
         index += count
     return result
 

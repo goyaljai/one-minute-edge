@@ -51,6 +51,13 @@ test('depth treatment is recorded per plan without changing older videos',()=>{
   assert.equal(next.depthStyle,true);
   assert.equal(plan.parse(legacy).depthStyle,undefined);
 });
+test('caption adapter retains a timed literal code operator',()=>{
+  const input=structuredClone(demo);
+  const cues=[{text:'for ??.',start:.2,end:.8,words:[
+    {text:'for',start:.2,end:.5},{text:'??.',start:.5,end:.8,literal:true}]}];
+  const result=attachCaptions(input,cues);
+  assert.equal(result.scenes[0].captions[0].words[1].literal,true);
+});
 test('opening rooms are topic-aware, deterministic and backed by registered artwork',()=>{
   const registry=JSON.parse(readFileSync(new URL('../assets/manifest.json',import.meta.url)));
   for(const name of Object.keys(backdrops))assert.ok(registry.assets.some(a=>a.id===name+'-reel.webp'&&a.status==='approved'));
@@ -151,6 +158,23 @@ test('a timed process can show its prior state before the first spoken step',()=
   assert.equal(shot.diagram.steps[0].frame,30);
   beat.scene.setup.word=4;
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.setup,undefined);
+});
+test('a plain flow can become a timed process when every new step has a spoken cue',()=>{
+  const input=structuredClone(demo);
+  const shot=input.scenes[0];
+  shot.diagram={type:'flow',labels:['Before','After']};
+  shot.words=Array.from({length:6},(_,i)=>({text:'word'+i,start:i*.35,end:i*.35+.2}));
+  const fix={shot:0,before:'Expected zero',beforeWord:0,surface:'console',
+    stepLabels:['Read input','Check condition','Show result'],stepWords:[1,3,5],
+    finalTitle:'Result shown',finalTitleWord:5};
+  const revised=revise(input,[fix]).scenes[0];
+  const result=revised.diagram;
+  assert.deepEqual(result.steps.map(step=>step.label),fix.stepLabels);
+  assert.equal(result.surface,'console');
+  assert.equal(headingAt(revised,revised.finalTitleCue),'Result shown');
+  assert.ok(result.setup.frame<result.steps[0].frame);
+  assert.throws(()=>revise(input,[{...fix,stepWords:[1,3]}]));
+  assert.equal(input.scenes[0].diagram.steps,undefined);
 });
 test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
   const before=plan.parse(demo);

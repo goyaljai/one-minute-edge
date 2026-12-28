@@ -39,7 +39,7 @@ export function timedWords(cue, fallbackTiming) {
       prefix += word.text;
       continue;
     }
-    if (/^[.,!?;:…।”’\])}]+$/u.test(word.text) && result.length) {
+    if (!word.literal && /^[.,!?;:…।”’\])}]+$/u.test(word.text) && result.length) {
       result.at(-1).text += word.text;
       if (word.end != null) result.at(-1).end = word.end;
       continue;

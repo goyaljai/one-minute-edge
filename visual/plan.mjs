@@ -205,7 +205,7 @@ export const scene=z.object({
   subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
   finalTitle:brief.optional(),finalTitleCue:z.number().int().nonnegative().optional(),
   captions:z.array(z.object({start:z.number().nonnegative(),end:z.number().positive(),
-    words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).min(1)})).optional(),
+    words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive(),literal:z.boolean().optional()})).min(1)})).optional(),
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
 }).superRefine((s,ctx)=>{
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
@@ -257,8 +257,8 @@ export const scene=z.object({
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
-  if((s.finalTitle||s.finalTitleCue!==undefined)&&(!s.afterTitle||!s.finalTitle||
-      s.finalTitleCue===undefined||s.finalTitleCue>=s.frames||s.finalTitleCue<=(s.titleCue??s.diagram?.cue??s.frames)))
+  if((s.finalTitle||s.finalTitleCue!==undefined)&&(!s.finalTitle||
+      s.finalTitleCue===undefined||s.finalTitleCue>=s.frames||s.finalTitleCue<=(s.titleCue??s.diagram?.cue??0)))
     ctx.addIssue({code:'custom',message:'Invalid final heading cue'});
   if(s.words.some(w=>w.start>=w.end||w.end>s.frames/30+.001))ctx.addIssue({code:'custom',message:'Speech outside scene'});
 });
@@ -432,7 +432,8 @@ export function attachCaptions(input,cues){
     const start=offset/30;
     offset+=scene.frames;
     const end=offset/30;
-    const local=word=>({text:word.text,start:Math.max(0,word.start-start),end:Math.min(end,word.end)-start});
+    const local=word=>({text:word.text,start:Math.max(0,word.start-start),end:Math.min(end,word.end)-start,
+      ...(word.literal?{literal:true}:{})});
     const captions=cues.filter(c=>c.start>=start-.001&&c.start<end&&c.end<=end+.001&&c.words?.length)
       .map(c=>({...local(c),words:c.words.map(local)}));
     return captions.length?{...scene,captions}:scene;

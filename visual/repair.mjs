@@ -75,6 +75,13 @@ export function revise(original, repairs) {
       diagram.layout='pair';
       delete diagram.cue;
     }
+    if(diagram?.type==='flow'&&!diagram.steps&&fix.stepLabels!==undefined&&fix.stepWords!==undefined){
+      if(!Array.isArray(fix.stepLabels)||!Array.isArray(fix.stepWords)||
+        fix.stepLabels.length<2||fix.stepLabels.length>3||fix.stepLabels.length!==fix.stepWords.length)
+        throw Error('A new timed flow needs two or three labels with matching spoken cues');
+      diagram.steps=fix.stepLabels.map((label,i)=>({label,frame:at(fix.stepWords[i])}));
+      diagram.labels=fix.stepLabels;
+    }
     if(fix.surface!==undefined){
       const process=diagram?.type==='flow'&&diagram.steps?.length>=2&&!diagram.branch&&
         ['console','document','blueprint'].includes(fix.surface);

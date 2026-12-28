@@ -5,6 +5,14 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_restored_code_operator_remains_a_separate_timed_subtitle(self):
+        spoken=['Swap','the','double','pipe','for','two','question','marks.']
+        words=[{'text':word,'start':i*.2,'end':(i+1)*.2} for i,word in enumerate(spoken)]
+        visible=media.display_words(words,{'double pipe':'||','two question marks':'??'})
+        self.assertEqual([word['text'] for word in visible],['Swap','the','||','for','??.'])
+        self.assertEqual(visible[-1]['start'],words[5]['start'])
+        self.assertTrue(visible[-1]['literal'])
+
     def test_dense_explanation_cannot_be_accelerated(self):
         explanation={'text':'Check each input before the formatter runs because the visible total can hide a different stored value entirely underneath.',
                      'delivery':'explanation'}
@@ -792,7 +800,7 @@ class Contracts(unittest.TestCase):
             result=media.write_captions(folder,dict(beats=[beat],pronunciations={'trainer dot train':'trainer.train()'}))
             self.assertEqual([c['text'] for c in result],['I checked the log.','I ran trainer.train().','AI works!'])
             cues=media.load(folder/'timing.json')['subtitle_cues']
-            self.assertEqual(cues[1]['words'][-1],dict(text='trainer.train().',start=words[6]['start'],end=words[8]['end']))
+            self.assertEqual(cues[1]['words'][-1],dict(text='trainer.train().',start=words[6]['start'],end=words[8]['end'],literal=True))
             self.assertEqual(cues[2]['words'][1]['start'],words[-1]['start'])
             self.assertIn('trainer.train().',(folder/'subtitles.srt').read_text())
     def test_pronunciation_from_reveal(self):
