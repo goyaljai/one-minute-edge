@@ -1,11 +1,24 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion,holdClosingInvitation} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('a discovery closing card holds for scanning without moving its spoken cues',()=>{
+  const source=structuredClone(demo);
+  source.scenes.at(-1).invitation={app:'Level up with Jai',hook:'',simple:true,language:'english'};
+  source.scenes.at(-1).frames=93;
+  const first=holdClosingInvitation(source);
+  assert.equal(first.scenes.at(-1).frames,150);
+  assert.equal(source.scenes.at(-1).frames,93);
+  assert.deepEqual(first.scenes.at(-1).words,source.scenes.at(-1).words);
+  assert.deepEqual(holdClosingInvitation(first),first);
+  const legacy=structuredClone(source);
+  delete legacy.scenes.at(-1).invitation;
+  assert.equal(holdClosingInvitation(legacy),legacy);
+});
 test('measured comparisons use an honest shared scale and never chart a blank trial',()=>{
   const data=measurementRows(['Total: ≈940 ms','Delay: 900 ms']);
   assert.equal(data[0].ratio,1);

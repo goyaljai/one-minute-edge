@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -80,6 +80,7 @@ if(packet.discovery){
   last.invitation={app:packet.app,language:packet.language,hook:'',simple:true,cue:0};
   if(packet.store_url)last.invitation.url=packet.store_url;
 }
+if(packet.discovery&&packet.visual==='reel')directed=holdClosingInvitation(directed);
 for(const scene of directed.scenes){
   const flight=scene.diagram?.flight;
   if(flight!=='spin'&&flight!=='assembly')continue;

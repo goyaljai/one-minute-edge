@@ -423,7 +423,10 @@ def narrate(folder,story):
             if i==len(beats)-2:
                 tail=int(.31*RATE)
             if i==len(beats)-1:
-                tail=max(int(.45*RATE),3*RATE-(right-left))
+                # Leave the listing readable after the spoken invitation.
+                # The spoken line, lead-in and quiet hold occupy at least five
+                # seconds together; the pause is not made by slowing speech.
+                tail=max(int(.45*RATE),5*RATE-(right-left)-lead)
         data = np.pad(samples[left:right],(lead,tail))
         frames = math.ceil(len(data)/SAMPLES)
         data = np.pad(data,(0,frames*SAMPLES-len(data)))

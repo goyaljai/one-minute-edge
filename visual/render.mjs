@@ -35,7 +35,7 @@ if(mode==='stills'){
       renameSync(progress+'.tmp',progress);
     }});
   const encoded=resolve(folder,mode+'.pending.mp4');
-  execFileSync('ffmpeg',['-loglevel','error','-y','-i',video,'-i',audio,'-map','0:v','-map','1:a',
+  execFileSync('ffmpeg',['-loglevel','error','-y','-i',video,'-i',audio,'-map','0:v','-map','1:a','-af','apad',
     '-c:v','copy','-c:a','aac','-ar','48000','-ac','2','-b:a','128k','-movflags','+faststart','-t',String(composition.durationInFrames/composition.fps),
     encoded],{timeout:60000});
   renameSync(encoded,resolve(folder,mode+'.mp4'));

@@ -426,6 +426,17 @@ export function timeInvitation(scene){
   if(download)scene.invitation.cue=Math.min(scene.frames-1,Math.round(download.start*30));
 }
 
+export function holdClosingInvitation(input){
+  const last=input.scenes.at(-1);
+  if(!last?.invitation)return input;
+  const total=input.scenes.reduce((frames,scene)=>frames+scene.frames,0);
+  const needed=Math.max(0,150-last.frames);
+  // Keep the one-minute contract. A crowded narration still goes to review.
+  const extension=Math.min(needed,Math.max(0,1799-total));
+  if(!extension)return input;
+  return {...input,scenes:[...input.scenes.slice(0,-1),{...last,frames:last.frames+extension}]};
+}
+
 export function attachCaptions(input,cues){
   let offset=0;
   const scenes=input.scenes.map(scene=>{
