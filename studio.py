@@ -417,7 +417,7 @@ def queue_remake(p,info,notes,automatic=False,language=None):
         shutil.rmtree(target)
         raise
 
-def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False):
+def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False,opening_plate=False):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
     if (repair or notes or refresh_theme) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
@@ -450,6 +450,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             write(target/'visual-feedback.json',{'findings':[{'evidence':notes}]})
             if (p/'contact.jpg').is_file(): shutil.copyfile(p/'contact.jpg',target/'contact.jpg')
         packet=dict(read(p/'packet.json'),run_id=new_id,visual=mode)
+        if opening_plate: packet['opening_plate']=True
         if refresh_theme: packet['refresh_theme']=new_id
         if presenter: packet['presenter']=presenter
         write(target/'packet.json',packet)
@@ -519,6 +520,8 @@ def action(id,action):
             notes=body.get('notes','')
             if not isinstance(notes,str) or len(notes)>1200: abort(400)
             refresh_theme=body.get('refresh_theme',False)
+            opening_plate=body.get('opening_plate',False)
+            if type(opening_plate)!=bool or opening_plate and (mode!='reel' or not notes.strip()): abort(400)
             if type(refresh_theme) is not bool or refresh_theme and (
                 mode!='reel' or mode!=info.get('visual') or info['status'] not in ('approved','needs_visual_review')
                 or overrides or restage or presenter or not (p/'plan.json').is_file()
@@ -527,7 +530,7 @@ def action(id,action):
             if notes.strip() and (info['status'] not in ('approved','needs_visual_review') or mode!=info.get('visual') or
                     restage or presenter or overrides or not (p/'plan.json').is_file() or
                     not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified')): abort(409)
-            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage,notes=notes.strip(),refresh_theme=refresh_theme)
+            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage,notes=notes.strip(),refresh_theme=refresh_theme,opening_plate=opening_plate)
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}

@@ -28,7 +28,7 @@ export function EnvironmentLayer({environment,backdrop,camera,layers,frames,them
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,mascot,diagram,mouth,openingFocus,editorial,discovery}){
+export function MascotCharacter({character,words,environment,mascot,diagram,mouth,openingFocus,editorial,discovery,openingPlate}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
@@ -67,10 +67,10 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const offset=side*(portrait?42:85)*(1-entrance);
   const aim=portrait&&pointing&&gesture===character.gesture?side*8*ease(f-Math.max(0,lastCue),0,6):0;
   const angle=gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
-  const width=lead?442:character.guide?(portrait?312:230):portrait?(position==='center'?460:348):position==='center'?390:344;
+  const width=openingPlate?560:lead?442:character.guide?(portrait?312:230):portrait?(position==='center'?460:348):position==='center'?390:344;
   const x=lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
-  const baseline=lead?1660:portrait?(position==='center'?935:table[environment]):527;
+  const baseline=openingPlate?1740:lead?1660:portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
     {portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
     <div style={{position:'absolute',bottom:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
@@ -132,6 +132,7 @@ function DownloadInvitation({invitation,portrait}){
 export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,continuityFocus=false}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
+  const poster=!!(editorial&&portrait&&scene.openingPlate);
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&!!scene.diagram?.flight;
@@ -157,11 +158,13 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,
       opacity:.85+.15*ease(f,0,8),transform:'translateY('+(1-ease(f,0,8))*6+'px)'}}>
       {scene.openingFocus}
     </div>}
-    {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {scene.diagram&&<div style={{position:'absolute',left,top:portrait?(diagramFocus?395:448):144,width,height:portrait?(diagramFocus?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words}/></div>}
+    {poster&&<div style={{position:'absolute',left:0,top:245,width:'100%',height:1040,background:'linear-gradient(180deg,#081a2500,#081a2588 30%,#081a2599 72%,#081a2500)',pointerEvents:'none'}}/>}
+    {poster&&<div style={{position:'absolute',left:110,top:400,width:108,height:8,borderRadius:8,background:'#F5A77E',boxShadow:'0 3px 18px #08182566'}}/>}
+    {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
+    {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:portrait?(diagramFocus?395:448):144,width,height:portrait?(diagramFocus?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
-    {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
+    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
+    {layers.captions&&!poster&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
       ...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
       ...(editorial?{editorial:true,emphasis:scene.emphasis,fontSize:scene.openingFocus?66:58,

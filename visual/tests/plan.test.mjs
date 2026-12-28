@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
@@ -23,6 +23,26 @@ test('mobile comparison cards wrap long property paths without dropping characte
   assert.equal(comparisonLines('settings.user.profile.name').lines.join(''),'settings.user.profile.name');
   assert.equal(comparisonTooDense({labels:['Built checkout','Tools'],after:['Built a checkout service\nwith Python and PostgreSQL','Request A']}),true);
   assert.equal(comparisonTooDense({labels:['Before','After'],after:['Still before','Now after']}),false);
+});
+test('an incomplete row cannot inherit a success fill in an editorial board',()=>{
+  assert.equal(incompleteComparisonLabel('________________'),true);
+  assert.equal(incompleteComparisonLabel('...'),true);
+  assert.equal(incompleteComparisonLabel('What did I fix?'),false);
+  assert.equal(comparisonFallbackAccent('________________','…',true),'neutral');
+  assert.equal(comparisonFallbackAccent('Response timed out','Response pending',true),'blue');
+  assert.equal(comparisonFallbackAccent('Response complete','Response pending',false),'mint');
+});
+test('opening plate is an opt-in first-shot treatment for portrait films',()=>{
+  const reel=structuredClone(demo);
+  Object.assign(reel,{width:1080,height:1920,reelStyle:'editorial'});
+  assert.doesNotThrow(()=>plan.parse(reel));
+  reel.scenes[0].openingPlate=true;
+  assert.equal(plan.parse(reel).scenes[0].openingPlate,true);
+  reel.scenes[1].openingPlate=true;
+  assert.throws(()=>plan.parse(reel));
+  delete reel.scenes[1].openingPlate;
+  reel.height=720;
+  assert.throws(()=>plan.parse(reel));
 });
 test('opening rooms are topic-aware, deterministic and backed by registered artwork',()=>{
   const registry=JSON.parse(readFileSync(new URL('../assets/manifest.json',import.meta.url)));

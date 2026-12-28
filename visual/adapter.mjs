@@ -73,6 +73,8 @@ if(directed.scenes.length===input.length){
 if(packet.discovery){
   const first=directed.scenes[0];
   first.discovery=process.argv[3]==='reel';
+  if(first.discovery&&directed.reelStyle==='editorial'&&
+    (packet.opening_plate===true||(!existing&&policy.openingPlate===true)))first.openingPlate=true;
   const last=directed.scenes.at(-1);
   last.invitation={app:packet.app,language:packet.language,hook:'',simple:true,cue:0};
   if(packet.store_url)last.invitation.url=packet.store_url;

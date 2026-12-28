@@ -28,6 +28,13 @@ class Contracts(unittest.TestCase):
         self.assertIn('required closing invitation',worker.role_prompt('writer',packet,{}))
         self.assertIn('first narrated beat on its own',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
 
+    def test_opening_plate_changes_only_opted_in_reel_prompts(self):
+        packet={'language':'english','voice':'eric','visual':'reel','discovery':True,'opening_plate':True}
+        self.assertTrue(worker.opening_plate_enabled(packet))
+        self.assertIn('title-only opening',worker.role_prompt('writer',packet,{}))
+        self.assertIn('title-only poster',worker.role_prompt('director',packet,{}))
+        self.assertFalse(worker.opening_plate_enabled(dict(packet,visual='editorial')))
+
     def test_requested_remake_runs_before_new_queued_episode(self):
         self.assertLess(worker.queue_priority({'source':'earlier-run'}),worker.queue_priority({}))
         self.assertLess(worker.queue_priority({'automatic_repair':True}),worker.queue_priority({'source':'earlier-run'}))

@@ -158,6 +158,7 @@ export const scene=z.object({
   backdrop:z.enum(Object.keys(backdrops)).optional(),
   camera:z.enum(['locked','push','pan']), title:brief,
   discovery:z.boolean().optional(),
+  openingPlate:z.boolean().optional(),
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
   emphasis:z.array(z.number().nonnegative()).max(3).optional(),
@@ -221,7 +222,7 @@ export const plan=z.object({
   reelStyle:z.literal('editorial').optional(),
   theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(Object.keys(backdrops))}).optional(),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
-}).refine(p=>p.scenes.every((s,i)=>!s.openingFocus||i===0&&p.height===1920),'Opening focus is reserved for the first Reel shot')
+}).refine(p=>p.scenes.every((s,i)=>(!s.openingFocus&&!s.openingPlate)||i===0&&p.height===1920),'Opening treatment is reserved for the first Reel shot')
   .refine(p=>!p.reelStyle||p.height===1920,'Editorial styling requires a Reel')
   .refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
@@ -302,6 +303,15 @@ export function comparisonAccents(diagram,frame){
   if(diagram.final&&frame>=diagram.finalCue&&diagram.finalAccents)return diagram.finalAccents;
   if(frame>=(diagram.cue??0)&&diagram.afterAccents)return diagram.afterAccents;
   return diagram.accents;
+}
+
+export function incompleteComparisonLabel(row){
+  return !row.replace(/[\s._…?—-]/g,'');
+}
+
+export function comparisonFallbackAccent(row,initial,editorial){
+  if(row===initial||incompleteComparisonLabel(row))return 'neutral';
+  return editorial?'blue':'mint';
 }
 
 export function transmissionAt(route,frame){

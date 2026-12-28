@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonAccents,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from './plan.mjs';
+import {transmissionAt,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -201,7 +201,7 @@ function ComparisonText({row,icon,dark=false}){
   </g>;
 }
 
-function EvidenceBoard({surface,rows,accents}){
+function EvidenceBoard({surface,rows,initialRows,accents,editorial}){
   const metrics=surface==='metrics'&&measurementRows(rows);
   if(metrics)return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
@@ -223,7 +223,7 @@ function EvidenceBoard({surface,rows,accents}){
     <rect width="760" height="420" rx="28" fill="url(#device-well)"/>
     {rows.map((row,i)=>{
       const x=56+i*368;
-      const color=surfaces[accents?.[i]]??(i?'#A1E5C8':'#AFD8F6');
+      const color=incompleteComparisonLabel(row)?surfaces.neutral:(surfaces[accents?.[i]]??(editorial?surfaces[comparisonFallbackAccent(row,initialRows[i],true)]:(i?'#A1E5C8':'#AFD8F6')));
       const lines=row.split('\n').flatMap(line=>splitLabel(line,18));
       const size=Math.min(34,248/Math.max(...lines.map(line=>line.length))*1.45,90/lines.length);
       return <g key={i}>
@@ -248,7 +248,7 @@ function EvidenceBoard({surface,rows,accents}){
     <path d="m367 313 13 16 13-16" stroke="#95C5C9" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
     {rows.map((row,i)=>{
       const y=46+i*177;
-      const color=surfaces[accents?.[i]]??(i?'#A1E5C8':'#AFD8F6');
+      const color=incompleteComparisonLabel(row)?surfaces.neutral:(surfaces[accents?.[i]]??(editorial?surfaces[comparisonFallbackAccent(row,initialRows[i],true)]:(i?'#A1E5C8':'#AFD8F6')));
       const lines=row.split('\n').flatMap(line=>splitLabel(line,28));
       const size=Math.min(39,610/Math.max(...lines.map(line=>line.length))*1.5,94/lines.length);
       return <g key={i}>
@@ -301,14 +301,14 @@ function EvidenceBoard({surface,rows,accents}){
   </svg>;
 }
 
-export function ComparisonBoard({diagram}){
+export function ComparisonBoard({diagram,editorial=false}){
   const f=useCurrentFrame();
   const changed=f>=(diagram.cue??0);
   const settled=diagram.final&&f>=diagram.finalCue;
   const rows=diagram.before&&f<diagram.beforeCue?diagram.before:settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
   const accents=comparisonAccents(diagram,f);
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
-  if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} accents={accents}/>;
+  if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}/>;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const disabled=diagram.controlDisabled||f<(diagram.enableCue??0);
   const active=hits.length>0&&f-hits.at(-1)<7;
@@ -324,7 +324,7 @@ export function ComparisonBoard({diagram}){
       const y=top+height*index;
       const lines=row.split('\n').flatMap(line=>splitLabel(line,30));
       const size=Math.min(40,(identifiers?860:1030)/Math.max(...lines.map(line=>line.length)),(height-14)/(1.12*lines.length));
-      const fill=surfaces[accents?.[index]]??(changed&&row!==diagram.labels[index]?surfaces.mint:surfaces.neutral);
+      const fill=incompleteComparisonLabel(row)?surfaces.neutral:(surfaces[accents?.[index]]??surfaces[comparisonFallbackAccent(row,diagram.labels[index],editorial)]);
       const marker=surfaces[identifiers?.[index]];
       if(paired){
         const x=28+index*360;
@@ -427,7 +427,7 @@ function ProcessDiagram({steps}){
   </svg>;
 }
 
-export function Diagram({diagram,focus,motionOffset=0,words=[]}){
+export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false}){
   const f=useCurrentFrame();
   if(diagram.flight)return <FlightDiagram diagram={diagram} focus={focus} motionOffset={motionOffset} words={words}/>;
   if(diagram.setup&&f>=diagram.setup.frame&&f<diagram.steps[0].frame){
@@ -439,7 +439,7 @@ export function Diagram({diagram,focus,motionOffset=0,words=[]}){
   }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}/>;
-  if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram}/>;
+  if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;
   const labels=diagram.labels;
