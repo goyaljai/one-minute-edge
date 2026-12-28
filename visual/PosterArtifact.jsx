@@ -26,8 +26,10 @@ export function PosterArtifact({backdrop,object:requestedObject,clue}){
     transform:`translateY(${12*(1-arrival)+5*Math.sin(frame*.06)}px) rotate(${-4+2*arrival+turn}deg) scale(${.97+.03*arrival})`,
     filter:'drop-shadow(0 24px 15px #07131c77)',pointerEvents:'none'};
   const reveal=clue?interpolate(frame,[clue.cue,clue.cue+9],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}):0;
-  const tag=(copy,active)=>({minWidth:265,maxWidth:360,padding:'14px 22px',borderRadius:18,
-    fontFamily:'Nunito, Arial, sans-serif',fontWeight:900,fontSize:copy.length>12?30:40,
+  const tag=(copy,active)=>({width:object==='phone'?470:360,boxSizing:'border-box',
+    padding:'14px 22px',borderRadius:18,
+    fontFamily:'Nunito, Arial, sans-serif',fontWeight:900,
+    fontSize:object==='phone'?(copy.length>15?40:45):copy.length>12?30:40,
     lineHeight:1.04,letterSpacing:'-.02em',textAlign:'center',whiteSpace:'nowrap',
     color:active?'#602b20':'#173D35',background:active?'#F5A77E':'#FFFDF7',
     border:'2px solid '+(active?'#ffd0b3':'#a6d0c7'),boxShadow:'0 10px 22px #06141f77, inset 0 2px 0 #ffffffaa'});
@@ -37,11 +39,11 @@ export function PosterArtifact({backdrop,object:requestedObject,clue}){
     <div style={style}>
       <Img src={staticFile(object+'.png')} style={{position:'absolute',left:0,top:0,width:'100%',height:'100%',objectFit:'contain'}}/>
     </div>
-    {clue&&<div style={{position:'absolute',left:shot.left+shot.size*.16,
+    {clue&&<div style={{position:'absolute',left:shot.left+shot.size*(object==='phone'?.09:.16),
       top:flying?shot.top+shot.size*.26:shot.top-160,
       transform:'perspective(640px) rotateY(-9deg) rotate(-3deg)',pointerEvents:'none'}}>
       <div style={tag(clue.before,false)}>{clue.before}</div>
-      <div style={{...tag(clue.after,true),marginTop:18,opacity:reveal,
+      <div style={{...tag(clue.after,true),marginTop:18,opacity:frame>=clue.cue?1:0,
         transform:`translateY(${16*(1-reveal)}px) scale(${.94+.06*reveal})`}}>{clue.after}</div>
     </div>}
   </>;
@@ -63,7 +65,7 @@ export function PosterArtifact({backdrop,object:requestedObject,clue}){
       background:'#d6a174'}}/>
     {clue&&<div style={{position:'absolute',left:20,top:8,pointerEvents:'none'}}>
       <div style={tag(clue.before,false)}>{clue.before}</div>
-      <div style={{...tag(clue.after,true),marginTop:14,opacity:reveal,
+      <div style={{...tag(clue.after,true),marginTop:14,opacity:frame>=clue.cue?1:0,
         transform:`translateY(${16*(1-reveal)}px)`}}>{clue.after}</div>
     </div>}
   </div>;

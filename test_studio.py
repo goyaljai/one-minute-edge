@@ -1155,6 +1155,18 @@ class Portal(unittest.TestCase):
         self.assertEqual(len(studio.jobs()),2)
         self.assertEqual(self.client.post(url+'/visual',json={'notes':[]},headers=self.h).status_code,400)
 
+    def test_plain_visual_revision_remains_linked_to_its_episode(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'A physical demonstration','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='needs_visual_review',winner=1)
+        studio.write(path/'storyboard.json',[])
+        (path/'mix.wav').write_bytes(b'mix')
+        child=self.client.post('/api/jobs/'+path.name+'/visual',json={'format':'reel'},headers=self.h)
+        self.assertEqual(child.status_code,201)
+        self.assertEqual(studio.read(path/'state.json')['revision'],child.json['id'])
+        self.assertEqual(self.client.get('/api/jobs/'+path.name).json['latest_revision'],child.json['id'])
+
     def test_title_plate_revision_does_not_ask_the_visual_agent_to_erase_rows(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)

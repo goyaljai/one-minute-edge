@@ -480,12 +480,11 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if opening_plate:
             result.update(presenter_update=True,message='Composing the title-only opening')
         write(target/'state.json',result)
-        if notes or refresh_theme or refresh_mascot or opening_plate:
-            info.update(revision=new_id)
-            write(p/'state.json',info)
         if repair:
             info.update(revision=new_id,message='Studio is correcting the flagged scenes. The draft is available to watch and download.')
-            write(p/'state.json',info)
+        else:
+            info.update(revision=new_id)
+        write(p/'state.json',info)
         return result,201
     except Exception:
         shutil.rmtree(target)
