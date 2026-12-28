@@ -20,6 +20,11 @@ def opening_plate_enabled(packet):
     return (packet.get('visual')=='reel' and packet.get('discovery') and
             (packet.get('opening_plate') is True or settings.get('openingPlate') is True))
 
+def hook_review_request(packet):
+    if opening_plate_enabled(packet):
+        return ('Test the opening against the actual brief. The first visible screen is the selected question title over a topic setting with Bit; beat zero’s screen, prop and diagram are hidden. Judge the title and first spoken question together for a clear subject and viewer stake. Do not reject hidden beat-zero screen text or demand an unsupported number or extra first-shot reveal. The second beat should bring a concrete example or action promptly after the pause, and the payoff must answer the opening question. Evaluate the proposed story only, without requiring production evidence yet. Return approved and findings with a specific repair.')
+    return ('Test the opening against the actual brief. Can a stranger identify the requested skill, the surprise and why to stay? A technical example alone is insufficient. Look for a concrete contrast in the first frame and a fresh spoken detail about the consequence, cause or stakes. Use the first two beats together for the five-second test. Evaluate the proposed opening only, without requiring production evidence yet. Return approved and findings with a specific repair.')
+
 def score(report):
     ratings=report['scores']
     require(set(ratings)==set(CRITERIA) and all(type(x)==int and 1<=x<=5 for x in ratings.values()),'Incomplete scorecard')
@@ -515,7 +520,7 @@ class Run:
             hook=None
             if c['critic']['approved'] is True:
                 if self.packet.get('visual')!='reel': break
-                hook=self.agent('editor-hook-'+suffix+'-'+str(attempt),{'request':'Test the opening against the actual brief. Can a stranger identify the requested skill, the surprise and why to stay? A technical example alone is insufficient. Look for a concrete contrast in the first frame and a fresh spoken detail about the consequence, cause or stakes. Use the first two beats together for the five-second test. Evaluate the proposed opening only, without requiring production evidence yet. Return approved and findings with a specific repair.',
+                hook=self.agent('editor-hook-'+suffix+'-'+str(attempt),{'request':hook_review_request(self.packet),
                     'original_brief':self.packet['topic'],'title':s['title'],'opening':s['beats'][:2],'payoff':s['beats'][-2]})
                 if hook.get('approved') is True: break
                 c['critic']=hook

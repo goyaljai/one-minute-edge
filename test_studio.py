@@ -39,6 +39,9 @@ class Contracts(unittest.TestCase):
         self.assertIn('renderer suppresses its retained diagram',review)
         legacy=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{}]}})
         self.assertNotIn('renderer suppresses its retained diagram',legacy)
+        self.assertIn('beat zero’s screen, prop and diagram are hidden',worker.hook_review_request(packet))
+        self.assertNotIn('concrete contrast in the first frame',worker.hook_review_request(packet))
+        self.assertIn('concrete contrast in the first frame',worker.hook_review_request(dict(packet,visual='editorial')))
         self.assertFalse(worker.opening_plate_enabled(dict(packet,visual='editorial')))
 
     def test_requested_remake_runs_before_new_queued_episode(self):
