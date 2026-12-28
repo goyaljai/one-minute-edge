@@ -245,7 +245,7 @@ def create():
         sources=clean('sources',12000),references=clean('references',2000),target_seconds=50,
         answers={},documents=[],assumptions=[],version=1)
     if packet['lane'] not in ['Auto','Build','Get Hired','Level Up']: abort(400)
-    packet.update(store_url=store_url(request.form.get('store_url',store_defaults()['store_url']).strip()),discovery=True)
+    packet.update(app_rename_confirmed=bool(store_defaults().get('app_rename_confirmed') and packet['app']==store_defaults()['app'] and request.form.get('store_url',store_defaults()['store_url']).strip()==store_defaults()['store_url']),store_url=store_url(request.form.get('store_url',store_defaults()['store_url']).strip()),discovery=True)
     visual=clean('visual',16)
     if visual not in ('','editorial','reel'): abort(400)
     if visual:

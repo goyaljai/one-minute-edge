@@ -252,6 +252,8 @@ def role_prompt(role,packet,extra):
             prompt+='\nThe required closing invitation is exactly "Download the app from Play Store." Use this sentence as the entire final beat. Show the supplied app name on screen. Use the preceding beat for the practical payoff.'
         else:
             prompt+='\nThe operator explicitly supplied the app descriptor and invitation offer in the packet. These are first-party product information and the required closing invitation. Do not infer an official brand, imply outcomes or add features beyond this information. The required practical takeaway precedes this invitation. Use one relevant benefit from the supplied offer. The CTA is a separate editorial requirement and must not be removed.'
+    if packet.get('app_rename_confirmed'):
+        prompt+='\nThe operator confirmed the configured app name is an upcoming rename of the supplied store listing. Use that configured display name in the download invitation. A previous listing name alone is not a script defect. Do not claim unverified product features or career outcomes.'
     prompt+='\nThe CLI schema requires a string in handoff. Encode the complete handoff object as a JSON string in that field.'
     return prompt
 
