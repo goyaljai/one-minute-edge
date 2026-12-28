@@ -32,6 +32,7 @@ function FlightDiagram({diagram}){
   const end=!changed&&diagram.afterFlight?diagram.cue:durationInFrames;
   const elapsed=frame-start;
   const t=ease(frame,start,Math.max(start+1,end-1));
+  const lowLeft=diagram.lowSide==='left';
   const side=['lift','roll','gust','controller'].includes(phase);
   const slowing=phase==='slow';
   const spinning=phase==='spin'||slowing;
@@ -42,7 +43,7 @@ function FlightDiagram({diagram}){
   const fastFrames=reducing?Math.min(frame,diagram.cue):0;
   const spinTime=reducing?fastFrames+.5*(frame-fastFrames):frame*(slowing?.5:1);
   const angle=asking?(challenge.side==='left'?-12:12)*ease(frame,challenge.frame,challenge.frame+6):
-    spinning?-.16*spinTime:phase==='gust'?12*ease(t,0,.35):phase==='controller'?12:roll?roll.tilt:0;
+    spinning?-.16*spinTime:phase==='gust'?(lowLeft?-12:12)*ease(t,0,.35):phase==='controller'?(lowLeft?-12:12):roll?roll.tilt*(lowLeft?-1:1):0;
   const rise=phase==='lift'?54*ease(elapsed,diagram.cue??0,(diagram.cue??0)+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
   const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':diagram.labels[changed?1:0];
@@ -51,15 +52,17 @@ function FlightDiagram({diagram}){
     <rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>
     <rect x="2" y="1" width="756" height="403" rx="28" fill="url(#flight-surface)" stroke="#52717a"/>
     <ellipse cx="380" cy={side?327:230} rx={side?152:155} ry={side?17:110} fill="#071b23" opacity=".65"/>
-    {!side&&spinning&&<path d="M380 126v20" stroke="#fffdf7" strokeWidth="5" strokeLinecap="round"/>}
+    {!side&&phase!=='assembly'&&<path d="M380 126v20" stroke="#fffdf7" strokeWidth="5" strokeLinecap="round"/>}
     <g transform={'translate(380 '+(207-rise)+') rotate('+angle+')'}>
       <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
-      {!side&&spinning&&<path d="M0 -67l-20 35h40z" fill="#ffea00" stroke="#13222a" strokeWidth="4"/>}
+      {!side&&phase!=='assembly'&&<path d="M0 -67l-20 35h40z" fill="#ffea00" stroke="#13222a" strokeWidth="4"/>}
       {hubs.map(([x,y],i)=>{
         const clockwise=spinning||i===0||i===3;
-        const low=asking?(challenge.side==='left'?x<0:x>0):x>0;
-        const turn=phase==='assembly'?0:(roll?(x<0?roll.left:roll.right):spinning?spinTime*10:elapsed*10)*(clockwise?1:-1);
-        const boosted=roll?roll.highlight===(x<0?'left':'right'):phase==='controller'&&low;
+        const physicalSide=x<0?'left':'right';
+        const recoverySide=lowLeft?(x<0?'right':'left'):physicalSide;
+        const low=asking?physicalSide===challenge.side:physicalSide===(lowLeft?'left':'right');
+        const turn=phase==='assembly'?0:(roll?roll[recoverySide]:spinning?spinTime*10:elapsed*10)*(clockwise?1:-1);
+        const boosted=roll?roll.highlight===recoverySide:phase==='controller'&&low;
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>
           <image href={staticFile('blade.png')} x="-71" y="-71" width="142" height="142" transform={'scale(1 '+(side?.4:1)+') rotate('+turn+')'}/>

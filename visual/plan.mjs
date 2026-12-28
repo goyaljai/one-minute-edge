@@ -47,7 +47,7 @@ const diagram = z.object({
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics']).optional(),
-  flight:flight.optional(),afterFlight:flight.optional(),
+  flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
   levelCue:z.number().int().nonnegative().optional(),
   challenge:z.object({frame:z.number().int().nonnegative(),side:z.enum(['left','right']),answer:z.number().int().nonnegative()}).optional(),
   diagonalCue:z.number().int().nonnegative().optional(),
@@ -357,6 +357,7 @@ export function fromStoryboard(beats,title){
     if(diagram?.type==='lift')Object.assign(diagram,{labels:['Air down','Lift up'],cue:cue(b.scene?.reveal_word)??0});
     if(diagram&&b.prop==='quad'&&flight.safeParse(b.scene?.flight).success){
       diagram.flight=b.scene.flight;
+      if(['left','right'].includes(b.scene.low_side))diagram.lowSide=b.scene.low_side;
       const change=cue(b.scene.switch_word);
       if(change!==undefined&&flight.safeParse(b.scene.after_flight).success){
         diagram.afterFlight=b.scene.after_flight;
