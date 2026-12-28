@@ -80,15 +80,16 @@ export function rotateSceneBackdrops(input,topic){
 export function diversifyEvidenceSurfaces(input){
   const result=plan.parse(input);
   if(result.height!==1920||!result.reelStyle)return result;
+  const comparisons=result.scenes.filter(shot=>shot.diagram?.type==='comparison');
   const eligible=result.scenes.filter(shot=>shot.diagram?.type==='comparison'&&shot.diagram.labels.length===2&&
-    !shot.diagram.control&&!shot.diagram.route&&!shot.diagram.icon);
-  if(eligible.length<3)return result;
+    !shot.diagram.control&&!shot.diagram.route);
+  if(comparisons.length<3||!eligible.length)return result;
   const terms={
-    document:['resume','bullet','portfolio','claim','report','interview','application'],
+    document:['resume','bullet','portfolio','claim','report'],
     receipt:['order','orders','purchase','payment','transaction','receipt'],
-    timeline:['retry','retrying','twice','before','after','first','second','again','sequence'],
+    timeline:['retry','retrying','twice','before','after','first','second','again','sequence','reload','reloading','refresh'],
     console:['log','logs','code','exception','stack','terminal','trace'],
-    device:['phone','app','mobile','tap','screen','checkout'],
+    device:['phone','app','mobile','tap','screen','checkout','browser'],
     blueprint:['model','architecture','network','layer','layers','database','constraint','server','motor','mechanism']
   };
   let lastStyled=-2;
@@ -101,12 +102,18 @@ export function diversifyEvidenceSurfaces(input){
     if(index-lastStyled<2)continue;
     const comparedStates=[d.labels,d.before,d.after,d.final].filter(Boolean);
     if(comparedStates.every(rows=>measurementRows(rows))){
-      d.surface='metrics';lastStyled=index;continue;
+      d.surface='metrics';delete d.icon;lastStyled=index;continue;
     }
-    const words=new Set([shot.title,...d.labels].join(' ').toLowerCase().match(/[a-z]+/g)??[]);
-    const ranked=Object.entries(terms).map(([name,tags])=>({name,score:tags.filter(tag=>words.has(tag)).length}))
+    const titleWords=new Set(shot.title.toLowerCase().match(/[a-z]+/g)??[]);
+    const labelWords=new Set(d.labels.join(' ').toLowerCase().match(/[a-z]+/g)??[]);
+    const iconSurface={phone:'device',book:'document',chip:'blueprint'}[d.icon];
+    const ranked=Object.entries(terms).map(([name,tags])=>({name,score:
+      3*tags.filter(tag=>labelWords.has(tag)).length+tags.filter(tag=>titleWords.has(tag)).length+
+      (name===iconSurface?1:0)+(name==='document'&&['resume','bullet','portfolio','report'].some(tag=>titleWords.has(tag))?4:0)+
+      (name==='receipt'&&['order','orders','purchase','payment','transaction','receipt'].some(tag=>labelWords.has(tag))?2:0)}))
       .sort((a,b)=>b.score-a.score);
-    if(ranked[0].score){d.surface=ranked[0].name;lastStyled=index;}
+    const selected=ranked[0].score?ranked[0].name:iconSurface;
+    if(selected){d.surface=selected;delete d.icon;lastStyled=index;}
   }
   return plan.parse(result);
 }

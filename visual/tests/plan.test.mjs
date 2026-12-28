@@ -78,6 +78,25 @@ test('new Reel evidence boards gain spaced, semantic surfaces without changing o
   assert.notEqual(diversifyEvidenceSurfaces(input).scenes[0].diagram.surface,'metrics');
   assert.equal(diversifyEvidenceSurfaces(demo).scenes[0].diagram.surface,undefined);
 });
+test('repeated icon cards gain an evidence surface without changing controlled or routed boards',()=>{
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,reelStyle:'editorial'});
+  for(const [index,shot] of input.scenes.entries()){
+    shot.type='comparison';
+    shot.title=index===0?'Why did the app fail?':'What happened next?';
+    shot.diagram={type:'comparison',labels:index===0?['Phone app','Browser login']:['Request','Response'],icon:'phone'};
+  }
+  input.scenes[1].diagram.control='Retry';
+  input.scenes[2].diagram.route={from:'App',to:'Server',send:2,reply:12,lost:false};
+  const result=diversifyEvidenceSurfaces(input);
+  assert.equal(result.scenes[0].diagram.surface,'device');
+  assert.equal(result.scenes[0].diagram.icon,undefined);
+  assert.equal(result.scenes[1].diagram.surface,undefined);
+  assert.equal(result.scenes[1].diagram.icon,'phone');
+  assert.equal(result.scenes[2].diagram.surface,undefined);
+  assert.equal(result.scenes[2].diagram.icon,'phone');
+  assert.equal(input.scenes[0].diagram.icon,'phone');
+});
 test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
   const before=plan.parse(demo);
   const current=structuredClone(before);
