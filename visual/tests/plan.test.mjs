@@ -880,3 +880,18 @@ test('a named actor can take the stage before its physical action begins',()=>{
   assert.throws(()=>revise(source,[{shot:0,labelWord:2,switchWord:1}]),
     /stage label must precede/);
 });
+
+test('a roll result can wait until the last comparison word finishes',()=>{
+  const source=structuredClone(demo);
+  const scene=source.scenes[0];
+  scene.diagram={type:'rotors',labels:['Correction','Level'],flight:'tilt',
+    afterFlight:'roll',lowSide:'right',cue:30,levelCue:70};
+  scene.words=[{text:'The',start:0,end:.2},{text:'right',start:1,end:1.3},
+    {text:'pair',start:2,end:2.4}];
+  const repaired=revise(source,[{shot:0,levelAfterWord:2}]);
+  assert.equal(repaired.scenes[0].diagram.levelCue,73);
+  assert.throws(()=>revise(source,[{shot:0,levelAfterWord:7}]),/completed-word level cue/);
+  const crowded=structuredClone(source);
+  crowded.scenes[0].words[2]={text:'pair',start:3.9,end:4.6};
+  assert.throws(()=>revise(crowded,[{shot:0,levelAfterWord:2}]),/readable level hold/);
+});

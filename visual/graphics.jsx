@@ -82,7 +82,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
     {!focus&&<g><rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>
     <rect x="2" y="1" width="756" height="403" rx="28" fill="url(#flight-surface)" stroke="#52717a"/></g>}
     <ellipse cx={380+drift} cy={side?327:230} rx={side?152:155} ry={side?17:105} fill="#071b23" opacity={focus?".25":".65"} style={focus?{filter:"blur(9px)"}:undefined}/>
-    {side&&diagram.afterFlight==='roll'&&<path d="M138 207H622" fill="none" stroke="#8AE2D4" strokeWidth="5" strokeDasharray="14 10" opacity=".9"/>}
+    {side&&<path d="M138 207H622" fill="none" stroke="#8AE2D4" strokeWidth="5" strokeDasharray="14 10" opacity={diagram.afterFlight==='roll'?'.9':'.55'}/>}
     {!side&&<g stroke="#fffdf7" fill="none" strokeLinecap="round">
       <path d="M380 46v71" strokeWidth="4" strokeDasharray="9 8" opacity=".85"/>
       <path d="M367 49l13-17 13 17" strokeWidth="5" strokeLinejoin="round"/>

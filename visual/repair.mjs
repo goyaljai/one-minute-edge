@@ -12,7 +12,7 @@ export function revise(original, repairs) {
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
-    allowed.push('flight','afterFlight','switchWord','labelWord','lowSide','challenge','diagonalWord','levelWord','reference');
+    allowed.push('flight','afterFlight','switchWord','labelWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','posterClue','clueWord','posterObject','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
@@ -95,6 +95,13 @@ export function revise(original, repairs) {
       diagram.lowSide=fix.lowSide;
     }
     if(fix.levelWord!==undefined&&diagram?.afterFlight==='roll')diagram.levelCue=at(fix.levelWord);
+    if(fix.levelAfterWord!==undefined){
+      if(diagram?.afterFlight!=='roll'||!Number.isInteger(fix.levelAfterWord)||!scene.words[fix.levelAfterWord])
+        throw Error('A completed-word level cue needs a roll shot and a spoken word');
+      diagram.levelCue=Math.min(scene.frames-1,Math.ceil(scene.words[fix.levelAfterWord].end*30)+1);
+      if(scene.frames-diagram.levelCue<9)
+        throw Error('No readable level hold after that word; shorten the spoken comparison or leave the result for a later shot');
+    }
     if(fix.labelWord!==undefined){
       if(!diagram?.afterFlight||diagram.labels.length!==2)throw Error('A stage label needs two flight states');
       diagram.labelCue=at(fix.labelWord);
