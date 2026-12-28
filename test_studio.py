@@ -1466,6 +1466,10 @@ class Portal(unittest.TestCase):
         plan['scenes'][1]['diagram']['labels'][0]='Checkout total?'
         plan['scenes'][1]['diagram']['type']='rotors'
         self.assertIsNone(opening_clue_finding(plan))
+        plan['scenes'][0]['posterClue']={'before':'Policy · 14 days','after':'Policy 14d\nBot 30d','cue':74}
+        self.assertIn('single small hero tag',opening_clue_finding(plan)['evidence'])
+        plan['scenes'][0]['posterClue']['after']='Bot · 30 days'
+        self.assertIsNone(opening_clue_finding(plan))
 
     def test_visual_review_enlarges_the_exact_process_state_change(self):
         from visual.quality import process_focus_frames

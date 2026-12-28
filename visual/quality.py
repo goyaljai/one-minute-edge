@@ -27,11 +27,18 @@ def soundtrack(movie):
 
 
 def opening_clue_finding(plan):
-    """Catch a title plate followed by an unanswered comparison past second five."""
+    """Catch unreadable poster clues or a demonstration delayed past second five."""
     scenes=plan.get('scenes',[])
     if len(scenes)<2 or not scenes[0].get('openingPlate'):
         return None
     first,second=scenes[:2]
+    clue=first.get('posterClue') or {}
+    if any(isinstance(clue.get(key),str) and '\n' in clue[key] for key in ('before','after')):
+        return {
+            'timestamp':f"0.00–{first['frames']/plan['fps']:.2f}",
+            'evidence':'The poster clue uses multiple lines inside a single small hero tag. At phone size the two states compete, while the previous state remains visible.',
+            'repair':'Use one short line for before and one short line for after. Put only the new fact in after; keep the measured reveal word and the approved claims.'
+        }
     diagram=second.get('diagram') or {}
     labels=diagram.get('labels') or []
     if diagram.get('type')!='comparison' or len(labels)!=2 or not diagram.get('after'):

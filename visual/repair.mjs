@@ -36,6 +36,8 @@ export function revise(original, repairs) {
       if(fix.shot!==0||!scene.openingPlate||!fix.posterClue||!Number.isInteger(fix.clueWord)||
         Object.keys(fix.posterClue).sort().join(',')!=='after,before')
         throw Error('A poster clue needs two short states and one spoken opening word');
+      if([fix.posterClue.before,fix.posterClue.after].some(value=>typeof value!=='string'||/[\r\n]/.test(value)))
+        throw Error('Poster clue states must be separate single-line labels');
       const evidence=[scene.title,...original.scenes.flatMap(shot=>shot.words.map(word=>word.text))].join(' ');
       const numbers=String(fix.posterClue.before+' '+fix.posterClue.after).match(/\d+(?:[.,]\d+)*/g)??[];
       const supported=new Set(evidence.match(/\d+(?:[.,]\d+)*/g)??[]);

@@ -129,6 +129,7 @@ test('poster mystery is tied to a spoken word and cannot add unsupported numbers
   assert.equal(selected.scenes[0].posterClue.after,'14 days?');
   assert.throws(()=>revise(reel,[{shot:1,posterObject:'phone'}]));
   assert.throws(()=>revise(reel,[{shot:0,posterClue:{before:'Clockwise',after:'100 mph'},clueWord:10}]));
+  assert.throws(()=>revise(reel,[{shot:0,posterClue:{before:'Clockwise',after:'Back\nward?'},clueWord:10}]));
   assert.throws(()=>revise(reel,[{shot:1,posterClue:{before:'Clockwise',after:'Backward?'},clueWord:0}]));
 });
 test('an existing test control can get a readable action label and one-shot state',()=>{
