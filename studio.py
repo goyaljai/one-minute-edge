@@ -517,7 +517,7 @@ def action(id,action):
             elif not speech.get('verified') or not (p/'review.json').is_file():abort(409)
             if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:abort(429)
             return queue_revision(p,info,audio_review={'approved':False,'defects':[dict(beat=index,evidence=notes.strip(),
-                repair='Rephrase this line for clarity and record it again. Preserve its meaning, voice and the other lines.')]})
+                repair='Correct the documented error in this line and record it again. Preserve the supported lesson, voice and all other lines.')]})
         if action=='improve' and info.get('visual') and info['status']=='quality_blocked':
             return queue_visual(p,info,info['visual'],{},repair=True)
         if action=='visual':
