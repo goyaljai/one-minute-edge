@@ -218,6 +218,47 @@ function EvidenceBoard({surface,rows,accents}){
       </g>;
     })}
   </svg>;
+  if(surface==='device')return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <defs><linearGradient id="device-well" x2="0" y2="1"><stop stopColor="#E7EFEB"/><stop offset="1" stopColor="#C9D9D2"/></linearGradient></defs>
+    <rect width="760" height="420" rx="28" fill="url(#device-well)"/>
+    {rows.map((row,i)=>{
+      const x=56+i*368;
+      const color=surfaces[accents?.[i]]??(i?'#A1E5C8':'#AFD8F6');
+      const lines=row.split('\n').flatMap(line=>splitLabel(line,18));
+      const size=Math.min(34,248/Math.max(...lines.map(line=>line.length))*1.45,90/lines.length);
+      return <g key={i}>
+        <rect x={x+4} y="23" width="288" height="373" rx="37" fill="#183E43" opacity=".18"/>
+        <rect x={x} y="18" width="288" height="373" rx="37" fill="#173D35"/>
+        <rect x={x+11} y="29" width="266" height="349" rx="27" fill="#FFFDF7"/>
+        <rect x={x+98} y="39" width="92" height="10" rx="5" fill="#173D35"/>
+        <circle cx={x+32} cy="72" r="7" fill={color}/>
+        <path d={`M${x+52} 72h150`} stroke="#B7CBC2" strokeWidth="5" strokeLinecap="round"/>
+        <rect x={x+30} y="112" width="228" height="184" rx="20" fill={color} opacity=".58"/>
+        <path d={`M${x+30} 316h228`} stroke="#C5D5CF" strokeWidth="4"/>
+        {lines.map((line,k)=><text key={k} {...label} x={x+144} y={204+size*(k-(lines.length-1)/2)*1.17} fontSize={size}>{line}</text>)}
+        <rect x={x+75} y="338" width="138" height="17" rx="8" fill={color}/>
+      </g>;
+    })}
+  </svg>;
+  if(surface==='blueprint')return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <defs><pattern id="blueprint-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#5F91A2" strokeWidth="1" opacity=".28"/></pattern></defs>
+    <rect width="760" height="420" rx="28" fill="#153744"/>
+    <rect width="760" height="420" rx="28" fill="url(#blueprint-grid)"/>
+    <path d="M380 82v246" stroke="#95C5C9" strokeWidth="4" strokeDasharray="10 9"/>
+    <path d="m367 313 13 16 13-16" stroke="#95C5C9" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    {rows.map((row,i)=>{
+      const y=46+i*177;
+      const color=surfaces[accents?.[i]]??(i?'#A1E5C8':'#AFD8F6');
+      const lines=row.split('\n').flatMap(line=>splitLabel(line,28));
+      const size=Math.min(39,610/Math.max(...lines.map(line=>line.length))*1.5,94/lines.length);
+      return <g key={i}>
+        <rect x="53" y={y+5} width="654" height="131" rx="13" fill="#214959" stroke={color} strokeWidth="3"/>
+        <path d={`M80 ${y+36}h34v-16h24 M680 ${y+104}h-34v16h-24`} stroke={color} strokeWidth="4" fill="none" strokeLinecap="round"/>
+        <circle cx="122" cy={y+94} r="10" fill={color}/>
+        {lines.map((line,k)=><text key={k} {...label} fill="#FFFDF7" x="380" y={y+74+size*(k-(lines.length-1)/2)*1.12} fontSize={size}>{line}</text>)}
+      </g>;
+    })}
+  </svg>;
   const consoleView=surface==='console';
   const receipt=surface==='receipt';
   const timeline=surface==='timeline';

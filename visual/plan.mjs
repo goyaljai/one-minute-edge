@@ -11,6 +11,8 @@ const brief = z.string().trim().min(1).max(86);
 // rooms. These tags describe the artwork, independently of episode titles.
 export const backdrops={
   hangar:{color:204,tags:['drone','propeller','flight','aircraft','aerodynamics','rotor','motor','aviation']},
+  airfield:{color:198,tags:['wind','gust','stability','balance','quadrotor','outdoor','flight','drone']},
+  operations:{color:162,tags:['app','phone','mobile','android','api','request','production','debug','server','users','scale']},
   reading:{color:33,tags:['books','experience','teaching','story','education','reading','literature','history']},
   interview:{color:335,tags:['résumé','resume','recruiter','candidate','interview','portfolio','hiring','recruitment']},
   terrace:{color:16,tags:['career','job','jobs','layoff','laid','transition','opportunity','change','future','city']},
@@ -33,6 +35,37 @@ export function selectTheme(topic,seed){
   const color=(backdrops[backdrop].color+seed[3]%31-15+360)%360;
   return {backdrop,color};
 }
+export function rotateSceneBackdrops(input,topic){
+  const result=plan.parse(input);
+  if(result.height!==1920||!result.theme)return result;
+  const tokens=text=>new Set((text??'').toLowerCase().match(/[\p{L}]+/gu)??[]);
+  const topicWords=tokens(topic);
+  let previous=result.theme.backdrop;
+  let lastChange=0;
+  for(const [index,shot] of result.scenes.entries()){
+    if(!['establishing','detail'].includes(shot.type))continue;
+    const prior=result.scenes[index-1];
+    if(prior?.diagram?.flight&&shot.diagram?.flight&&prior.diagram.flight===shot.diagram.flight){
+      shot.backdrop=prior.backdrop??previous;
+      continue;
+    }
+    if(index>0&&index-lastChange<2){
+      shot.backdrop=previous;
+      continue;
+    }
+    const sceneWords=tokens([shot.title,shot.afterTitle,shot.diagram?.labels?.join(' '),shot.reason].join(' '));
+    const ranked=Object.entries(backdrops).map(([name,item])=>({name,
+      score:item.tags.reduce((sum,tag)=>sum+(topicWords.has(tag)?1:0)+(sceneWords.has(tag)?3:0),0)+
+        (name===result.theme.backdrop?2:0)})).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+    // A secondary setting must still match the story, even when rotation is due.
+    const relevant=ranked.filter(item=>item.score>=3&&item.score>=ranked[0].score-6);
+    const choice=index>0&&relevant.length>1?relevant.find(item=>item.name!==previous)??relevant[0]:relevant[0];
+    shot.backdrop=choice?.name??result.theme.backdrop;
+    if(shot.backdrop!==previous)lastChange=index;
+    previous=shot.backdrop;
+  }
+  return plan.parse(result);
+}
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
 const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({
@@ -46,7 +79,7 @@ const diagram = z.object({
   accents,beforeAccents:accents,afterAccents:accents,finalAccents:accents,
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
-  surface:z.enum(['receipt','document','console','timeline','metrics']).optional(),
+  surface:z.enum(['receipt','document','console','timeline','metrics','device','blueprint']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
   levelCue:z.number().int().nonnegative().optional(),
   challenge:z.object({frame:z.number().int().nonnegative(),side:z.enum(['left','right']),answer:z.number().int().nonnegative()}).optional(),
@@ -71,6 +104,7 @@ export const scene=z.object({
   type:z.enum(['establishing','presenter','explanation','detail','comparison','conclusion']),
   frames:z.number().int().positive().max(1800),
   environment:z.enum(['studio','lab','stage','workspace']), reason:brief,
+  backdrop:z.enum(Object.keys(backdrops)).optional(),
   camera:z.enum(['locked','push','pan']), title:brief,
   discovery:z.boolean().optional(),
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),

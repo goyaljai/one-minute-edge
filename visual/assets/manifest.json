@@ -514,6 +514,42 @@
       "model": null,
       "description": "A midcentury-modern design archive. Desaturated sage green, birchwood, deep teal. A few restrained file drawers and slim library shelves around the edges. A polished writing table across the lower quarter with an empty surface.",
       "prompt": "Portrait 9:16 clean editorial illustration for a premium animated explainer. A midcentury-modern design archive. Desaturated sage green, birchwood, deep teal. A few restrained file drawers and slim library shelves around the edges. A polished writing table across the lower quarter with an empty surface. Stylized polished 2.5D animated film production painting, subtle material grain, uncluttered leading lines and gentle directional light. At eye level, clear horizontal surface at 75% frame height. The central 80 percent of the top two thirds should be dark calm negative space for white headings and diagrams. Everything is background, muted exposure, low contrast in center. No writing, no numbers, no labels, no logos, no typography, no characters, no floating or luminous objects. No graphics overlays. Full bleed background only."
+    },
+    {
+      "id": "airfield-reel.webp",
+      "type": "environment",
+      "identity": "airfield",
+      "file": "airfield-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "32494744f86e612191c2d2333e6e08e55f8158bbbad5d0acde0f4920de648ee6",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original generation, composition reviewed",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Outdoor flight test field with clear sky and grounded concrete foreground"
+    },
+    {
+      "id": "operations-reel.webp",
+      "type": "environment",
+      "identity": "operations",
+      "file": "operations-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "8c56f222877c3899911024803213d2c2513fe8b83d64d78ea3cbd623950f9ab6",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original generation, composition reviewed",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Warm operations workspace with tactile desk and quiet wall"
     }
   ]
 }

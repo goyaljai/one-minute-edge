@@ -12,21 +12,18 @@ const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations
 const paper='#fffdf7';
 const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
 
-export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneType,editorial,continuityFocus}){
+export function EnvironmentLayer({environment,backdrop,camera,layers,frames,theme,sceneType,editorial,continuityFocus}){
   const f=useCurrentFrame();
   const {width,height}=useVideoConfig();
   const t=ease(f,0,frames);
   const zoom=camera==='push'?1+.025*t:1.018;
   const pan=camera==='pan'?14*(t-.5):0;
-  const room=theme&&height>width&&(['establishing','detail'].includes(sceneType)||continuityFocus)?theme.backdrop:environment;
+  const room=theme&&height>width&&(['establishing','detail'].includes(sceneType)||continuityFocus)?backdrop??theme.backdrop:environment;
   return <AbsoluteFill style={{background:'#102e30',overflow:'hidden'}}>
     <Img src={staticFile(room+(height>width?'-reel':'')+'.webp')} style={{width:'100%',height:'100%',transform:'translateX('+pan+'px) scale('+zoom+')'}}/>
     {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
     {layers.lighting&&<AbsoluteFill style={{background:'linear-gradient(180deg,#06152138,transparent 60%,#0a161638)'}}/>}
     {editorial&&<AbsoluteFill style={{background:'linear-gradient(180deg,#07162182,transparent 48%,#07162130 65%,transparent 88%)'}}/>}
-    {editorial&&layers.parallax&&<div style={{position:'absolute',left:-30,right:-30,bottom:height>width?42:12,height:height>width?30:16,
-      background:'linear-gradient(#53717c88,#112c38)',borderTop:'1px solid #a8c4cc55',borderRadius:'50%',
-      boxShadow:'0 12px 24px #06142066',transform:'translateX('+pan*2+'px)'}}/>}
     {layers.parallax&&<div style={{position:'absolute',bottom:-75,left:-16,width:1340,height:130,background:'linear-gradient(transparent,#09212655)',transform:'translateX('+pan*1.6+'px)'}}/>}
   </AbsoluteFill>
 }

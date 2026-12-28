@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,backdrops,comparisonLines,measurementRows,rollMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,rotateSceneBackdrops,backdrops,comparisonLines,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
@@ -28,8 +28,27 @@ test('opening rooms are topic-aware, deterministic and backed by registered artw
   const seed=new Uint8Array([2,4,6,8]);
   assert.equal(selectTheme('Observation and astronomy',seed).backdrop,'observatory');
   assert.equal(selectTheme('A hardware repair',seed).backdrop,'workbench');
+  assert.equal(selectTheme('Android app phone users request production',seed).backdrop,'operations');
+  assert.equal(selectTheme('How a Military Drone Works. Wind gust balance quadrotor flight control',seed).backdrop,'airfield');
   assert.deepEqual(selectTheme('hiring',seed),selectTheme('Hiring!',seed));
   assert.doesNotThrow(()=>plan.parse({...demo,width:1080,height:1920,theme:selectTheme('?',seed)}));
+});
+test('new Reel backdrops rotate only when relevant and preserve a continuous flight state',()=>{
+  const topic='How a Military Drone Works. Wind gust balance quadrotor flight control';
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,theme:selectTheme(topic,new Uint8Array([2,4,6,8]))});
+  input.scenes[1].type='detail';
+  input.scenes[2].type='detail';
+  const rotated=rotateSceneBackdrops(input,topic);
+  assert.equal(rotated.scenes[0].backdrop,'airfield');
+  assert.equal(rotated.scenes[1].backdrop,'airfield');
+  assert.equal(rotated.scenes[2].backdrop,'hangar');
+  assert.equal(input.scenes[2].backdrop,undefined);
+  input.scenes[0].diagram.flight='spin';
+  input.scenes[1].diagram.flight='spin';
+  assert.equal(rotateSceneBackdrops(input,topic).scenes[1].backdrop,'airfield');
+  assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Before','After'],surface:'device'}},...demo.scenes.slice(1)]}));
+  assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Model','Inference'],surface:'blueprint'}},...demo.scenes.slice(1)]}));
 });
 test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
   const before=plan.parse(demo);
