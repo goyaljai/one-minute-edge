@@ -32,7 +32,7 @@ export function EnvironmentLayer({environment,backdrop,camera,layers,frames,them
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,backdrop,mascot,diagram,frames,mouth,openingFocus,editorial,discovery,openingPlate,continuousCharacter=false}){
+export function MascotCharacter({character,words,environment,backdrop,mascot,diagram,frames,mouth,openingFocus,editorial,discovery,openingPlate,detailFocus=false,continuousCharacter=false}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
@@ -83,9 +83,9 @@ export function MascotCharacter({character,words,environment,backdrop,mascot,dia
     Math.sin(f*.10)*1.2+reaction*side*1.8:
     gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
   const width=mascot==='blender'&&portrait?
-    openingPlate?650:character.guide?diagram?.type==='flow'?530:570:lead?500:480:
+    openingPlate?650:detailFocus?410:character.guide?diagram?.type==='flow'?530:570:lead?500:480:
     openingPlate?580:lead?442:character.guide?(portrait?390:230):portrait?(position==='center'?460:348):position==='center'?390:344;
-  const x=openingPlate?155:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
+  const x=openingPlate?155:detailFocus?95:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
   // Backdrop artwork has its own tabletop or ground line. Place the exported
   // Bit silhouette on that plane instead of using the storyboard room name.
@@ -178,14 +178,15 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
   const physicalFlow=Boolean(scene.diagram?.subjectFlight);
   const flightDiagram=Boolean(scene.diagram?.flight||physicalFlow);
-  const diagramTop=portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?390:420):330):portrait?(diagramFocus?395:448):144;
-  const diagramHeight=portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?610:520):480):portrait?(diagramFocus?620:475):354;
+  const detailFocus=Boolean(portrait&&depthStyle&&scene.type==='detail'&&scene.diagram&&!flightDiagram);
+  const diagramTop=detailFocus?305:portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?390:420):330):portrait?(diagramFocus?395:448):144;
+  const diagramHeight=detailFocus?610:portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?610:520):480):portrait?(diagramFocus?620:475):354;
   const resultCue=scene.diagram?.states?.at(-1)?.frame??scene.diagram?.finalCue??scene.diagram?.resultCue??
     (scene.diagram?.after||scene.diagram?.afterFlight?scene.diagram?.cue:undefined);
   const resultEmphasis=depthStyle&&Number.isInteger(resultCue)?ease(f,resultCue,resultCue+10):0;
   const title=scene.invitation?.hook||headingAt(scene,f);
-  const width=portrait?840:position?680:860;
-  const left=portrait?72:position==='left'?495:position==='right'?105:210;
+  const width=detailFocus?930:portrait?840:position?680:860;
+  const left=detailFocus?75:portrait?72:position==='left'?495:position==='right'?105:210;
   const titleLeft=portrait?80:left;
   const titleWidth=portrait?824:scene.diagram?width:1280;
   const cues=[];
@@ -214,10 +215,10 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>}
+    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
-      ...(portrait?{fontSize:54,verticalPosition:physicalFlow?.525:depthStyle && !flightDiagram ? .475 : .545,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
+      ...(portrait?{fontSize:54,verticalPosition:physicalFlow ? .525 : detailFocus ? .535 : depthStyle && !flightDiagram ? .475 : .545,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
       ...(editorial?{editorial:true,emphasis:scene.emphasis,fontSize:scene.openingFocus?66:58,
         backgroundColor:'#102432f5',textColor:paper,highlightColor:'#f9ce96',highlightDuration:.14,
         borderRadius:22,maxWordsPerLine:4}:{}),

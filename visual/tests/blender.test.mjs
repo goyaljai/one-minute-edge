@@ -19,13 +19,14 @@ test('one-shot 3D gestures return to a moving neutral pose',()=>{
 
 test('a 3D diagram guide points at an actual reveal with room to hold the pose',()=>{
   const guide={guide:true};
-  assert.equal(bitGuideCue(guide,{steps:[{frame:19},{frame:77},{frame:115}]},163),115);
+  assert.equal(bitGuideCue(guide,{steps:[{frame:19},{frame:77},{frame:115}]},163),77);
   assert.equal(bitGuideCue(guide,{steps:[{frame:70},{frame:103},{frame:147}]},157),103);
   assert.equal(bitGuideCue({guide:false},{steps:[{frame:20},{frame:60}]},90),null);
   assert.equal(bitGuideCue(guide,{type:'comparison',beforeCue:26,cue:73,finalCue:116},145),73);
-  assert.equal(bitGuideCue(guide,{type:'comparison',cue:63,finalCue:86},130),86);
+  assert.equal(bitGuideCue(guide,{type:'comparison',cue:63,finalCue:86},130),63);
   assert.equal(bitGuideCue(guide,{type:'comparison',states:[{frame:10},{frame:52},{frame:105}]},133),52);
   assert.equal(bitGuideCue(guide,{type:'comparison',steps:[],cue:47},100),47);
+  assert.equal(bitGuideCue(guide,{type:'comparison',cue:85},100),null);
 });
 
 test('3D rollout applies to new plans and preserves recorded mascot choices',()=>{

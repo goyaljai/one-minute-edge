@@ -1,7 +1,31 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+test('a title-supported poster contradiction arrives within the first second',()=>{
+  const source=structuredClone(demo);
+  source.width=1080;source.height=1920;
+  source.scenes[0].openingPlate=true;
+  source.scenes[0].title='How could AI code charge $10 for a free order?';
+  source.scenes[0].posterClue={before:'FREE ORDER',after:'CHARGE $10?',cue:60};
+  assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,27);
+  source.scenes[0].title='How did this checkout fail?';
+  assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,60);
+  assert.equal(source.scenes[0].posterClue.cue,60);
+});
+test('one supported process becomes a close-up after repeated diagram shots',()=>{
+  const source=structuredClone(demo);
+  source.width=1080;source.height=1920;
+  source.depthStyle=true;
+  source.scenes=[...Array(5)].map((_,i)=>({...structuredClone(source.scenes[1]),
+    type:i===3?'explanation':'comparison',diagram:i===3?{type:'flow',labels:['Input','Cause'],surface:'console',
+      steps:[{label:'Input',frame:12},{label:'Cause',frame:42}]}:{type:'comparison',labels:['A','B']}}));
+  const directed=stageConceptCloseup(source);
+  assert.equal(directed.scenes[3].type,'detail');
+  assert.equal(directed.scenes[3].camera,'push');
+  assert.equal(directed.scenes.filter(s=>s.type==='detail').length,1);
+  assert.equal(source.scenes[3].type,'explanation');
+});
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';

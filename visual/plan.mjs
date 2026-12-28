@@ -207,6 +207,39 @@ export function retainPhysicalSubject(input){
   }
   return plan.parse(result);
 }
+export function pacePosterClue(input){
+  const result=plan.parse(input);
+  const first=result.scenes[0];
+  const clue=first?.openingPlate&&first.posterClue;
+  if(!clue||clue.cue<=27)return result;
+  const tokens=text=>(text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]).filter(token=>token.length>1||/\d/.test(token));
+  const title=new Set(tokens(first.title));
+  // A title that already states both halves of the visual contradiction can
+  // show it in the first second. Keep a later spoken cue when the title does
+  // not support the clue; the audience must not see a new claim prematurely.
+  if([clue.before,clue.after].every(label=>{
+    const words=tokens(label);
+    return words.length>0&&words.every(word=>title.has(word));
+  }))clue.cue=27;
+  return plan.parse(result);
+}
+export function stageConceptCloseup(input){
+  const result=plan.parse(input);
+  if(result.height!==1920||!result.depthStyle||result.scenes.some(s=>s.type==='detail'))return result;
+  let staged=false;
+  for(let i=2;i<result.scenes.length-1;i++){
+    const shot=result.scenes[i];
+    const prior=result.scenes.slice(i-2,i);
+    if(staged||shot.type!=='explanation'||shot.diagram?.type!=='flow'||
+       !['console','document','blueprint'].includes(shot.diagram.surface)||
+       prior.some(s=>!s.diagram)||shot.diagram.flight)continue;
+    shot.type='detail';
+    shot.camera='push';
+    if(shot.character)shot.character.guide=true;
+    staged=true;
+  }
+  return plan.parse(result);
+}
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
 const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({

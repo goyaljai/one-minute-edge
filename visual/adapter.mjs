@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,retainPhysicalSubject,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,retainPhysicalSubject,pacePosterClue,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
 import {selectedMascot} from './mascot-policy.mjs';
 
 const folder=resolve(process.argv[2]);
@@ -59,7 +59,7 @@ const refreshTheme=packet.run_id&&packet.refresh_theme===packet.run_id;
 const staged=normalizeWorksheets((!existing||refreshTheme)&&initial.theme&&packet.visual==='reel'?
   diversifyProcessSurfaces(diversifyEvidenceSurfaces(rotateSceneBackdrops(initial,packet.topic))):initial);
 let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(staged):staged;
-if(!existing||refreshTheme)directed=retainPhysicalSubject(directed);
+if(!existing||refreshTheme)directed=stageConceptCloseup(retainPhysicalSubject(directed));
 const draftPath=resolve(folder,'draft.json');
 if(!existing&&existsSync(draftPath)&&JSON.parse(readFileSync(draftPath)).audio_retry){
   let source=JSON.parse(readFileSync(resolve(folder,'state.json'))).source;
@@ -119,4 +119,5 @@ for(const scene of directed.scenes){
 }
 const timing=resolve(folder,'timing.json');
 const cues=existsSync(timing)?JSON.parse(readFileSync(timing)).subtitle_cues:undefined;
+directed=pacePosterClue(directed);
 writeFileSync(path,JSON.stringify(cues?.length?attachCaptions(directed,cues):plan.parse(directed),null,2));
