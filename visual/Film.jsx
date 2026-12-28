@@ -18,7 +18,7 @@ export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneTy
   const t=ease(f,0,frames);
   const zoom=camera==='push'?1+.025*t:1.018;
   const pan=camera==='pan'?14*(t-.5):0;
-  const room=theme&&height>width&&sceneType==='establishing'?theme.backdrop:environment;
+  const room=theme&&height>width&&['establishing','detail'].includes(sceneType)?theme.backdrop:environment;
   return <AbsoluteFill style={{background:'#102e30',overflow:'hidden'}}>
     <Img src={staticFile(room+(height>width?'-reel':'')+'.webp')} style={{width:'100%',height:'100%',transform:'translateX('+pan+'px) scale('+zoom+')'}}/>
     {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
@@ -137,6 +137,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0}
   const portrait=useVideoConfig().height===1920;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
+  const diagramFocus=scene.discovery||scene.type==='detail'&&!!scene.diagram?.flight;
   const title=scene.invitation?.hook||headingAt(scene,f);
   const width=portrait?840:position?680:860;
   const left=portrait?72:position==='left'?495:position==='right'?105:210;
@@ -160,7 +161,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0}
       {scene.openingFocus}
     </div>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {scene.diagram&&<div style={{position:'absolute',left,top:portrait?(scene.discovery?395:448):144,width,height:portrait?(scene.discovery?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={scene.discovery} motionOffset={motionOffset} words={scene.words}/></div>}
+    {scene.diagram&&<div style={{position:'absolute',left,top:portrait?(diagramFocus?395:448):144,width,height:portrait?(diagramFocus?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<MascotCharacter {...scene} character={scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
     {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
