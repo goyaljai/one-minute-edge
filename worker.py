@@ -20,6 +20,15 @@ def opening_plate_enabled(packet):
     return (packet.get('visual')=='reel' and packet.get('discovery') and
             (packet.get('opening_plate') is True or settings.get('openingPlate') is True))
 
+def opening_word_count(text):
+    return len(re.findall(r"\b\w+(?:['’]\w+)?\b",text))
+
+def validate_opening_plate(story,packet):
+    if opening_plate_enabled(packet):
+        first=story['beats'][0]
+        count=opening_word_count(first['text']) if story['language']=='english' else len(first.get('speech',first['text']).split())
+        require(count<=9,'The title-only opening question is too long. Use at most nine spoken words, name the topic, and move the specific example into beat two.')
+
 def hook_review_request(packet):
     if opening_plate_enabled(packet):
         return ('Test the opening against the actual brief. The first visible screen is the selected question title over a topic setting with Bit; beat zero’s screen, prop and diagram are hidden. Judge the title and first spoken question together for a clear subject and viewer stake. Do not reject hidden beat-zero screen text or demand an unsupported number or extra first-shot reveal. The second beat should bring a concrete example or action promptly after the pause, and the payoff must answer the opening question. Evaluate the proposed story only, without requiring production evidence yet. Return approved and findings with a specific repair.')
@@ -181,7 +190,7 @@ def role_prompt(role,packet,extra):
     if packet.get('language')=='english' and core=='writer':
         prompt+='\nMake the opening concrete enough to follow with sound off. Invite the viewer to notice one action, learn one useful skill, or recognize a meaningful situation. Let the picture establish the subject immediately. Leave a breath for the viewer to notice the clue before explaining it. Use conversational US wording, contractions and short subtitle-friendly clauses. Aim for 105–120 spoken words including the invitation.'
     if core=='writer' and opening_plate_enabled(packet):
-        prompt+='\nThe first beat renders as a title-only opening over a subject-relevant environment with Bit. It shows no diagram or subtitle box. Make that beat one complete, specific question that names the topic; place the first explanatory visual and spoken clue in beat two. Leave a short pause between them. Do not put unique evidence only in the hidden first-beat diagram.'
+        prompt+='\nThe first beat renders as a title-only opening over a subject-relevant environment with Bit. It shows no diagram or subtitle box. Make that beat one complete, specific question of at most nine spoken words that names the topic; place the first explanatory visual and spoken clue in beat two. Leave a short pause between them. Do not put unique evidence only in the hidden first-beat diagram.'
     if core=='writer' and packet.get('voice')=='rohit':
         prompt+='\nAim for 115–125 spoken words, including the invitation. Leave room for pauses and technical terms. Cut repeated setup before cutting the demonstration.'
     if packet.get('language')=='hinglish':
@@ -502,6 +511,7 @@ class Run:
                 from media import spell_example_numbers
                 for beat in s['beats']: spell_example_numbers(beat)
                 validate(s)
+                validate_opening_plate(s,self.packet)
             except ValueError as error:
                 if attempt==4: raise Block(str(error))
                 c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':'Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text. Keep the latest spoken hook and any earlier feed improvements. When a value is hypothetical, keep the example in speech and use the verified relationship on screen.'})
@@ -645,17 +655,20 @@ class Run:
             delivery=edit.get('delivery')
             if delivery not in ('question','surprise','explanation','conversational','invitation'):
                 delivery='question' if edit['text'].endswith('?') else 'surprise'
-            if s['language']=='hinglish' and len(edit['speech'].split())>10 and attempt==2:
+            if s['language']=='hinglish' and len(edit['speech'].split())>9 and attempt==2:
                 # A long take can contain a complete opener followed by a separate explanation.
                 first=re.split(r'(?<=[!?.।])\s+',edit['text'],maxsplit=1)[0]
                 spoken=re.split(r'(?<=[!?.।])\s+',edit['speech'],maxsplit=1)[0]
                 if 3<=len(first.split())<9 and 3<=len(spoken.split())<9 and first!=edit['text'] and spoken!=edit['speech']:
                     edit.update(text=first,speech=spoken)
-            if s['language']=='hinglish' and len(edit['speech'].split())>10:
-                feedback={'reason':'The Hinglish opener must have fewer than nine spoken words. Keep the result and trim filler.',
+            if s['language']=='hinglish' and len(edit['speech'].split())>9:
+                feedback={'reason':'The Hinglish opener must have at most nine spoken words. Keep the subject and trim filler.',
                           'previous':edit['text']}
                 if (self.path/f'critic-opening{suffix}.json').exists():
                     feedback['critic']=read(self.path/f'critic-opening{suffix}.json')['findings']
+                continue
+            if s['language']=='english' and opening_plate_enabled(self.packet) and opening_word_count(edit['text'])>9:
+                feedback={'reason':'The title-only question must have at most nine spoken words. Name the topic, then move the example to beat two.','previous':edit['text']}
                 continue
             beat.update(text=edit['text'],screen=edit['screen'],speed=edit['speed'],delivery=delivery)
             if s['language']=='hinglish': beat['speech']=edit['speech']

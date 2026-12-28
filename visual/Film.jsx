@@ -67,10 +67,10 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const offset=side*(portrait?42:85)*(1-entrance);
   const aim=portrait&&pointing&&gesture===character.gesture?side*8*ease(f-Math.max(0,lastCue),0,6):0;
   const angle=gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
-  const width=openingPlate?560:lead?442:character.guide?(portrait?312:230):portrait?(position==='center'?460:348):position==='center'?390:344;
-  const x=lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
+  const width=openingPlate?490:lead?442:character.guide?(portrait?390:230):portrait?(position==='center'?460:348):position==='center'?390:344;
+  const x=openingPlate?155:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
-  const baseline=openingPlate?1740:lead?1660:portrait?(position==='center'?935:table[environment]):527;
+  const baseline=openingPlate?1650:lead?1660:portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
     {portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
     <div style={{position:'absolute',bottom:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
@@ -151,7 +151,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,
     }
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
-    <EnvironmentLayer {...scene} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial} continuityFocus={continuityFocus}/>
+    <EnvironmentLayer {...scene} camera={poster?'push':scene.camera} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial} continuityFocus={continuityFocus}/>
     {!scene.discovery&&scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
       textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
       color:theme?'hsl('+theme.color+' 75% 86%)':'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',

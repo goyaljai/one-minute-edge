@@ -42,6 +42,15 @@ class Contracts(unittest.TestCase):
         self.assertIn('beat zero’s screen, prop and diagram are hidden',worker.hook_review_request(packet))
         self.assertNotIn('concrete contrast in the first frame',worker.hook_review_request(packet))
         self.assertIn('concrete contrast in the first frame',worker.hook_review_request(dict(packet,visual='editorial')))
+        self.assertEqual(worker.opening_word_count('Does your résumé prove your engineering skills?'),7)
+        story={'language':'english','beats':[{'text':'Does your résumé prove your engineering skills?'}]}
+        worker.validate_opening_plate(story,packet)
+        story['beats'][0]['text']='Does quoting I worked with PostgreSQL on your résumé prove your engineering skills?'
+        with self.assertRaises(ValueError):worker.validate_opening_plate(story,packet)
+        hinglish={'language':'hinglish','beats':[{'text':'ड्रोन हवा में कैसे उड़ता है?','speech':'Drone hawa mein kaise udta hai?'}]}
+        worker.validate_opening_plate(hinglish,dict(packet,language='hinglish',voice='rohit'))
+        hinglish['beats'][0]['speech']='Drone hawa mein apni direction ke saath balance kaise banata hai?'
+        with self.assertRaises(ValueError):worker.validate_opening_plate(hinglish,dict(packet,language='hinglish',voice='rohit'))
         self.assertFalse(worker.opening_plate_enabled(dict(packet,visual='editorial')))
 
     def test_requested_remake_runs_before_new_queued_episode(self):
