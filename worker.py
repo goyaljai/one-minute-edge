@@ -31,6 +31,27 @@ def normalize_visual_repairs(repairs):
         result.append(item)
     return result
 
+def spoken_visual_defects(review,story):
+    """Accept only review findings tied to exact words in an existing beat."""
+    proposed=review.get('spoken_defects',[])
+    if not isinstance(proposed,list): return []
+    beats=story.get('beats',[])
+    result=[]
+    for item in proposed[:len(beats)]:
+        if not isinstance(item,dict): continue
+        index=item.get('beat')
+        quote=item.get('quote')
+        evidence=item.get('evidence')
+        repair=item.get('repair')
+        if type(index) is not int or not 0<=index<len(beats): continue
+        if not all(isinstance(value,str) and value.strip() for value in (quote,evidence,repair)): continue
+        if len(quote)>100 or len(evidence)>600 or len(repair)>600: continue
+        spoken=beats[index].get('speech',beats[index].get('text',''))
+        if not re.search(r'(?<!\w)'+re.escape(quote.strip())+r'(?!\w)',spoken,re.IGNORECASE): continue
+        result.append({'beat':index,'quote':quote.strip(),'evidence':evidence.strip(),
+                       'repair':repair.strip()})
+    return result
+
 def apply_valid_visual_repairs(path,repairs):
     """Keep independently valid scene edits when one agent suggestion is invalid."""
     repairs=normalize_visual_repairs(repairs)
@@ -1469,17 +1490,27 @@ class Run:
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
         images=[p/'contact.jpg',p/'opening.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])+([p/'focus.jpg'] if report.get('focus_frames') else [])
-        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. When present, the fourth sheet shows larger before/at pairs in checks.focus_frames for a process that updates one row in place; count visible rows there before claiming duplicates. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. A title-only opening is valid when it names the subject, uses a fitting environment and the next shot promptly shows a concrete clue after the spoken question and pause. Otherwise, in the first five seconds flag an unchanged label card with no visible gap, cause or change. Do not reject an intentionally held physical action that is itself the mystery. An unanswered field needs a readable question or visibly empty state and must remain neutral, never green for success. Reject rows of underscores, ellipses used as fake content, or one sentence split into comparison rows. Check each heading against the active input and visible result at that exact frame; a heading about a later case is misleading. Judge decisive labels at phone size, around 360 pixels wide, not just the full render. Check the evidence stays visible during the planned beat before the closing.',
+        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. If an exact spoken phrase contradicts the visible event or implies an event that never occurred, return it in spoken_defects as {beat,quote,evidence,repair}; quote must be copied exactly from that zero-based beat. Use this only when a word change is the direct repair, not for a visual-only problem. Keep other visual problems in findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. When present, the fourth sheet shows larger before/at pairs in checks.focus_frames for a process that updates one row in place; count visible rows there before claiming duplicates. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. A title-only opening is valid when it names the subject, uses a fitting environment and the next shot promptly shows a concrete clue after the spoken question and pause. Otherwise, in the first five seconds flag an unchanged label card with no visible gap, cause or change. Do not reject an intentionally held physical action that is itself the mystery. An unanswered field needs a readable question or visibly empty state and must remain neutral, never green for success. Reject rows of underscores, ellipses used as fake content, or one sentence split into comparison rows. Check each heading against the active input and visible result at that exact frame; a heading about a later case is misleading. Judge decisive labels at phone size, around 360 pixels wide, not just the full render. Check the evidence stays visible during the planned beat before the closing.',
                                          'plan':read(p/'plan.json'),'checks':report},images)
         opening_gap=opening_clue_finding(read(p/'plan.json'))
         if opening_gap:
             review['approved']=False
             if not isinstance(review.get('findings'),list): review['findings']=[]
             review['findings'].append(opening_gap)
+        spoken_defects=spoken_visual_defects(review,read(p/'story.json'))
         audio=report['soundtrack']
-        approved=(review.get('approved') is True and read(p/'speech-check.json').get('verified') is True
+        approved=(review.get('approved') is True and not spoken_defects and read(p/'speech-check.json').get('verified') is True
                   and not audio['clipped_samples'] and not audio['silences'])
         write(p/'review.json',dict(review,approved=approved,soundtrack=audio))
+        if spoken_defects and read(p/'speech-check.json').get('verified'):
+            with locked():
+                info=read(p/'state.json')
+                if not info.get('revision') or not (RUNS/info['revision']/'state.json').is_file():
+                    queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects})
+                else:
+                    state(p,status='quality_blocked',stage='review',winner=1,
+                          message='A narration correction is queued. This cut remains a draft.')
+            return
         if not self.info.get('automatic_repair') and not approved and review.get('findings') and not audio['silences'] and not audio['clipped_samples'] and read(p/'speech-check.json').get('verified'):
             try:
                 return self.repair_editorial(review)

@@ -5,6 +5,18 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_visual_review_routes_only_exact_spoken_defects_to_pickup(self):
+        story={'beats':[{'text':'The edge stays low.'},
+                        {'text':'Will that edge rise again?'}]}
+        review={'spoken_defects':[
+            {'beat':1,'quote':'again','evidence':'No earlier recovery is shown.',
+             'repair':'Ask whether the edge rises, without implying an earlier rise.'},
+            {'beat':0,'quote':'again','evidence':'Wrong beat.','repair':'Rewrite.'},
+            {'beat':True,'quote':'low','evidence':'Invalid index.','repair':'Rewrite.'},
+            {'beat':1,'quote':'edge flies','evidence':'Not spoken.','repair':'Rewrite.'}]}
+        self.assertEqual(worker.spoken_visual_defects(review,story),[review['spoken_defects'][0]])
+        self.assertEqual(worker.spoken_visual_defects({'findings':[]},story),[])
+
     def test_visual_agent_shorthand_is_canonicalized_without_changing_claims(self):
         repairs=[{'shot':0,'posterObject':'chat','posterClue':['Policy: 14 days','Bot: 30 days'],'clueWord':7},
                  {'shot':1,'surface':'document'}]
