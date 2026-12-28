@@ -11,9 +11,9 @@ export function revise(original, repairs) {
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
-    allowed.push('finalTitle','finalTitleWord','stepWords','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
+    allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
     allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord','levelWord');
-    allowed.push('enableWord','beforeAccents');
+    allowed.push('enableWord','beforeAccents','disableAfterLastPress');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -100,6 +100,12 @@ export function revise(original, repairs) {
       diagram.steps.forEach((step,i)=>step.label=fix.stepLabels[i]);
       diagram.labels=fix.stepLabels;
     }
+    if(fix.stepReplaces!==undefined){
+      if(!diagram?.steps||!Array.isArray(fix.stepReplaces)||fix.stepReplaces.length!==diagram.steps.length||
+        fix.stepReplaces.some(flag=>typeof flag!=='boolean')||fix.stepReplaces[0])
+        throw Error('Invalid process state replacement');
+      diagram.steps.forEach((step,i)=>step.replacePrevious=fix.stepReplaces[i]);
+    }
     if(diagram?.steps&&(fix.before!==undefined||fix.beforeWord!==undefined)){
       if(fix.before===null)delete diagram.setup;
       else{
@@ -132,6 +138,10 @@ export function revise(original, repairs) {
         diagram.presses=[];
         delete diagram.enableCue;
       }
+    }
+    if(fix.disableAfterLastPress!==undefined){
+      if(!diagram?.control||typeof fix.disableAfterLastPress!=='boolean')throw Error('Invalid after-press control state');
+      diagram.disableAfterLastPress=fix.disableAfterLastPress;
     }
     if(fix.enableWord!==undefined)diagram.enableCue=at(fix.enableWord);
     // Keep an existing response and its visible result on one clock when

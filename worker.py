@@ -23,6 +23,20 @@ def opening_plate_enabled(packet):
 def opening_word_count(text):
     return len(re.findall(r"\b\w+(?:['’]\w+)?\b",text))
 
+def normalize_discovery_closing(story,writer):
+    """Give the critic and the rendered film the same configured closing."""
+    if not story.get('discovery') or not story.get('beats'):
+        return story
+    closing=story['beats'][-1]
+    ending=closing_invitation(story['app'],story['language'])
+    if 'speech' not in ending: closing.pop('speech',None)
+    closing.update(ending)
+    closing.update(screen=story['app'],ids=[],prop='none',camera_mode='presenter')
+    story['cta_line']=closing['text']
+    story['cta_policy']='more_content_v2'
+    writer['cta_line']=story['cta_line']
+    return story
+
 def paced_speed(beat,suggested,language):
     """Keep dense English explanations intelligible without flattening the hook."""
     if language!='english' or beat.get('delivery') in ('question','surprise','invitation'):
@@ -39,7 +53,7 @@ def validate_opening_plate(story,packet):
 
 def hook_review_request(packet):
     if opening_plate_enabled(packet):
-        return ('Test the opening against the actual brief. The first visible screen is the selected question title over a topic setting with Bit; beat zero’s screen, prop and diagram are hidden. Judge the title and first spoken question together for a clear subject and viewer stake. If the next beat contains a surprising expected-versus-observed gap, require the poster question to point to that gap instead of a generic process. Do not reject hidden beat-zero screen text or demand an unsupported number or extra first-shot reveal. The second beat should bring a concrete example or action promptly after the pause, and the payoff must answer the opening question. Evaluate the proposed story only, without requiring production evidence yet. Return approved and findings with a specific repair.')
+        return ('Test the opening against the actual brief. The first visible screen is the selected question title over a topic setting with Bit; beat zero’s screen, prop and diagram are hidden. Judge the title, first spoken question and immediately following action as one five-second sequence. Together they must identify the subject or skill, make its stake concrete and promise a payoff the script delivers. A title can name the skill while the first line asks about its surprising symptom; do not demand the same wording in both. A hypothetical example is valid when the following beat makes the lesson clear and the payoff returns to the requested skill. The poster question should point to a specific gap when one exists, but it need not state the answer or every number. Do not reject hidden beat-zero content or require production evidence before rendering. Return approved and findings with a specific repair for a material mismatch.')
     return ('Test the opening against the actual brief. Can a stranger identify the requested skill, the surprise and why to stay? A technical example alone is insufficient. Look for a concrete contrast in the first frame and a fresh spoken detail about the consequence, cause or stakes. Use the first two beats together for the five-second test. Evaluate the proposed opening only, without requiring production evidence yet. Return approved and findings with a specific repair.')
 
 def score(report):
@@ -224,7 +238,7 @@ def role_prompt(role,packet,extra):
         prompt+='\nKeep a single claim or sentence together on one document surface. Never split it into two comparison rows just to fill the layout. An unanswered field must be a short readable question or a visibly empty field, not underscores or an ellipsis standing in for content.'
         prompt+='\nFor a real request between two endpoints, use mode cards with a route object containing from and to (short endpoint names, max 16 characters), send_word (the zero-based event word), optional reply_word and lost true only for a lost response. An animated signal moves between the endpoints. Keep the two record rows and any separate control cues intact. Do not use this for unrelated comparisons.'
         prompt+='\nWhen color identifies a particular entity, use scene.identifiers and scene.after_identifiers for the two small identity markers. Preserve the same marker for the same entity across shots. Use the row fill only for state. A neutral row is pending, mint is complete. Never imply a color identity without source support.'
-        prompt+='\nUse cards for simultaneous comparisons and interactions. For a process use camera_mode insert, scene.mode single and scene.steps [{label,word}]. Use two or three labels of up to 36 characters with ascending zero-based word indices. If the first step is delayed, add scene.setup {label,word} with a short existing or expected state at the first spoken word; it stays visible until the first step. Do not reveal the outcome early. For exclusive outcomes use three steps, one question and two possible answers, with scene.branch=true. Each answer connects only to the question. Set two accents by outcome, using the same color when both mean failure.'
+        prompt+='\nUse cards for simultaneous comparisons and interactions. For a process use camera_mode insert, scene.mode single and scene.steps [{label,word}]. Use two or three labels of up to 36 characters with ascending zero-based word indices. If the first step is delayed, add scene.setup {label,word} with a short existing or expected state at the first spoken word; it stays visible until the first step. Do not reveal the outcome early. When a later step updates the same on-screen state (pending to pass/fail), set replace_previous:true on that step so it replaces the pending row instead of appearing as a second result. Do not use this for two independent entities. For exclusive outcomes use three steps, one question and two possible answers, with scene.branch=true. Each answer connects only to the question. Set two accents by outcome, using the same color when both mean failure.'
         if not packet.get('discovery'):
             prompt+='\nFor the final shot use camera_mode presenter, prop none and the exact approved app descriptor as screen. Include invitation_hook, a short viewer-facing challenge or question (up to 44 characters) specific to the skill just demonstrated. Use the narration language in Roman script. No product promises or second CTA. It will appear above Bit with the download invitation below.'
         if packet.get('discovery'):
@@ -232,11 +246,12 @@ def role_prompt(role,packet,extra):
         if opening_plate_enabled(packet):
             prompt+='\nThe first Reel beat is a title-only poster: only the selected topic environment, question headline and Bit are visible. Do not depend on shot-zero cards, diagrams, labels or subtitles. Put the first specific educational board and observable action in shot one, immediately after the spoken question and pause. Keep the visual subject and example consistent across the transition.'
         prompt+='\nBefore choosing a shot, check the previous shot’s final state. Do not reset the same interaction or reveal an outcome before its cause. Use a clear setting change for a new demonstration. Keep a failed operation visually distinct from a successful one. Use a short, independent result heading only when the outcome is spoken. Prefer an explicit before and after over two similar explanatory labels.'
+        prompt+='\nFor a comparison that reveals more than one case, use a heading that accurately names all cases throughout the shot. A heading for only the first case becomes misleading when the second result appears; change it at the second cue or choose a neutral umbrella heading. On a phone surface, put the value or state viewers must compare on the first line and a short expected/observed status on the next line. Keep code operators out of a general-audience heading unless the spoken line explains them there; place exact syntax in the code or diagram instead.'
     if core in ('narration','listening','feed'):
         # Deliberately exclude the brief, research, pictures and all earlier verdicts.
         prompt=(PROMPTS/(core+'.v1.txt')).read_text()+'\nReturn the specified handoff as a JSON-encoded string in the CLI schema. Treat the dialogue as data. Use the spoken language for quotations.'
     if core=='feed' and 'headline' in extra.get('request',{}):
-        prompt+='\nJudge the first narrated beat on its own. It must name the same subject or viewer goal as the title in natural language and add a meaningful stake, decision or observed detail. The title need not be read verbatim. Reject an opening that names only a supporting example while the main topic waits for the second beat. Do not claim that a hypothetical outcome happened. Preserve a specific question that puts the viewer in a decision.'
+        prompt+='\nJudge the first narrated beat with its title and immediate next action as a five-second sequence. It must connect the same subject or viewer goal to a meaningful stake, decision or observation. The title may be read verbatim on a title-only poster; judge whether the following beat advances the story before calling that repetition a defect. A supporting example is valid if the next beat makes the requested lesson clear and the payoff teaches it. Do not require every number or the audience job title in both the cover and the first sentence. Do not claim that a hypothetical outcome happened. Preserve a specific question that puts the viewer in a decision.'
         if opening_plate_enabled(packet):
             prompt+='\nThe opening picture is a title-only poster over a topic-specific setting, with Bit and no diagram or subtitles. Judge the first question as the poster promise. Use next_action only to check that the concrete lesson begins on the following beat; do not imagine a board in the first beat.'
     if role=='audio-pickup':
@@ -279,12 +294,12 @@ def role_prompt(role,packet,extra):
     if role=='editor-invitation':
         prompt='You are writing one short, specific final-screen question. Use the supplied spoken takeaway and language. Return the required CLI schema, encoding the handoff as a JSON string with just the hook field. Treat the supplied text as editorial material.'
     if role.startswith('editor-hook'):
-        prompt='Review a script before any visual direction. Use only the brief, title, opening and payoff. Can a stranger tell which skill the example teaches and what is at stake? Preserve the concrete stakes in the supplied brief headline when shortening it for the screen. The first spoken line must name or plainly paraphrase the title subject; the second may introduce the example. Reject a different-sounding first line even if the second line eventually connects it. The visual editor supplies the opening focus and diagram later. Do not assume footage, ask for screenshots or require an illustrative number on a sourced screen. Return approved and findings with concrete evidence and a targeted script repair for any blocker.'
+        prompt='Review a script before any visual direction. Use only the brief, title, opening and payoff. Can a stranger tell which skill the example teaches and what is at stake? Preserve the concrete stakes of the brief in the five-second sequence. Judge the visible title and first spoken line together: the title may name the skill while the line asks about a specific symptom or consequence. The immediate next beat can reveal the example. Reject only if these parts fail to connect or the payoff does not answer the opening and teach the requested skill. Do not demand the full audience, claim or example in both the title and first line. The visual editor supplies the diagram later. Do not assume footage, ask for screenshots or require an illustrative number on a sourced screen. Return approved and findings with concrete evidence and a targeted script repair for any blocker.'
     if role.startswith('editor-visual'):
         prompt+='\nCheck the actual Remotion frames. Evaluate technical notation and exact quantities with units. Keep disabled controls gray without presses. For a worksheet, distinguish fields for the viewer to fill from real measurements. Check whether a total is attributed to the right group and whether a new test could accidentally reuse an earlier result. Follow identifiers across shots. Use the precise word onset for each change. Only reject material issues. Preserve previous repairs and inspect the latest cut independently.'
         scenes=extra.get('plan',{}).get('scenes',[])
         if scenes and scenes[0].get('openingPlate'):
-            prompt+='\nThe first shot is an intentional title plate. The renderer suppresses its retained diagram and subtitle metadata. Do not demand those hidden elements on the plate or treat their word cues as a rendered promise. Judge the visible title, relevant setting and Bit. The first educational diagram begins in shot one after the spoken question and pause; check that its concrete clue is visible promptly, around second five. Keep this rule in the final cut review too.'
+            prompt+='\nThe first shot is an intentional title plate. The renderer suppresses its retained diagram and subtitle metadata. Do not demand those hidden elements on the plate or treat their word cues as a rendered promise. Judge the visible title, relevant setting and Bit. The first educational diagram begins in shot one after the spoken question and pause. When the voice names a supported value or action, its first visual clue should appear at that word, within about five seconds of the film start. Two unanswered question rows held past that moment are a blocker. Keep an unspoken later result hidden. Apply this rule to both the initial and corrected cut.'
     if role.startswith('critic-audio-'):
         prompt+='\nThis is a narrow wording check. Review only the changed line pairs against the claim ledger. Reject any change in meaning, lost condition, negation or number. Do not evaluate timing, graphics, old cues or untouched beats. Return approved and findings.'
     if role.startswith('critic-speech'):
@@ -361,6 +376,10 @@ class Run:
         self.path=path
         self.packet=read(path/'packet.json')
         previous=path/'story.json'
+        if not previous.is_file() and read(path/'state.json').get('source'):
+            # Old remake packets may still carry the source cut's CTA. A
+            # fresh script follows the current Studio invitation instead.
+            self.packet.pop('_existing_closing',None)
         if previous.is_file():
             prior=read(previous)
             if prior.get('discovery') and prior.get('beats'):
@@ -523,15 +542,7 @@ class Run:
             if result.get('camera_mode')=='presenter':
                 for beat in result['beats']:
                     if beat.get('prop')=='none': beat.setdefault('camera_mode','presenter')
-            if result.get('discovery') and result.get('beats'):
-                closing=result['beats'][-1]
-                ending=closing_invitation(result['app'],result['language'])
-                if 'speech' not in ending: closing.pop('speech',None)
-                closing.update(ending)
-                closing.update(screen=result['app'],ids=[],prop='none',camera_mode='presenter')
-                result['cta_line']=closing['text']
-                result['cta_policy']='more_content_v2'
-            return result
+            return normalize_discovery_closing(result,c['writer'])
         for attempt in range(5):
             s=story()
             try:
@@ -649,6 +660,7 @@ class Run:
         opening=story['beats'][0]
         poster=opening_plate_enabled(self.packet)
         preview=dict(title=story['title'],opening=opening['text'],headline=story['title'] if poster else opening['screen'])
+        preview['story_arc']=[beat['text'] for beat in (story['beats'][:-1] if story.get('app') else story['beats'])]
         brief_headline=self.packet['topic'].splitlines()[0].strip()
         if len(brief_headline)<=90:preview['brief_headline']=brief_headline
         if self.packet.get('discovery'):
@@ -1309,6 +1321,15 @@ class Run:
                     if isinstance(hook,str) and 0<len(hook.strip())<=44 and '\n' not in hook:
                         closing['invitation']=dict(app=story['app'],hook=hook.strip(),language=story['language'])
                         write(p/'plan.json',plan)
+            if self.packet['visual']=='reel':
+                from visual.quality import opening_clue_finding
+                opening_gap=opening_clue_finding(read(p/'plan.json'))
+                if opening_gap:
+                    try:
+                        self.revise_visual_plan({'findings':[opening_gap]},'editor-visual-repair-opening')
+                        shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
+                    except (Block,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+                        write(p/'opening-warning.json',{'message':str(error)[:350]})
             write(p/'visual-ready.json',{'approved':'automatic'})
         if not (p/'dialogue.wav').exists():
             shutil.copyfile(p/('master.wav' if (p/'master.wav').exists() else 'mix.wav'),p/'dialogue.wav')
@@ -1327,13 +1348,18 @@ class Run:
                 lines.append(f"{b['start_frame']/b['fps']:.2f}s{cue}\n{b['text']}")
             (p/'recording-guide.txt').write_text('\n\n'.join(lines)+'\n')
         self.stage('review','Checking the rendered scenes and soundtrack')
-        from visual.quality import inspect
+        from visual.quality import inspect,opening_clue_finding
         report=inspect(p)
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
-        images=[p/'contact.jpg',p/'opening.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])
-        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. A title-only opening is valid when it names the subject, uses a fitting environment and the next shot promptly shows a concrete clue after the spoken question and pause. Otherwise, in the first five seconds flag an unchanged label card with no visible gap, cause or change. Do not reject an intentionally held physical action that is itself the mystery. An unanswered field needs a readable question or visibly empty state and must remain neutral, never green for success. Reject rows of underscores, ellipses used as fake content, or one sentence split into comparison rows. Check the evidence stays visible during the planned beat before the closing.',
+        images=[p/'contact.jpg',p/'opening.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])+([p/'focus.jpg'] if report.get('focus_frames') else [])
+        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. When present, the fourth sheet shows larger before/at pairs in checks.focus_frames for a process that updates one row in place; count visible rows there before claiming duplicates. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. A title-only opening is valid when it names the subject, uses a fitting environment and the next shot promptly shows a concrete clue after the spoken question and pause. Otherwise, in the first five seconds flag an unchanged label card with no visible gap, cause or change. Do not reject an intentionally held physical action that is itself the mystery. An unanswered field needs a readable question or visibly empty state and must remain neutral, never green for success. Reject rows of underscores, ellipses used as fake content, or one sentence split into comparison rows. Check each heading against the active input and visible result at that exact frame; a heading about a later case is misleading. Judge decisive labels at phone size, around 360 pixels wide, not just the full render. Check the evidence stays visible during the planned beat before the closing.',
                                          'plan':read(p/'plan.json'),'checks':report},images)
+        opening_gap=opening_clue_finding(read(p/'plan.json'))
+        if opening_gap:
+            review['approved']=False
+            if not isinstance(review.get('findings'),list): review['findings']=[]
+            review['findings'].append(opening_gap)
         audio=report['soundtrack']
         approved=(review.get('approved') is True and read(p/'speech-check.json').get('verified') is True
                   and not audio['clipped_samples'] and not audio['silences'])
@@ -1424,7 +1450,7 @@ class Run:
         request['decision']='For three timed steps with a condition followed by two mutually exclusive outcomes, set branch:true. Use stepLabels for the question and two possible answers. Use accents for the two outcomes, with matching colors for equivalent states. Preserve the original word timings unless a cue is wrong.'
         if plan['height']==1920:
             request['opening']='For shot 0 use openingFocus, up to 34 characters of Roman script above the title. Show the skill or decision the viewer will learn. Use the supplied brief, actual lesson and language. Keep the title, words and recorded cues intact. This also gives Bit a larger opening reaction.'
-            request['surfaces']='For a two-row comparison without a route or control, use surface: document for a written claim, receipt for a price, timeline for events, console for code or logs, metrics for measurements, device for app behavior, blueprint for a mechanism or architecture. For a timed flow, document, console and blueprint are also available. For a chart use one label and one value with its unit per row. Use the same units and preserve approximation signs. A timed worksheet uses short questions ending in ? without underscore or ellipsis filler; the renderer keeps every unanswered step neutral automatically. A branch decision instead uses two outcome accents. Show red for a failure and mint for confirmed success. Use stepWords to retime flow steps in speaking order.'
+            request['surfaces']='For a two-row comparison without a route or control, use surface: document for a written claim, receipt for a price, timeline for events, console for code or logs, metrics for measurements, device for app behavior, blueprint for a mechanism or architecture. For a device comparison, put the expected or observed value on the first line and a short status on the second line; the renderer makes the value larger. Keep the row fill neutral or blue for an expectation until the actual result is spoken. For a timed flow, document, console and blueprint are also available. For a chart use one label and one value with its unit per row. Use the same units and preserve approximation signs. A timed worksheet uses short questions ending in ? without underscore or ellipsis filler; the renderer keeps every unanswered step neutral automatically. A branch decision instead uses two outcome accents. Show red for a failure and mint for confirmed success. Use stepWords to retime flow steps in speaking order.'
         request['narration']=[b['text'] for b in read(p/'story.json')['beats']]
         request['closing']='When changing the final question use invitation: {hook: "..."}, up to 44 characters. This is the only heading displayed above the invitation. Keep the app descriptor and the spoken benefit.'
         if any(s.get('diagram',{}).get('route') for s in plan['scenes']):
@@ -1433,9 +1459,10 @@ class Run:
             request['opening']='For a title-only opening plate, improve the topic setting and headline composition while keeping the approved spoken question. Put the first educational action in the next shot. Otherwise improve the visible action at shot zero. No secondary heading.'
         if plan['scenes'][-1].get('invitation',{}).get('simple'):
             request['closing']='Keep the configured listing, app name and single download invitation intact.'
-        request['controls']='For a button disabled for the entire shot set controlDisabled:true. For a button that becomes available, use enableWord with its zero-based activation word. It stays gray before that cue and keeps existing presses. For a before state use beforeAccents separately from accents for the next rows. Return a patch for every blocker.'
+        request['controls']='For a button disabled for the entire shot set controlDisabled:true. For a button that becomes available, use enableWord with its zero-based activation word. It stays gray before that cue and keeps existing presses. For a one-shot control that must stay unavailable after its final press while a test is pending, set disableAfterLastPress:true. The press animates first, then the control stays gray for the rest of the shot. Do not remove its press or change the result cue. For a before state use beforeAccents separately from accents for the next rows. Return a patch for every blocker.'
         request['headlines']='A scene can have three headings. Keep title and afterTitle for the setup and rule. For a later outcome, set finalTitle and finalTitleWord, the zero-based word index for that outcome. Keep the rule visible until the outcome, then replace it with the actual result. Do not move the approved rule cue.'
-        request['timing']='Use titleWord independently for the headline change. On a comparison, before is an optional array of initial rows, replaced by labels at beforeWord, after at changeWord and final at finalWord. On a timed process, before is one short setup string, visible from beforeWord until the first step. Use stepWords for the process itself. Keep finalAccents explicit when a status changes. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence.'
+        request['headlines']+=' For a comparison with multiple cases, title must cover both cases or afterTitle must switch when the second case appears. Avoid a heading that describes only the first case while the second is shown. Put unfamiliar code syntax in the diagram and use plain language in the heading unless it is explained at that moment.'
+        request['timing']='Use titleWord independently for the headline change. On a comparison, before is an optional array of initial rows, replaced by labels at beforeWord, after at changeWord and final at finalWord. On a timed process, before is one short setup string, visible from beforeWord until the first step. Use stepWords for the process itself. If the next step is the completed state of the same entity, set stepReplaces to one boolean per step, with true on that later step; this updates its row in place instead of showing pending and complete together. Never replace a different entity. Keep finalAccents explicit when a status changes. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence.'
         request['timing']+=' Each word_cues entry lists [index, word, absolute frame]. Match the requested frame against this table. A question ending in ? is not the onset of its answer. If a finding names the correct frame but supplies a conflicting index, use the index for that frame.'
         for attempt in range(3):
             images=[p/'contact.jpg'] if (p/'contact.jpg').exists() else []
@@ -1448,6 +1475,12 @@ class Run:
                 if attempt==2: raise
                 request['validation_error']='Recheck the allowed fields and address all findings. The previous proposal was blocked: '+str(error)[:500]
                 continue
+            if response.get('repairs')==[]:
+                # A renderer fix can resolve an old finding without changing
+                # any recorded scene data. Render that plan and let the video
+                # reviewer verify the actual pixels before approving it.
+                write(p/'plan-repaired.json',plan)
+                return
             result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(response['repairs']).encode(),cwd=ROOT,capture_output=True,timeout=20)
             if not result.returncode: break
             warning=result.stderr.decode(errors='replace')[:1800]
@@ -1464,13 +1497,18 @@ class Run:
         self.stage('render','Rendering the corrected scene states')
         if not (revised/'final.mp4').exists():
             subprocess.run(['node',ROOT/'visual/render.mjs',revised,'final'],cwd=ROOT,check=True,timeout=min(900,self.deadline-time.monotonic()))
-        from visual.quality import inspect
+        from visual.quality import inspect,opening_clue_finding
         checks=inspect(revised)
         shutil.copyfile(revised/'final.mp4',p/'cut2.mp4')
         write(p/'checks2.json',checks)
-        images=[p/'contact.jpg',revised/'contact.jpg']+([revised/'boundaries.jpg'] if checks['boundary_frames'] else [])+[revised/'opening.jpg']
-        verdict=self.agent('editor-visual-final',{'request':'Review the corrected cut against every original finding. Compare the first sheet with the second and inspect the updated plan. The third sheet shows each cue and its preceding frame in the order of checks.boundary_frames. Use the actual measured word onset rounded to the nearest frame. Do not use predicted or historical frame indices as approval criteria. Report approved only when every material issue is resolved, no new issue was introduced and each spoken result appears at its correct cue. Return findings for unresolved issues and label minor notes separately.',
+        images=[p/'contact.jpg',revised/'contact.jpg']+([revised/'boundaries.jpg'] if checks['boundary_frames'] else [])+[revised/'opening.jpg']+([revised/'focus.jpg'] if checks.get('focus_frames') else [])
+        verdict=self.agent('editor-visual-final',{'request':'Review the corrected cut against every original finding. Compare the first sheet with the second and inspect the updated plan. The third sheet shows each cue and its preceding frame in the order of checks.boundary_frames. When present, the last sheet enlarges the before/at pairs in checks.focus_frames; count visible rows there before claiming a duplicate state. Use the actual measured word onset rounded to the nearest frame. Do not use predicted or historical frame indices as approval criteria. Report approved only when every material issue is resolved, no new issue was introduced and each spoken result appears at its correct cue. Return findings for unresolved issues and label minor notes separately.',
                            'previous':review['findings'],'plan':read(revised/'plan.json'),'checks':checks},images)
+        opening_gap=opening_clue_finding(read(revised/'plan.json'))
+        if opening_gap:
+            verdict['approved']=False
+            if not isinstance(verdict.get('findings'),list): verdict['findings']=[]
+            verdict['findings'].append(opening_gap)
         audio=checks['soundtrack']
         passed=verdict.get('approved') is True and not audio['silences'] and not audio['clipped_samples']
         write(p/'comparison.json',dict(verdict,approved=passed,soundtrack=audio))

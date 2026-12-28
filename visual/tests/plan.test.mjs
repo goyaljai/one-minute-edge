@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion,holdClosingInvitation} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
@@ -37,6 +37,12 @@ test('mobile comparison cards wrap long property paths without dropping characte
   assert.equal(comparisonTooDense({labels:['Built checkout','Tools'],after:['Built a checkout service\nwith Python and PostgreSQL','Request A']}),true);
   assert.equal(comparisonTooDense({labels:['Before','After'],after:['Still before','Now after']}),false);
 });
+test('device outcomes keep the value large and separate an expected status',()=>{
+  assert.equal(deviceDisplayRow('0 → $0 expected'),'0 → $0\nexpected');
+  assert.equal(deviceDisplayRow('Missing → $10 expected'),'Missing → $10\nexpected');
+  assert.equal(deviceDisplayRow('0 → $0\nExpected $0 • pass'),'0 → $0\nExpected $0 • pass');
+  assert.equal(deviceDisplayRow('Expected $10'),'Expected $10');
+});
 test('an incomplete row cannot inherit a success fill in an editorial board',()=>{
   assert.equal(incompleteComparisonLabel('________________'),true);
   assert.equal(incompleteComparisonLabel('...'),true);
@@ -45,12 +51,41 @@ test('an incomplete row cannot inherit a success fill in an editorial board',()=
   assert.equal(comparisonFallbackAccent('Response timed out','Response pending',true),'blue');
   assert.equal(comparisonFallbackAccent('Response complete','Response pending',false),'mint');
 });
+test('a single-use control becomes unavailable after its press animation',()=>{
+  const input=structuredClone(demo);
+  input.scenes[1].diagram={type:'comparison',labels:['Waiting','Pending'],control:'Simulate',
+    enableCue:41,presses:[41],disableAfterLastPress:true};
+  const parsed=plan.parse(input);
+  const board=parsed.scenes[1].diagram;
+  assert.equal(controlIsDisabled(board,40),true);
+  assert.equal(controlIsDisabled(board,41),false);
+  assert.equal(controlIsDisabled(board,47),false);
+  assert.equal(controlIsDisabled(board,48),true);
+  assert.equal(controlIsDisabled(board,99),true);
+  assert.equal(revise(parsed,[{shot:1,disableAfterLastPress:false}]).scenes[1].diagram.disableAfterLastPress,false);
+  board.presses=[];
+  assert.throws(()=>plan.parse(parsed));
+});
+test('a completed process state replaces its pending row without erasing a separate result',()=>{
+  const steps=[{label:'First result',frame:10},{label:'Second pending',frame:20},
+    {label:'Second complete',frame:30,replacePrevious:true}];
+  assert.deepEqual(processRowsAt(steps,19).map(step=>step.label),['First result']);
+  assert.deepEqual(processRowsAt(steps,25).map(step=>step.label),['First result','Second pending']);
+  assert.deepEqual(processRowsAt(steps,30).map(step=>step.label),['First result','Second complete']);
+  const input=structuredClone(demo);
+  input.scenes[1].diagram={type:'flow',labels:steps.map(step=>step.label),steps};
+  assert.deepEqual(plan.parse(input).scenes[1].diagram.steps,steps);
+  assert.deepEqual(revise(input,[{shot:1,stepReplaces:[false,false,true]}]).scenes[1].diagram.steps[2].replacePrevious,true);
+  assert.throws(()=>revise(input,[{shot:1,stepReplaces:[true,false,false]}]));
+});
 test('opening plate is an opt-in first-shot treatment for portrait films',()=>{
   const reel=structuredClone(demo);
   Object.assign(reel,{width:1080,height:1920,reelStyle:'editorial'});
   assert.doesNotThrow(()=>plan.parse(reel));
   reel.scenes[0].openingPlate=true;
   assert.equal(plan.parse(reel).scenes[0].openingPlate,true);
+  reel.scenes[0].posterObject='phone';
+  assert.equal(plan.parse(reel).scenes[0].posterObject,'phone');
   reel.scenes[1].openingPlate=true;
   assert.throws(()=>plan.parse(reel));
   delete reel.scenes[1].openingPlate;
@@ -111,6 +146,22 @@ test('new Reel backdrops rotate only when relevant and preserve a continuous fli
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Before','After'],surface:'device'}},...demo.scenes.slice(1)]}));
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Model','Inference'],surface:'blueprint'}},...demo.scenes.slice(1)]}));
 });
+test('device demonstrations get a distinct setting before the code explanation',()=>{
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,reelStyle:'editorial',theme:{backdrop:'studio',color:275}});
+  const opening={...input.scenes[0],environment:'studio',reason:'Selected by the viewer. Keep this room.'};
+  const device={...input.scenes[1],type:'comparison',environment:'lab',
+    diagram:{type:'comparison',labels:['Free order','Charge'],surface:'device'}};
+  const logic={...input.scenes[2],type:'explanation',environment:'lab',title:'Fallback rule',
+    diagram:{type:'flow',labels:['Check value','Use fallback'],steps:[{label:'Check value',frame:0},{label:'Use fallback',frame:20}]}};
+  input.scenes=[opening,device,{...device},logic,input.scenes[3]];
+  const result=rotateSceneBackdrops(input,'How can a mobile checkout rule be tested?');
+  assert.deepEqual(result.scenes.map(scene=>scene.backdrop),
+    ['studio','operations','operations','analysis','studio']);
+  assert.equal(input.scenes[1].backdrop,undefined);
+  input.scenes[3].type='detail';
+  assert.notEqual(rotateSceneBackdrops(input,'How can a mobile checkout rule be tested?').scenes[3].backdrop,'operations');
+});
 test('new Reel process shots use semantic surfaces while older plans keep their boards',()=>{
   const input=structuredClone(demo);
   Object.assign(input,{width:1080,height:1920,reelStyle:'editorial'});
@@ -120,8 +171,10 @@ test('new Reel process shots use semantic surfaces while older plans keep their 
   input.scenes[1].title='Query result';
   input.scenes[2].diagram={type:'flow',labels:['Underline the problem','Circle the decision'],steps:[{label:'Underline the problem',frame:0},{label:'Circle the decision',frame:20}]};
   input.scenes[2].title='Résumé bullet';
+  input.scenes[3].diagram={type:'flow',labels:['Input is falsy','Use fallback'],steps:[{label:'Input is falsy',frame:0},{label:'Use fallback',frame:20}]};
+  input.scenes[3].title='Operator behavior';
   const result=diversifyProcessSurfaces(input);
-  assert.deepEqual(result.scenes.slice(0,3).map(s=>s.diagram.surface),['console','blueprint','document']);
+  assert.deepEqual(result.scenes.slice(0,4).map(s=>s.diagram.surface),['console','blueprint','document','console']);
   assert.equal(input.scenes[0].diagram.surface,undefined);
   assert.equal(diversifyProcessSurfaces({...input,reelStyle:undefined}).scenes[0].diagram.surface,undefined);
 });
@@ -211,6 +264,11 @@ test('Reel emphasis follows reliable speech cues and old plans keep their origin
   assert.throws(()=>plan.parse({...demo,reelStyle:'editorial'}));
 });
 test('plural acronyms retain the complete spoken time under the original spelling',()=>{
+  assert.equal(spokenEnglish('Could AI code do it?'),'Could ay eye code do it?');
+  const ai={words:['ay ','eye ','code'],wtimes:[0,120,310],wdurations:[120,190,250]};
+  restoreDisplay(ai,'AI code');
+  assert.deepEqual(ai.words,['AI','code']);
+  assert.deepEqual(ai.wdurations,[310,250]);
   assert.equal(spokenEnglish('IDs, APIs, GPUs.'),'I D S, A P eyez, G P youz.');
   const timing={words:['I ','D ','S,','I ','D ','S.'],wtimes:[10,50,80,120,150,190],wdurations:[40,30,40,30,40,50]};
   restoreDisplay(timing,'IDs, IDs.');

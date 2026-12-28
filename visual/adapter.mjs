@@ -1,7 +1,8 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
+import {selectedMascot} from './mascot-policy.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -31,13 +32,15 @@ const policy=policyPath&&existsSync(policyPath)?JSON.parse(readFileSync(policyPa
 if(process.argv[3]==='reel'){
   if(policy.reelStyle==='editorial'&&!existing)initial.reelStyle=policy.reelStyle;
   if(policy.depthStyle===true&&!existing)initial.depthStyle=true;
-  if(policy.rivePilot===packet.run_id&&packet.run_id||policy.mascot==='rive'&&!existing)initial.mascot='rive';
+  const mascot=selectedMascot(policy,packet,existing);
+  if(mascot)initial.mascot=mascot;
   if(packet.topic&&((policy.topicThemes&&!initial.theme)||(packet.run_id&&packet.refresh_theme===packet.run_id))){
     const seed=createHash('sha256').update(packet.topic.trim().toLowerCase()).digest();
     initial.theme=selectTheme(packet.topic,seed);
   }
 }else delete initial.theme;
-const staged=normalizeWorksheets(!existing&&initial.theme&&packet.visual==='reel'?
+const refreshTheme=packet.run_id&&packet.refresh_theme===packet.run_id;
+const staged=normalizeWorksheets((!existing||refreshTheme)&&initial.theme&&packet.visual==='reel'?
   diversifyProcessSurfaces(diversifyEvidenceSurfaces(rotateSceneBackdrops(initial,packet.topic))):initial);
 let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(staged):staged;
 const draftPath=resolve(folder,'draft.json');
@@ -57,6 +60,9 @@ if(!existing&&existsSync(draftPath)&&JSON.parse(readFileSync(draftPath)).audio_r
     source=JSON.parse(readFileSync(state)).source;
   }
 }
+// Audio pickups may restore a prior scene. Apply the current mascot's
+// direction after that merge so the recorded plan matches the renderer.
+directed=directBlenderPresenter(directed);
 if(directed.scenes.length===input.length){
   const rate=input[0].fps??24;
   for(const [i,scene] of directed.scenes.entries()){
@@ -76,6 +82,10 @@ if(packet.discovery){
   first.discovery=process.argv[3]==='reel';
   if(first.discovery&&directed.reelStyle==='editorial'&&
     (packet.opening_plate===true||(!existing&&policy.openingPlate===true)))first.openingPlate=true;
+  if(first.openingPlate&&!first.posterObject){
+    const objects={phone:'phone',chip:'chip',book:'book',box:'box',target:'target',quad:'quad',stack:'folder',folder:'folder'};
+    first.posterObject=input.slice(0,4).map(beat=>objects[beat.prop]).find(Boolean);
+  }
   const last=directed.scenes.at(-1);
   last.invitation={app:packet.app,language:packet.language,hook:'',simple:true,cue:0};
   if(packet.store_url)last.invitation.url=packet.store_url;

@@ -1,7 +1,7 @@
 // Keep the recorded word clock and the display token joined across letter names.
-const spellings={IDs:'I D S',APIs:'A P eyez',GPUs:'G P youz',CPUs:'C P youz',
+const spellings={AI:'ay eye',IDs:'I D S',APIs:'A P eyez',GPUs:'G P youz',CPUs:'C P youz',
   URLs:'U R ells',SDKs:'S D kays',LLMs:'L L ems',SLMs:'S L ems'};
-const tokens=/\b(?:[A-Z]{2,}s|[B-DF-HJ-NP-TV-Z]{2,5})\b/g;
+const tokens=/\b(?:AI|[A-Z]{2,}s|[B-DF-HJ-NP-TV-Z]{2,5})\b/g;
 function spoken(token){
   return spellings[token]??(token.endsWith('s')?token:token.split('').join(' '));
 }

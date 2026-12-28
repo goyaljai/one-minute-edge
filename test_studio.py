@@ -43,6 +43,19 @@ class Contracts(unittest.TestCase):
         self.assertTrue(media.valid_closing_line({'discovery':True,'app':'Level up with Jai',
             'language':'english'},'Download the app from Play Store.'))
 
+    def test_normalized_closing_is_the_same_in_writer_context_and_story(self):
+        writer={'cta_line':'Download the app from Play Store.'}
+        story={'discovery':True,'app':'Level up with Jai','language':'english',
+               'beats':[{'text':'Payoff'}, {'text':'Download the app from Play Store.',
+                                     'screen':'Old label','speech':'stale speech','ids':['old']} ]}
+        normalized=worker.normalize_discovery_closing(story,writer)
+        expected='Want more content like this? Download Level up with Jai on Google Play.'
+        self.assertEqual(normalized['beats'][-1]['text'],expected)
+        self.assertEqual(normalized['cta_line'],writer['cta_line'])
+        self.assertEqual(writer['cta_line'],expected)
+        self.assertNotIn('speech',normalized['beats'][-1])
+        self.assertEqual(normalized['beats'][-1]['screen'],'Level up with Jai')
+
     def test_invitation_keeps_the_directors_question_in_either_layout(self):
         question='Can you explain the result?'
         self.assertEqual(worker.invitation_hook({'scene':{'invitation_hook':question}}),question)
@@ -65,7 +78,8 @@ class Contracts(unittest.TestCase):
         research=worker.role_prompt('research',packet,{})
         self.assertNotIn('required closing invitation',research)
         self.assertIn('required closing invitation',worker.role_prompt('writer',packet,{}))
-        self.assertIn('first narrated beat on its own',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
+        self.assertIn('five-second sequence',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
+        self.assertIn('title may be read verbatim',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
         self.assertIn('without an invented numerical surprise',worker.role_prompt('critic',packet,{}))
 
     def test_opening_plate_changes_only_opted_in_reel_prompts(self):
@@ -79,6 +93,8 @@ class Contracts(unittest.TestCase):
         legacy=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{}]}})
         self.assertNotIn('renderer suppresses its retained diagram',legacy)
         self.assertIn('beat zero’s screen, prop and diagram are hidden',worker.hook_review_request(packet))
+        self.assertIn('title can name the skill while the first line asks',worker.hook_review_request(packet))
+        self.assertIn('visible title and first spoken line together',worker.role_prompt('editor-hook',packet,{}))
         self.assertNotIn('concrete contrast in the first frame',worker.hook_review_request(packet))
         self.assertIn('concrete contrast in the first frame',worker.hook_review_request(dict(packet,visual='editorial')))
         self.assertEqual(worker.opening_word_count('Does your résumé prove your engineering skills?'),7)
@@ -404,9 +420,10 @@ class Contracts(unittest.TestCase):
         with patch.object(run,'agent',return_value={'approved':False}) as agent:
             run.check_feed(story)
             role,preview=agent.call_args.args
-            self.assertEqual(set(preview),{'title','opening','headline','label','prop','brief_headline','next_narration'})
+            self.assertEqual(set(preview),{'title','opening','headline','label','prop','brief_headline','next_narration','story_arc'})
             self.assertEqual(preview['brief_headline'],'A story about express trains')
             self.assertEqual(preview['next_narration'],'The next beat reveals the answer.')
+            self.assertEqual(preview['story_arc'],['The express arrived last.','The next beat reveals the answer.'])
             self.assertNotIn('next_line',preview)
             self.assertNotIn('visible_action',preview)
             story['title']='Why did the express arrive last?'
@@ -1007,6 +1024,9 @@ class Portal(unittest.TestCase):
         studio.write(self.data/'parler-status.json',{'status':'ready'})
         result=self.client.post('/api/jobs',data={'topic':'A new brief','visual':'reel','language':'hinglish'},headers=self.h)
         path=studio.RUNS/result.json['id']
+        old_packet=studio.read(path/'packet.json')
+        old_packet['_existing_closing']='Download the app from Play Store.'
+        studio.write(path/'packet.json',old_packet)
         studio.state(path,status='quality_blocked')
         url='/api/jobs/'+path.name+'/remake'
         response=self.client.post(url,json={'notes':'Keep the focus on the skill'},headers=self.h)
@@ -1015,6 +1035,9 @@ class Portal(unittest.TestCase):
         packet=studio.read(child/'packet.json')
         self.assertEqual((packet['topic'],packet['voice'],packet['visual']),('A new brief','rohit','reel'))
         self.assertEqual(packet['review_notes'],'Keep the focus on the skill')
+        self.assertNotIn('_existing_closing',packet)
+        studio.write(child/'packet.json',dict(packet,_existing_closing='Download the app from Play Store.'))
+        self.assertNotIn('_existing_closing',worker.Run(child).packet)
         self.assertFalse((child/'draft.json').exists())
         self.assertEqual(self.client.post(url,json={},headers=self.h).json['id'],child.name)
     def test_english_remake_keeps_original_brief_and_replaces_pending_job(self):
@@ -1090,6 +1113,26 @@ class Portal(unittest.TestCase):
         self.assertEqual(studio.read(path/'state.json')['revision'],child.name)
         self.assertEqual(studio.read(path/'state.json')['status'],'needs_visual_review')
         self.assertEqual(self.client.post(url,json={'refresh_theme':True},headers=self.h).json['id'],child.name)
+
+    def test_reel_can_refresh_the_mascot_without_recreating_narration(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='needs_visual_review',winner=1)
+        studio.write(path/'storyboard.json',[])
+        studio.write(path/'plan.json',{'scenes':[]})
+        studio.write(path/'speech-check.json',{'verified':True})
+        (path/'mix.wav').write_bytes(b'existing narration')
+        url='/api/jobs/'+path.name+'/visual'
+        self.assertEqual(self.client.post(url,json={'refresh_mascot':True,'format':'editorial'},headers=self.h).status_code,409)
+        response=self.client.post(url,json={'refresh_mascot':True,'refresh_theme':True},headers=self.h)
+        self.assertEqual(response.status_code,201)
+        child=studio.RUNS/response.json['id']
+        packet=studio.read(child/'packet.json')
+        self.assertEqual(packet['refresh_mascot'],child.name)
+        self.assertEqual(packet['refresh_theme'],child.name)
+        self.assertEqual((child/'mix.wav').read_bytes(),b'existing narration')
+        self.assertEqual(self.client.post(url,json={'refresh_mascot':True},headers=self.h).json['id'],child.name)
 
     def test_review_repairs_reuse_soundtrack_and_leave_the_draft_playable(self):
         self.client.set_cookie('studio','test-token')
@@ -1324,5 +1367,30 @@ class Portal(unittest.TestCase):
         studio.state(p,expires=0)
         studio.cleanup()
         self.assertFalse(p.exists())
+
+    def test_title_plate_needs_a_clue_by_second_five(self):
+        from visual.quality import opening_clue_finding
+        plan={'fps':30,'scenes':[
+            {'frames':92,'openingPlate':True},
+            {'frames':146,'diagram':{'type':'comparison',
+                'labels':['Checkout total?','Missing total?'],
+                'after':['0 → $0 expected','Missing → $10 expected'],'cue':116}}]}
+        self.assertIn('6.93s',opening_clue_finding(plan)['evidence'])
+        plan['scenes'][1]['diagram']['cue']=48
+        self.assertIsNone(opening_clue_finding(plan))
+        plan['scenes'][1]['diagram']['cue']=116
+        plan['scenes'][1]['diagram']['labels'][0]='0 → $0 expected'
+        self.assertIsNone(opening_clue_finding(plan))
+        plan['scenes'][1]['diagram']['labels'][0]='Checkout total?'
+        plan['scenes'][1]['diagram']['type']='rotors'
+        self.assertIsNone(opening_clue_finding(plan))
+
+    def test_visual_review_enlarges_the_exact_process_state_change(self):
+        from visual.quality import process_focus_frames
+        plan={'scenes':[{'frames':92,'diagram':{}},{'frames':160,'diagram':{
+            'steps':[{'frame':30},{'frame':70},{'frame':110,'replacePrevious':True}]}}]}
+        self.assertEqual(process_focus_frames(plan),[121,122,201,202])
+        plan['scenes'][1]['diagram']['steps'][2].pop('replacePrevious')
+        self.assertEqual(process_focus_frames(plan),[])
 
 if __name__=='__main__': unittest.main()

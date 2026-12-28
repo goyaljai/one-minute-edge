@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from './plan.mjs';
+import {transmissionAt,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,controlIsDisabled,processRowsAt} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -225,8 +225,24 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial}){
     {rows.map((row,i)=>{
       const x=56+i*368;
       const color=incompleteComparisonLabel(row)?surfaces.neutral:(surfaces[accents?.[i]]??(editorial?surfaces[comparisonFallbackAccent(row,initialRows[i],true)]:(i?'#A1E5C8':'#AFD8F6')));
-      const lines=row.split('\n').flatMap(line=>splitLabel(line,18));
-      const size=Math.min(34,248/Math.max(...lines.map(line=>line.length))*1.45,90/lines.length);
+      // A newline is an explicit information hierarchy: the observed value
+      // stays large, while the verification note sits below it. Do not flatten
+      // both into the tiny context line above the result.
+      // A compact expected/result label is common in generated comparisons.
+      // Give its actual value the same hierarchy as an explicitly authored
+      // two-line result, so an early prediction is legible on a phone too.
+      const displayRow=deviceDisplayRow(row);
+      const [primary,...details]=displayRow.split('\n');
+      const layered=details.length>0;
+      const parts=row.split(/\s+•\s+/u);
+      const context=parts.length>1?parts[0]:null;
+      const outcome=parts.length>1?parts.slice(1).join(' • '):row;
+      const lines=outcome.split(/,\s*/u).flatMap(line=>splitLabel(line,18));
+      const size=Math.min(context?41:34,context?390/Math.max(...lines.map(line=>line.length)):248/Math.max(...lines.map(line=>line.length))*1.45,context?82/lines.length:90/lines.length);
+      const main=splitLabel(primary,10);
+      const detail=splitLabel(details.join(' ').trim(),18);
+      const mainSize=Math.min(52,225/(.65*Math.max(...main.map(line=>line.length))),80/main.length);
+      const detailSize=Math.min(30,230/(.56*Math.max(...detail.map(line=>line.length))),60/detail.length);
       return <g key={i}>
         <rect x={x+4} y="23" width="288" height="373" rx="37" fill="#183E43" opacity=".18"/>
         <rect x={x} y="18" width="288" height="373" rx="37" fill="#173D35"/>
@@ -236,7 +252,13 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial}){
         <path d={`M${x+52} 72h150`} stroke="#B7CBC2" strokeWidth="5" strokeLinecap="round"/>
         <rect x={x+30} y="112" width="228" height="184" rx="20" fill={color} opacity=".58"/>
         <path d={`M${x+30} 316h228`} stroke="#C5D5CF" strokeWidth="4"/>
-        {lines.map((line,k)=><text key={k} {...label} x={x+144} y={204+size*(k-(lines.length-1)/2)*1.17} fontSize={size}>{line}</text>)}
+        {layered?<>
+          {main.map((line,k)=><text key={'main-'+k} {...label} x={x+144} y={180+mainSize*(k-(main.length-1)/2)*1.12} fontSize={mainSize}>{line}</text>)}
+          {detail.map((line,k)=><text key={'detail-'+k} {...label} x={x+144} y={259+detailSize*(k-(detail.length-1)/2)*1.12} fontSize={detailSize} fill="#326057">{line}</text>)}
+        </>:<>
+          {context&&<text {...label} x={x+144} y="154" fontSize={Math.min(30,390/context.length)} fill="#326057">{context}</text>}
+          {lines.map((line,k)=><text key={k} {...label} x={x+144} y={(context?226:204)+size*(k-(lines.length-1)/2)*1.17} fontSize={size}>{line}</text>)}
+        </>}
         <rect x={x+75} y="338" width="138" height="17" rx="8" fill={color}/>
       </g>;
     })}
@@ -311,7 +333,7 @@ export function ComparisonBoard({diagram,editorial=false}){
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}/>;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
-  const disabled=diagram.controlDisabled||f<(diagram.enableCue??0);
+  const disabled=controlIsDisabled(diagram,f);
   const active=hits.length>0&&f-hits.at(-1)<7;
   const top=diagram.icon||diagram.route?114:24;
   const height=((diagram.control?306:401)-top)/rows.length;
@@ -377,6 +399,17 @@ function StepLabel({name,y}){
   </text>;
 }
 
+function ProcessStepLabel({name,y,frame,cue}){
+  const parts=name.split(' → ');
+  if(parts.length!==2||parts.some(part=>part.length>18))return <StepLabel name={name} y={y}/>;
+  const progress=ease(frame,cue,cue+8);
+  return <g>
+    <text {...label} x="406" y={y-11} fontSize="32">{parts[0]}</text>
+    <text {...label} x="406" y={y+27} fontSize="32"
+      opacity={.55+.45*progress}>{parts[1]}</text>
+  </g>;
+}
+
 function DecisionDiagram({steps,accents}){
   const frame=useCurrentFrame();
   const [question,...outcomes]=steps;
@@ -401,12 +434,13 @@ function DecisionDiagram({steps,accents}){
   </svg>;
 }
 
-function ProcessDiagram({steps,surface,accents,purpose}){
+function ProcessDiagram({steps,surface,accents,purpose,setup}){
   const frame=useCurrentFrame();
-  if(frame<steps[0].frame)return null;
+  if(frame<steps[0].frame&&!(surface==='console'&&setup&&frame>=setup.frame))return null;
   const worksheet=purpose==='worksheet'||steps.every(step=>step.label.includes('?'));
   const tones=worksheet?steps.map(()=>'neutral'):accents;
-  const visible=steps.filter(step=>step.frame<=frame).map(step=>worksheet?{
+  const visibleSteps=processRowsAt(steps,frame);
+  const visible=visibleSteps.map(step=>worksheet?{
     ...step,label:step.label.replace(/\s*(?:_{2,}|\.{3,}|…+)\s*$/u,'').trim()}:step);
   const stepFill=(index,fallback)=>tones?.[index]?surfaces[tones[index]]:fallback;
   const stepMarker=(index,fallback)=>tones?.[index]?markers[tones[index]]:fallback;
@@ -414,17 +448,26 @@ function ProcessDiagram({steps,surface,accents,purpose}){
     <rect x="3" y="7" width="754" height="406" rx="22" fill="#102C3A" stroke="#688E93" strokeWidth="4"/>
     <path d="M3 64H757" stroke="#5C8288" strokeWidth="3"/>
     {[0,1,2].map(i=><circle key={i} cx={35+i*27} cy="36" r="7" fill={['#F5A77E','#F5D995','#A1E5C8'][i]}/>)}
+    {setup&&frame>=setup.frame&&frame<steps[0].frame&&<g>
+      <rect x="25" y="83" width="710" height="105" rx="12" fill={surfaces.yellow}/>
+      <text x="48" y="114" fill={ink} fontFamily="Nunito, Arial" fontWeight="800" fontSize="36">
+        {splitLabel(setup.label,26).map((line,i)=><tspan key={i} x="48" dy={i?39:0}>{line}</tspan>)}
+      </text>
+    </g>}
     {visible.map(({label:name,frame:cue},i)=>{
-      const y=122+i*91;
-      const lines=splitLabel(name,31);
-      const size=Math.min(31,570/Math.max(...lines.map(line=>line.length)));
+      const y=127+i*105;
+      const lines=splitLabel(name,26);
+      const size=Math.min(40,615/(.56*Math.max(...lines.map(line=>line.length))));
       const active=i===visible.length-1;
-      const progress=ease(frame,cue,cue+7);
-      return <g key={i} opacity={progress} transform={`translate(0 ${8*(1-progress)})`}>
-        {(active||tones?.[i])&&<rect x="25" y={y-43} width="710" height="82" rx="10" fill={stepFill(i,'#1A4551')}/>}
-        <text x="54" y={y+8} fill={stepMarker(i,active?'#F5A77E':'#9AC8BD')} fontFamily="monospace" fontSize="32">›</text>
-        <text x="105" fill={tones?.[i]?ink:active?paper:'#CEE0DB'} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
-          {lines.map((line,j)=><tspan key={j} x="105" y={y+(j-(lines.length-1)/2)*size*1.08+size*.32}>{line}</tspan>)}
+      const tone=tones?.[steps.indexOf(visibleSteps[i])];
+      // The spoken cue must show the complete state at full contrast. A small
+      // slide provides motion without delaying or dimming the information.
+      const travel=1-ease(frame,cue,cue+7);
+      return <g key={i} transform={`translate(0 ${8*travel})`}>
+        {(active||tone)&&<rect x="25" y={y-48} width="710" height="97" rx="10" fill={tone?surfaces[tone]:'#1A4551'}/>}
+        <text x="50" y={y+12} fill={tone?markers[tone]:active?'#F5A77E':'#9AC8BD'} fontFamily="monospace" fontSize="37">›</text>
+        <text x="105" fill={tone?ink:active?paper:'#CEE0DB'} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
+          {lines.map((line,j)=><tspan key={j} x="105" y={y+(j-(lines.length-1)/2)*size*1.06+size*.32}>{line}</tspan>)}
         </text>
       </g>;
     })}
@@ -436,7 +479,7 @@ function ProcessDiagram({steps,surface,accents,purpose}){
     {visible.map(({label:name,frame:cue},i)=>{
       const y=139+i*92;
       const lines=splitLabel(name,27);
-      const size=Math.min(29,470/Math.max(...lines.map(line=>line.length)));
+      const size=Math.min(33,470/(.56*Math.max(...lines.map(line=>line.length))));
       const active=i===visible.length-1;
       const progress=ease(frame,cue,cue+8);
       return <g key={i} opacity={progress} transform={`translate(0 ${7*(1-progress)})`}>
@@ -480,6 +523,13 @@ function ProcessDiagram({steps,surface,accents,purpose}){
   const bottom=start+gap*(visible.length-1)+64;
   return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height={bottom} rx="28" fill={paper}/>
+    {steps.slice(1).map((step,i)=>{
+      const travel=ease(frame,step.frame-12,step.frame);
+      if(frame<step.frame-12||frame>=step.frame)return null;
+      const top=start+i*gap+43;
+      return <circle key={'signal-'+i} cx="380" cy={top+(gap-86)*travel} r="10" fill={green}
+        stroke={paper} strokeWidth="3"/>;
+    })}
     {visible.map(({label:name,frame:cue},i)=>{
       const y=start+i*gap;
       const current=i===visible.length-1;
@@ -491,7 +541,7 @@ function ProcessDiagram({steps,surface,accents,purpose}){
         <g transform={'translate(0 '+(1-progress)*6+')'}>
           <circle cx="132" cy={y} r="24" fill={stepMarker(i,current?ink:green)}/>
           <text {...label} x="132" y={y+10} fill={paper}>{i+1}</text>
-          <StepLabel name={name} y={y}/>
+          <ProcessStepLabel name={name} y={y} frame={frame} cue={cue}/>
         </g>
       </g>;
     })}
@@ -501,7 +551,7 @@ function ProcessDiagram({steps,surface,accents,purpose}){
 export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false}){
   const f=useCurrentFrame();
   if(diagram.flight)return <FlightDiagram diagram={diagram} focus={focus} motionOffset={motionOffset} words={words}/>;
-  if(diagram.setup&&f>=diagram.setup.frame&&f<diagram.steps[0].frame){
+  if(diagram.setup&&diagram.surface!=='console'&&f>=diagram.setup.frame&&f<diagram.steps[0].frame){
     return <svg width="100%" height="100%" viewBox="0 0 760 420">
       <rect y="138" width="760" height="144" rx="28" fill={paper}/>
       <rect x="48" y="160" width="664" height="100" rx="22" fill={surfaces.yellow}/>
@@ -509,7 +559,7 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false})
     </svg>;
   }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
-  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents} purpose={diagram.purpose}/>;
+  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents} purpose={diagram.purpose} setup={diagram.setup}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;

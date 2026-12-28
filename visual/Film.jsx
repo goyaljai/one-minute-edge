@@ -4,7 +4,10 @@ import {AbsoluteFill, Sequence, Freeze, Img, staticFile, useCurrentFrame, interp
 import {RemotionRiveCanvas} from '@remotion/rive';
 import {AnimatedSubtitle} from '../subtitles/AnimatedSubtitle';
 import {Diagram} from './graphics';
-import {PosterArtifact} from './PosterArtifact';
+import {PosterArtifact,posterObjectForBackdrop} from './PosterArtifact';
+import {BlenderBit} from './blender/BlenderBit';
+import {bitGuideCue} from './blender/timeline.mjs';
+import {bitGround} from './backdrop-ground.mjs';
 import {plan, headingAt} from './plan.mjs';
 import registry from './assets/manifest.json';
 
@@ -29,21 +32,27 @@ export function EnvironmentLayer({environment,backdrop,camera,layers,frames,them
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,mascot,diagram,mouth,openingFocus,editorial,discovery,openingPlate}){
+export function MascotCharacter({character,words,environment,backdrop,mascot,diagram,frames,mouth,openingFocus,editorial,discovery,openingPlate,continuousCharacter=false}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
-  const entrance=spring({frame:f,fps,config:{damping:21,stiffness:135,mass:.75}});
+  const entrance=mascot==='blender'&&continuousCharacter?1:spring({frame:f,fps,config:{damping:21,stiffness:135,mass:.75}});
   const position=character.position;
   const side=position==='left'?-1:position==='right'?1:0;
   const lead=portrait&&(!!openingFocus||discovery);
   const gesturing=f>=character.cue;
   const cues=diagram?[diagram.beforeCue,diagram.cue,diagram.finalCue,diagram.resultCue,diagram.levelCue,diagram.challenge?.frame,diagram.challenge?.answer,...(diagram.presses??[]),...(diagram.steps??[]).map(step=>step.frame)].filter(Number.isInteger):[];
   const lastCue=Math.max(-Infinity,...cues.filter(cue=>cue<=f));
-  const reacting=f-lastCue<Math.round(fps*.95);
+  const reacting=f-lastCue<Math.round(fps*(mascot==='blender'?1.55:.95));
   const holdResult=diagram?.after&&lastCue===(diagram.finalCue??diagram.cue)&&f-lastCue<fps*3;
   const pointingNow=reacting||holdResult;
   const pointing=character.gesture==='PointLeft'||character.gesture==='PointRight';
+  // A guide presenting a timed process can point at its decisive board state.
+  // Use an existing finite 3D pose and the scene's frame cues; no wall clock or
+  // new character art is needed. A late final cue uses the preceding step so
+  // the gesture has time to read before the shot ends.
+  const guidedCue=mascot==='blender'?bitGuideCue(character,diagram,frames):null;
+  const guidedPoint=Number.isInteger(guidedCue)&&f>=guidedCue&&f<guidedCue+48;
   const gesture=pointing&&cues.length?(pointingNow?character.gesture:'Talk'):gesturing?character.gesture:'Idle';
   const cel=({PointRight:1,PointLeft:2,Celebrate:3,Greet:3})[gesture]??0;
   const time=(f+.5)/fps;
@@ -56,7 +65,10 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   // Rive supplies the body gesture. The recorded speech controls the mouth
   // independently, including while the pointing animation is held.
   const animation=gesture==='Talk'?'Idle':gesture;
-  const poseFrame=Math.max(0,f-(pointingNow?lastCue:character.cue));
+  const blenderGesture=guidedPoint?'PointUp':pointing&&diagram?
+    (talk?'Talk':'Idle'):
+    gesture==='Talk'?(talk?'Talk':'Idle'):animation;
+  const poseFrame=Math.max(0,f-(guidedPoint?guidedCue:pointingNow?lastCue:character.cue));
   const riveFrame=animation==='Idle'?f:Math.min(poseFrame,gesture==='Celebrate'?58:gesture==='Greet'?80:38);
   const mouthAngle=gesture==='Greet'?interpolate(riveFrame,[0,23,46,80],[-.04,.05,-.04,0]):
     pointing&&gesture===character.gesture?(-side)*interpolate(riveFrame,[0,25,90],[0,-.05,0]):0;
@@ -67,22 +79,29 @@ export function MascotCharacter({character,words,environment,mascot,diagram,mout
   const lift=gesture==='Celebrate'?Math.sin(Math.PI*ease(f-character.cue,0,25))*23:0;
   const offset=side*(portrait?42:85)*(1-entrance);
   const aim=portrait&&pointing&&gesture===character.gesture?side*8*ease(f-Math.max(0,lastCue),0,6):0;
-  const angle=gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
-  const width=openingPlate?490:lead?442:character.guide?(portrait?390:230):portrait?(position==='center'?460:348):position==='center'?390:344;
+  const angle=mascot==='blender'?
+    Math.sin(f*.10)*1.2+reaction*side*1.8:
+    gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
+  const width=openingPlate?580:lead?442:character.guide?(portrait&&mascot==='blender'?(diagram?.type==='flow'?360:460):portrait?390:230):portrait?(position==='center'?460:mascot==='blender'?430:348):position==='center'?390:344;
   const x=openingPlate?155:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
-  const baseline=openingPlate?1650:lead?1660:portrait?(position==='center'?935:table[environment]):527;
+  // Backdrop artwork has its own tabletop or ground line. Place the exported
+  // Bit silhouette on that plane instead of using the storyboard room name.
+  const baseline=mascot==='blender'&&portrait?
+    (openingPlate?1650:bitGround[backdrop??environment]??1600):
+    openingPlate?1650:lead?1660:portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
-    {portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
-    <div style={{position:'absolute',bottom:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
-    <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:lead?1:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
-      {mascot==='rive'?<Freeze frame={riveFrame}>
+    {mascot!=='blender'&&portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
+    <div style={{position:'absolute',bottom:mascot==='blender'?width*.09-10:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
+    <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:mascot==='blender'||lead?1:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
+      {mascot==='blender'?<BlenderBit gesture={blenderGesture} frame={blenderGesture==='Talk'||blenderGesture==='Idle'?f:poseFrame} talking={talk} shape={shape}/>:
+      mascot==='rive'?<Freeze frame={riveFrame}>
         <RemotionRiveCanvas key={animation} src={staticFile('bit.riv')} artboard="Bit" animation={bitAnimations.indexOf(animation)} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>
       </Freeze>:
       <div style={{height:'100%',width:'100%',position:'relative',overflow:'hidden'}}>
         <Img src={staticFile('bit.png')} style={{position:'absolute',width:'200%',height:'200%',left:cel%2?-width:0,top:cel>1?-width:0}}/>
       </div>}
-      {talk&&<div style={{position:'absolute',inset:0,transform:mascot==='rive'?'translateY('+mouthY*width/660+'px) rotate('+mouthAngle+'rad)':undefined}}>
+      {talk&&mascot!=='blender'&&<div style={{position:'absolute',inset:0,transform:mascot==='rive'?'translateY('+mouthY*width/660+'px) rotate('+mouthAngle+'rad)':undefined}}>
         <svg viewBox="0 0 48 36" style={{position:'absolute',left:[51.36,51.04,48,46.9][cel]+'%',top:'41.4%',transform:'translate(-50%,-50%)',width:width*.082*mouthScale,height:width*.0615*mouthScale}}>
           <ellipse cx="24" cy="18" rx="24" ry="18" fill="#07152f"/>
           <path d={'M'+(24-spread)+' 16 Q24 '+(18-opening)+' '+(24+spread)+' 16 Q24 '+(22+opening)+' '+(24-spread)+' 16Z'} stroke="#6ef1ef" strokeWidth="2.5" fill="#12475a"/>
@@ -122,10 +141,12 @@ function DownloadInvitation({invitation,portrait}){
     <div style={{fontSize:portrait?71:42,lineHeight:1.05,letterSpacing:'-0.025em',overflowWrap:'anywhere',
       opacity:appEnter,transform:'translateY('+(1-appEnter)*11+'px)'}}>{invitation.app}</div>
     <div style={{width:'100%',height:portrait?9:6,borderRadius:8,background:'#F5A77E'}}/>
-    <div style={{fontSize:portrait?36:25,lineHeight:1.18}}>{invitation.url?'Download on Google Play':'Search on Google Play'}</div>
+    <div style={{fontSize:portrait?42:26,lineHeight:1.15,maxWidth:portrait?710:500}}>
+      {invitation.language==='hinglish'?'Google Play par yeh naam search karein':'Search this name on Google Play'}
+    </div>
     {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?12:8,opacity:codeEnter}}>
       <ListingCode url={invitation.url} size={portrait?230:150}/>
-      <div style={{fontSize:portrait?24:18,color:'#397365'}}>Scan to open the app</div>
+      <div style={{fontSize:portrait?28:18,color:'#397365'}}>Or scan with another device</div>
     </div>}
   </div>
   const action=invitation.language==='hinglish'?'Download karo':'Download';
@@ -144,7 +165,7 @@ function DownloadInvitation({invitation,portrait}){
   </div>
 }
 
-export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false}){
+export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false,continuousCharacter=false}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const poster=!!(editorial&&portrait&&scene.openingPlate);
@@ -180,13 +201,14 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     </div>}
     {poster&&<div style={{position:'absolute',left:0,top:245,width:'100%',height:1040,background:'linear-gradient(180deg,#081a2500,#081a2588 30%,#081a2599 72%,#081a2500)',pointerEvents:'none'}}/>}
     {poster&&<div style={{position:'absolute',left:110,top:400,width:108,height:8,borderRadius:8,background:'#F5A77E',boxShadow:'0 3px 18px #08182566'}}/>}
-    {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}/>}
+    {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}
+      object={scene.posterObject||posterObjectForBackdrop(scene.environment)}/>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
+    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
       ...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
@@ -210,6 +232,9 @@ export function VisualFilm(props){
     const motionOffset=spinning&&wasSpinning?spinOffset:0;
     spinOffset=spinning?motionOffset+scene.frames:0;
     wasSpinning=spinning;
-    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} depthStyle={settings.depthStyle} motionOffset={motionOffset} continuityFocus={continuityFocus}/></Sequence>;
+    const prior=settings.scenes[i-1];
+    const continuousCharacter=Boolean(prior?.character&&scene.character&&prior.character.id===scene.character.id&&
+      prior.character.position===scene.character.position);
+    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} depthStyle={settings.depthStyle} motionOffset={motionOffset} continuityFocus={continuityFocus} continuousCharacter={continuousCharacter}/></Sequence>;
   })}</AbsoluteFill>
 }

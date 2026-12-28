@@ -26,6 +26,43 @@ def soundtrack(movie):
             'clipped_samples':int(np.count_nonzero(abs(samples)>=.999))}
 
 
+def opening_clue_finding(plan):
+    """Catch a title plate followed by an unanswered comparison past second five."""
+    scenes=plan.get('scenes',[])
+    if len(scenes)<2 or not scenes[0].get('openingPlate'):
+        return None
+    first,second=scenes[:2]
+    diagram=second.get('diagram') or {}
+    labels=diagram.get('labels') or []
+    if diagram.get('type')!='comparison' or len(labels)!=2 or not diagram.get('after'):
+        return None
+    if not all(isinstance(label,str) and label.strip().endswith('?') for label in labels):
+        return None
+    cue=diagram.get('cue')
+    if not isinstance(cue,int) or first['frames']+cue<=5*plan['fps']:
+        return None
+    visible_until=(first['frames']+cue)/plan['fps']
+    return {
+        'timestamp':f"{first['frames']/plan['fps']:.2f}–{visible_until:.2f}",
+        'evidence':f"The first demonstration shows only the unanswered rows {labels!r} until {visible_until:.2f}s. The title plate has already finished, so the first five seconds contain no concrete demonstration clue.",
+        'repair':'In shot 1, reveal the first supported fact at its spoken word onset. If the second fact arrives later, use separate after/final states and cues. Keep the later outcome hidden until it is spoken.'
+    }
+
+
+def process_focus_frames(plan):
+    """Select readable before/at pairs for a state updated in place."""
+    start=0
+    for scene in plan.get('scenes',[]):
+        diagram=scene.get('diagram') or {}
+        steps=diagram.get('steps') or []
+        updates=[step for step in steps[1:] if step.get('replacePrevious')]
+        if updates:
+            cues=[steps[0]['frame'],updates[0]['frame']]
+            return [start+frame for cue in cues for frame in (cue-1,cue) if cue>0]
+        start+=scene['frames']
+    return []
+
+
 def inspect(folder, filename='final.mp4'):
     p=Path(folder)
     plan=json.loads((p/'plan.json').read_text())
@@ -95,6 +132,15 @@ def inspect(folder, filename='final.mp4'):
     thumb.save(p/'contact.jpg',quality=91)
     opening.save(p/'opening.jpg',quality=95)
     if changes is not None: changes.save(p/'boundaries.jpg',quality=93)
+    focus_frames=process_focus_frames(plan)
+    if focus_frames:
+        import io
+        focus=Image.new('RGB',(960,1708))
+        for index,frame in enumerate(focus_frames):
+            shot=subprocess.check_output(['ffmpeg','-v','error','-i',movie,'-ss',f'{frame/plan["fps"]:.8f}',
+                '-frames:v','1','-vf','scale=480:854','-c:v','png','-f','image2pipe','-'])
+            focus.paste(Image.open(io.BytesIO(shot)).convert('RGB'),((index%2)*480,(index//2)*854))
+        focus.save(p/'focus.jpg',quality=94)
     audio_check=soundtrack(movie)
     closing=plan['scenes'][-1]
     if closing.get('invitation',{}).get('simple') and closing.get('words'):
@@ -113,6 +159,7 @@ def inspect(folder, filename='final.mp4'):
         report['decoded_store_url']=decoded.text
     report['boundary_frames']=boundary_frames
     report['opening_frames']=opening_frames
+    report['focus_frames']=focus_frames
     (p/'visual-checks.json').write_text(json.dumps(report,indent=2))
     return report
 

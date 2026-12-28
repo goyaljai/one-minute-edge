@@ -11,18 +11,22 @@ export function posterObjectForBackdrop(backdrop){
   return objects[backdrop];
 }
 
-export function PosterArtifact({backdrop}){
-  const object=posterObjectForBackdrop(backdrop);
+export function PosterArtifact({backdrop,object:requestedObject}){
+  const object=requestedObject||posterObjectForBackdrop(backdrop);
   const frame=useCurrentFrame();
   if(!object)return null;
   const arrival=interpolate(frame,[0,24],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
-  const turn=object==='quad'?frame*.28:0;
+  const turn=object==='quad'?frame*.28:2.5*Math.sin(frame*.045);
   const flying=object==='quad';
-  const style={position:'absolute',left:610,top:flying?755:1090,width:370,height:390,
-    transform:`translateY(${12*(1-arrival)}px) rotate(${-4+2*arrival+turn}deg) scale(${.97+.03*arrival})`,
+  const shot=object==='phone'?{left:480,top:900,size:680}:
+    flying?{left:460,top:760,size:570}:
+    object==='folder'?{left:600,top:1030,size:420}:
+    {left:550,top:930,size:520};
+  const style={position:'absolute',left:shot.left,top:shot.top,width:shot.size,height:shot.size,
+    transform:`translateY(${12*(1-arrival)+5*Math.sin(frame*.06)}px) rotate(${-4+2*arrival+turn}deg) scale(${.97+.03*arrival})`,
     filter:'drop-shadow(0 24px 15px #07131c77)',pointerEvents:'none'};
   if(object!=='folder')return <>
-    <div style={{position:'absolute',left:660,top:1460,width:260,height:flying?28:18,
+    <div style={{position:'absolute',left:shot.left+shot.size*.25,top:shot.top+shot.size*.9,width:shot.size*.58,height:flying?28:18,
       borderRadius:'50%',background:'#07131c88',filter:flying?'blur(15px)':'blur(8px)',pointerEvents:'none'}}/>
     <div style={style}>
       <Img src={staticFile(object+'.png')} style={{position:'absolute',left:0,top:0,width:'100%',height:'100%',objectFit:'contain'}}/>

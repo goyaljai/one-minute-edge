@@ -45,19 +45,39 @@ export function rotateSceneBackdrops(input,topic){
   let previous=result.theme.backdrop;
   let lastChange=0;
   for(const [index,shot] of result.scenes.entries()){
-    if((shot.type==='conclusion'||shot.environment==='stage')&&!shot.reason.startsWith('Selected by the viewer.')){
+    if(shot.reason.startsWith('Selected by the viewer.')){
+      shot.backdrop=shot.backdrop??shot.environment;
+      if(shot.backdrop!==previous)lastChange=index;
+      previous=shot.backdrop;
+      continue;
+    }
+    if(shot.type==='conclusion'||shot.environment==='stage'){
       // A takeaway or branded stage belongs to the topic's visual world.
       shot.backdrop=result.theme.backdrop;
       continue;
     }
     if(!['establishing','detail'].includes(shot.type)){
       if(!physical&&!shot.diagram?.flight&&shot.environment==='lab'&&
-        ['comparison','explanation'].includes(shot.type)&&!shot.reason.startsWith('Selected by the viewer.'))
-        shot.backdrop='analysis';
-      continue;
-    }
-    if(shot.reason.startsWith('Selected by the viewer.')){
-      shot.backdrop=shot.environment;
+        ['comparison','explanation'].includes(shot.type)){
+        const prior=result.scenes[index-1];
+        const newProcess=shot.diagram?.type==='flow'&&!!shot.diagram.steps?.length&&prior?.diagram?.type!=='flow';
+        if(prior?.environment==='lab'&&['comparison','explanation'].includes(prior.type)&&
+           prior.backdrop&&!newProcess){
+          // Keep one demonstration in one room. A new establishing/detail
+          // shot or an explicit viewer choice can start a new setting.
+          shot.backdrop=prior.backdrop;
+          previous=shot.backdrop;
+          continue;
+        }
+        const labels=[shot.title,shot.afterTitle,shot.diagram?.labels?.join(' '),shot.diagram?.steps?.map(step=>step.label).join(' ')].join(' ');
+        const sceneWords=tokens(labels);
+        const device=shot.diagram?.surface==='device'||shot.diagram?.icon==='phone'||
+          ['phone','mobile','app','checkout','payment','transaction','screen'].some(word=>sceneWords.has(word));
+        const candidate=newProcess?'analysis':device?'operations':'analysis';
+        shot.backdrop=newProcess||candidate===previous||index===1||index-lastChange>=2?candidate:previous;
+        if(shot.backdrop!==previous)lastChange=index;
+        previous=shot.backdrop;
+      }
       continue;
     }
     const prior=result.scenes[index-1];
@@ -134,7 +154,8 @@ export function diversifyProcessSurfaces(input){
     const has=(...terms)=>terms.some(term=>words.has(term));
     if(has('resume','bullet','portfolio','document','report','application'))diagram.surface='document';
     else if(has('median','metric','metrics','architecture','network','controller','motor','indexed'))diagram.surface='blueprint';
-    else if(has('query','sql','explain','scan','trace','log','logs','terminal','code'))diagram.surface='console';
+    else if(has('query','sql','explain','scan','trace','log','logs','terminal','code',
+      'falsy','undefined','nullish','fallback','operator'))diagram.surface='console';
   }
   return plan.parse(result);
 }
@@ -174,10 +195,11 @@ const diagram = z.object({
   previewCue:z.number().int().nonnegative().optional(),
   control:brief.optional(),
   controlDisabled:z.boolean().optional(),
+  disableAfterLastPress:z.boolean().optional(),
   enableCue:z.number().int().nonnegative().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
     replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
-  steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
+  steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative(),replacePrevious:z.boolean().optional()})).min(2).max(3).optional(),
   purpose:z.literal('worksheet').optional(),
   setup:z.object({label:brief.max(36),frame:z.number().int().nonnegative()}).optional(),
   branch:z.boolean().optional(),
@@ -196,6 +218,7 @@ export const scene=z.object({
   camera:z.enum(['locked','push','pan']), title:brief,
   discovery:z.boolean().optional(),
   openingPlate:z.boolean().optional(),
+  posterObject:z.enum(['quad','phone','chip','folder','book','box','target']).optional(),
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
   emphasis:z.array(z.number().nonnegative()).max(3).optional(),
@@ -235,6 +258,8 @@ export const scene=z.object({
   const route=s.diagram?.route;
   if(s.diagram?.controlDisabled&&(!s.diagram.control||s.diagram.presses?.length))
     ctx.addIssue({code:'custom',message:'A disabled control cannot be pressed'});
+  if(s.diagram?.disableAfterLastPress&&(!s.diagram.control||!s.diagram.presses?.length||s.diagram.controlDisabled))
+    ctx.addIssue({code:'custom',message:'A control needs a press before it can stay disabled'});
   const enable=s.diagram?.enableCue;
   if(enable!==undefined&&(!s.diagram.control||s.diagram.controlDisabled||enable>=s.frames||s.diagram.presses?.some(press=>press<enable)))
     ctx.addIssue({code:'custom',message:'A control must be enabled before its first press'});
@@ -256,6 +281,7 @@ export const scene=z.object({
     ctx.addIssue({code:'custom',message:'An unanswered worksheet needs neutral prompts without filler'});
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
+  if(steps?.[0]?.replacePrevious)ctx.addIssue({code:'custom',message:'The first process state cannot replace a prior state'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
   if((s.finalTitle||s.finalTitleCue!==undefined)&&(!s.finalTitle||
       s.finalTitleCue===undefined||s.finalTitleCue>=s.frames||s.finalTitleCue<=(s.titleCue??s.diagram?.cue??0)))
@@ -265,7 +291,7 @@ export const scene=z.object({
 export const plan=z.object({
   version:z.literal(1), fps:z.literal(30),width:z.union([z.literal(1280),z.literal(1080)]),height:z.union([z.literal(720),z.literal(1920)]),
   scenes:z.array(scene).min(1).max(24),
-  mascot:z.enum(['illustrated','rive']).default('illustrated'),
+  mascot:z.enum(['illustrated','rive','blender']).default('illustrated'),
   reelStyle:z.literal('editorial').optional(),
   depthStyle:z.boolean().optional(),
   theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(Object.keys(backdrops))}).optional(),
@@ -279,6 +305,18 @@ export function headingAt(scene,frame){
   if(scene.finalTitle&&frame>=scene.finalTitleCue)return scene.finalTitle;
   if(scene.afterTitle&&frame>=(scene.titleCue??scene.diagram?.cue??scene.frames))return scene.afterTitle;
   return scene.title;
+}
+
+// A process step may update a state already on screen. Keep its visual slot
+// instead of displaying the pending and completed versions simultaneously.
+export function processRowsAt(steps,frame){
+  const rows=[];
+  for(const step of steps??[]){
+    if(step.frame>frame)break;
+    if(step.replacePrevious&&rows.length)rows[rows.length-1]=step;
+    else rows.push(step);
+  }
+  return rows;
 }
 
 export function measurementRows(rows){
@@ -317,6 +355,13 @@ export function comparisonLines(row){
   }
   return {lines,hasLabel:parts.length>1};
 }
+export function deviceDisplayRow(row){
+  // Preserve the authored text while separating a compact outcome status
+  // from the value. Device screens render these lines at different sizes.
+  return /\s(?:expected|observed|pass|fail|pending)$/iu.test(row)&&/[→⇒]/u.test(row)&&!row.includes('\n')
+    ?row.replace(/\s+(expected|observed|pass|fail|pending)$/iu,'\n$1')
+    :row;
+}
 export function comparisonTooDense(diagram){
   const states=[diagram.labels,diagram.before,diagram.after,diagram.final].filter(Boolean);
   return states.some(rows=>rows.some(row=>comparisonLines(row).lines.length>4));
@@ -351,6 +396,12 @@ export function comparisonAccents(diagram,frame){
   if(diagram.final&&frame>=diagram.finalCue&&diagram.finalAccents)return diagram.finalAccents;
   if(frame>=(diagram.cue??0)&&diagram.afterAccents)return diagram.afterAccents;
   return diagram.accents;
+}
+
+export function controlIsDisabled(diagram,frame){
+  const last=Math.max(...(diagram.presses??[]),-Infinity);
+  return Boolean(diagram.controlDisabled||frame<(diagram.enableCue??0)||
+    diagram.disableAfterLastPress&&Number.isFinite(last)&&frame>=last+7);
 }
 
 export function incompleteComparisonLabel(row){
@@ -389,6 +440,20 @@ export function directPresenter(input){
     if(!scene.character){
       const position=d?'left':'center';
       scene.character={id:'bit',position,gesture:d?'PointRight':'Talk',cue:d?.cue??0,guide:!!d};
+    }
+  }
+  return plan.parse(result);
+}
+
+export function directBlenderPresenter(input){
+  const result=plan.parse(input);
+  if(result.mascot!=='blender')return result;
+  for(const shot of result.scenes){
+    if(shot.diagram&&['PointRight','PointLeft'].includes(shot.character?.gesture)){
+      // The portrait diagram is above the tabletop-sized presenter. A lateral
+      // point misses it, so use the conversational arm cycle instead.
+      shot.character.gesture='Talk';
+      shot.character.cue=0;
     }
   }
   return plan.parse(result);
@@ -487,6 +552,7 @@ export function fromStoryboard(beats,title){
       diagram.afterIdentifiers=b.scene.after_identifiers;
       diagram.control=b.scene.control;
       if(b.scene.control&&b.scene.control_disabled===true)diagram.controlDisabled=true;
+      if(b.scene.control&&b.scene.disable_after_last_press===true)diagram.disableAfterLastPress=true;
       const route=b.scene.route;
       if(route&&labels.length===2){
         const send=cue(route.send_word);
@@ -503,7 +569,8 @@ export function fromStoryboard(beats,title){
       diagram.presses=diagram.controlDisabled?[]:(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);
     }
     if(diagram?.type==='flow'&&Array.isArray(b.scene?.steps)){
-      const steps=b.scene.steps.map(step=>({label:step?.label,frame:cue(step?.word)}));
+      const steps=b.scene.steps.map(step=>({label:step?.label,frame:cue(step?.word),
+        ...(step?.replace_previous===true?{replacePrevious:true}:{})}));
       if(steps.length>=2&&steps.length<=3&&steps.every((step,i)=>typeof step.label==='string'&&step.label.trim()&&
         step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
