@@ -120,6 +120,9 @@ def validate(story):
         require(c['url'].startswith(('https://','kb:')) and c['support_location'] and c['claim'],'Incomplete source evidence')
     beats = story['beats']
     require(5<=len(beats)<=9,'Use five to nine beats')
+    if story.get('discovery'):
+        require(story.get('title','').rstrip().endswith('?'),'The published title must ask the viewer a question.')
+        require('?' in beats[0]['text'],'The opening narration must ask the viewer a question about something they can see or learn.')
     for i,b in enumerate(beats):
         require(all(b[k].strip() for k in ['text','screen','prop','label']),'Incomplete beat')
         require(set(b['ids'])<=ids and (b['ids'] or i==len(beats)-1),'Missing claim link on beat '+str(i+1))

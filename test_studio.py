@@ -358,6 +358,13 @@ class Contracts(unittest.TestCase):
         self.assertEqual(story['title'],'Why did the phone freeze?')
         story.update(title='A'*56,titles=['A'*56,'B'*56,'C'*56])
         with self.assertRaises(ValueError): worker.validate_title(story)
+    def test_question_titles_survive_fallback(self):
+        story=dict(title='The screen went dark',titles=['The screen went dark','Why did the screen go dark?','Black display'])
+        worker.validate_title(story,question=True)
+        self.assertEqual(story['title'],'Why did the screen go dark?')
+        story=dict(title='A statement',titles=['A statement','Another statement','One more'])
+        with self.assertRaisesRegex(ValueError,'question title'):worker.validate_title(story,question=True)
+
     def test_selected_cut_includes_shared_and_unscoped_defects(self):
         issues=[{'version':1},{'versions':[1,2]},{'version':2},{'severity':'major'}]
         self.assertEqual(worker.selected_defects({'defects':issues},2),issues[1:])

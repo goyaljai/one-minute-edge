@@ -19,13 +19,17 @@ def score(report):
     require(set(ratings)==set(CRITERIA) and all(type(x)==int and 1<=x<=5 for x in ratings.values()),'Incomplete scorecard')
     return sum(ratings[k]*v for k,v in CRITERIA.items())/100
 
-def validate_title(story):
+def validate_title(story, question=False):
     title=story['title']
     require(len(story['titles'])==3 and title in story['titles'],'Invalid title options')
     from render import aligned
     from PIL import ImageDraw
     draw=ImageDraw.Draw(Image.new('RGB',(720,1280)))
-    for candidate in [title,*story['titles']]:
+    candidates=[title,*story['titles']]
+    if question:
+        candidates=[t for t in candidates if isinstance(t,str) and t.strip().endswith('?')]
+        require(candidates,'Write a viewer-facing question title ending with a question mark. Retry with three questions grounded in the episode.')
+    for candidate in candidates:
         if not isinstance(candidate,str) or not 0<len(candidate.strip())<=55 or '\n' in candidate: continue
         try:
             aligned(draw,candidate,(30,36,690,126),39,minimum=30)
@@ -211,7 +215,7 @@ def role_prompt(role,packet,extra):
     if role.startswith('writer-opening'):
         prompt+='\nOnly the original user brief can require an exact title. A title chosen by an earlier agent or approved in a prior cut is editable. If a feed review rejected it, replace it with a concrete contrast grounded in the story.'
         prompt+='\nUse delivery exactly one of surprise, question, explanation, conversational, invitation. No prose directions in delivery. The prior draft is context, never a constraint to repeat an ineffective opening. Replace the old opening when it misses the strongest detail. For comparisons, put the actual and expected measurements in the screen, separated by vs. Keep their units.'
-        prompt+='\nThis is a targeted opening edit. Return title, titles (three choices including title), hook_options (three alternatives), text, speech, screen, speed and delivery for the first beat only. Keep the original claim links and visual action. You may retain the original spoken line if it is already strong. For a supplied exact title use it verbatim. The spoken opening must lead directly into beat two. Do not change the rest of the episode.'
+        prompt+='\nThis is a targeted opening edit. Return title, titles (three choices including title), hook_options (three alternatives), text, speech, screen, speed and delivery for the first beat only. Keep the original claim links and visual action. You may retain the original spoken line if it is already strong. For a supplied exact title use it verbatim. Ask a natural question in the opening. The spoken opening must lead directly into beat two. Do not change the rest of the episode.'
     if role.startswith(('writer-feed','writer-critique')):
         prompt+='\nThe immediately preceding script passed the display and source checks. Keep its approved screens, labels and scene data when feedback concerns the spoken hook alone. Repair the specific concern using the approved example. Do not reintroduce numbers removed by an earlier validation pass. A reviewer cannot turn an illustrative value into a sourced measurement.'
     if role=='critic-draft':
@@ -470,7 +474,7 @@ class Run:
         for attempt in range(5):
             s=story()
             try:
-                validate_title(s)
+                validate_title(s,question=s.get('discovery',False))
                 from media import spell_example_numbers
                 for beat in s['beats']: spell_example_numbers(beat)
                 validate(s)
@@ -479,6 +483,11 @@ class Run:
                 c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':'Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text. Keep the latest spoken hook and any earlier feed improvements. When a value is hypothetical, keep the example in speech and use the verified relationship on screen.'})
                 continue
             feed=self.check_feed(s)
+            preferred=feed.get('preferred_title')
+            if feed.get('approved') and preferred in s['titles'] and preferred!=s['title'] and s.get('discovery'):
+                s['title']=preferred
+                validate_title(s,question=True)
+                c['writer']['title']=s['title']
             if not feed['approved']:
                 if attempt==4: raise Block(str(feed['findings'])[:650])
                 c['writer']=self.agent('writer-feed'+suffix+'-'+str(attempt),{'feedback':feed['findings'],'previous_opening':{'title':s['title'],'text':s['beats'][0]['text'],'screen':s['beats'][0]['screen']},'request':'Repair only the rejected part of the first five seconds. Keep the main subject of the supplied brief visible. Preserve the previous title when the finding concerns only the opening. The spoken line adds a fresh detail and the screen illustrates the consequence. Keep the supported payoff and any exact requested title. Return the complete script.'})
@@ -576,6 +585,8 @@ class Run:
         """Review each distinct opening without exposing the brief or earlier decisions."""
         opening=story['beats'][0]
         preview=dict(title=story['title'],opening=opening['text'],headline=opening['screen'])
+        if self.packet.get('discovery'):
+            preview['question_options']=[t for t in story.get('titles',[]) if t.strip().endswith('?')]
         if self.packet.get('visual')=='reel' and len(story['beats'])>1:
             preview['next_line']=story['beats'][1]['text']
             option=next((o for o in story.get('hook_options',[]) if o.get('text')==opening['text']),None)
@@ -595,9 +606,10 @@ class Run:
             if attempt==3:
                 feedback={'critique':feedback,'direction':'Use the concrete subject and the contrasting outcome. Write only one short sentence with at most eight spoken words. Supply both scripts. Use a genuinely different opening.'}
             edit=self.agent('writer-opening'+suffix,{'direction':c['opening'],'feedback':feedback,
-                 'request':'Lead with the surprising result in a short spoken statement. Make the subject clear to a stranger. Preserve the exact title if requested. Fit the first line in three seconds, with a fresh clue by five. Keep the provided demo and all other beats.'})
+                 'request':'Lead with a short question about the surprising observation or skill. Make the subject clear to a stranger. Preserve the exact title if requested. Fit the first line in three seconds, with a fresh clue by five. Keep the provided demo and all other beats.'})
             try:
-                validate_title(edit)
+                validate_title(edit,question=s.get('discovery',False))
+                if s.get('discovery'): require('?' in edit.get('text',''),'Ask the viewer a concrete question in the opening.')
             except ValueError as error:
                 feedback=str(error)
                 continue
@@ -1336,6 +1348,10 @@ class Run:
         request['closing']='When changing the final question use invitation: {hook: "..."}, up to 44 characters. This is the only heading displayed above the invitation. Keep the app descriptor and the spoken benefit.'
         if any(s.get('diagram',{}).get('route') for s in plan['scenes']):
             request['route']='For an existing route, use route {from,to,sendWord,replyStartWord,replyWord,lost}. Send is departure from the first endpoint. replyStartWord is departure from the second endpoint. replyWord is arrival back at the first endpoint. When the reply must reach the browser at the cut, set arrivalAtCut:true instead of replyWord. Keep waiting visible during transit. Preserve the existing send cue and press.'
+        if plan['scenes'][0].get('discovery'):
+            request['opening']='Improve the visible action at shot zero while keeping the approved question title. No secondary heading.'
+        if plan['scenes'][-1].get('invitation',{}).get('simple'):
+            request['closing']='Keep the configured listing, app name and single download invitation intact.'
         request['controls']='For a button disabled for the entire shot set controlDisabled:true. For a button that becomes available, use enableWord with its zero-based activation word. It stays gray before that cue and keeps existing presses. For a before state use beforeAccents separately from accents for the next rows. Return a patch for every blocker.'
         request['headlines']='A scene can have three headings. Keep title and afterTitle for the setup and rule. For a later outcome, set finalTitle and finalTitleWord, the zero-based word index for that outcome. Keep the rule visible until the outcome, then replace it with the actual result. Do not move the approved rule cue.'
         request['timing']='Use titleWord independently for the headline change. On a comparison, before is an optional array of initial rows, replaced by labels at beforeWord, after at changeWord and final at finalWord. On a timed process, before is one short setup string, visible from beforeWord until the first step. Use stepWords for the process itself. Keep finalAccents explicit when a status changes. Use identifiers, afterIdentifiers and finalIdentifiers for small markers that identify an entity independently of the row fill. A prerequisite can appear before a press. The result of that press can only appear afterward. Use actual words as evidence.'
