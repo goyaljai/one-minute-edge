@@ -264,6 +264,7 @@ function render(j){
     panel+='<details class="card"><summary>Visual plan · '+j.visual_plan.scenes.length+' scenes</summary><form id="visual-plan">'+plans+(done?'<button class="primary">Render new version</button>':'')+'</form></details>'
     if(done&&hasCut&&j.speech?.verified)panel+='<button id="restage">Refresh the visual direction</button>'
     if(done&&hasCut&&j.visual==='reel'&&j.speech?.verified&&!warn&&!followup)panel+='<button id="refresh-theme">Match the opening to this topic</button>'
+    if(done&&hasCut&&j.visual==='reel'&&j.story?.discovery&&j.speech?.verified&&!j.visual_plan.scenes[0]?.openingPlate&&!warn&&!followup)panel+='<button id="opening-plate">Create title-only opening</button>'
     if(done&&hasCut&&j.speech?.verified&&!warn&&!followup)panel+='<details class="card"><summary>Refine a scene</summary><form id="scene-notes"><label>What should change on screen?<textarea name="notes" rows="3" required maxlength="1200" placeholder="Describe the scene and what is unclear."></textarea></label><button class="primary">Revise visuals with this voice</button></form></details>'
     if(files['contact.jpg'])panel+='<a href="'+esc(files['contact.jpg'])+'" target="_blank" rel="noreferrer">View scene contact sheet</a>'
     if(files['opening.jpg'])panel+='<a href="'+esc(files['opening.jpg'])+'" target="_blank" rel="noreferrer">First five seconds</a>'
@@ -282,6 +283,10 @@ function render(j){
   if($('#refresh-theme'))$('#refresh-theme').onclick=()=>{
     $('#refresh-theme').disabled=true
     action('visual',{refresh_theme:true})
+  }
+  if($('#opening-plate'))$('#opening-plate').onclick=()=>{
+    $('#opening-plate').disabled=true
+    action('visual',{opening_plate:true})
   }
   if($('#restage'))$('#restage').onclick=()=>{
     $('#restage').disabled=true
