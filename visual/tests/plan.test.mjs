@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,backdrops,comparisonLines,measurementRows,rollMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
@@ -21,6 +21,8 @@ test('mobile comparison cards wrap long property paths without dropping characte
   assert.deepEqual(comparisonLines('App • 2.5 seconds').lines,['App','2.5 seconds']);
   assert.deepEqual(comparisonLines('Count: 100,000').lines,['Count','100,000']);
   assert.equal(comparisonLines('settings.user.profile.name').lines.join(''),'settings.user.profile.name');
+  assert.equal(comparisonTooDense({labels:['Built checkout','Tools'],after:['Built a checkout service\nwith Python and PostgreSQL','Request A']}),true);
+  assert.equal(comparisonTooDense({labels:['Before','After'],after:['Still before','Now after']}),false);
 });
 test('opening rooms are topic-aware, deterministic and backed by registered artwork',()=>{
   const registry=JSON.parse(readFileSync(new URL('../assets/manifest.json',import.meta.url)));

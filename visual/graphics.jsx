@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonAccents,comparisonLines,measurementRows,rollMotion} from './plan.mjs';
+import {transmissionAt,comparisonAccents,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -314,7 +314,8 @@ export function ComparisonBoard({diagram}){
   const active=hits.length>0&&f-hits.at(-1)<7;
   const top=diagram.icon||diagram.route?114:24;
   const height=((diagram.control?306:401)-top)/rows.length;
-  const paired=diagram.layout==='pair'&&rows.length===2&&!diagram.control&&!diagram.route;
+  const dense=comparisonTooDense(diagram);
+  const paired=diagram.layout==='pair'&&rows.length===2&&!diagram.control&&!diagram.route&&!dense;
   return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
     {diagram.route&&<Transmission route={diagram.route} frame={f}/>}

@@ -254,6 +254,10 @@ export function comparisonLines(row){
   }
   return {lines,hasLabel:parts.length>1};
 }
+export function comparisonTooDense(diagram){
+  const states=[diagram.labels,diagram.before,diagram.after,diagram.final].filter(Boolean);
+  return states.some(rows=>rows.some(row=>comparisonLines(row).lines.length>4));
+}
 
 export function rollMotion(diagram,frame,frames){
   const {cue,challenge}=diagram;
