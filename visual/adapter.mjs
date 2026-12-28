@@ -21,6 +21,7 @@ for(const [key,environment] of Object.entries(changes)){
   const index=Number(key);
   if(!Number.isInteger(index)||!initial.scenes[index]||!Object.hasOwn(environments,environment))throw Error('Invalid scene override');
   initial.scenes[index].environment=environment;
+  initial.scenes[index].backdrop=environment;
   initial.scenes[index].reason='Selected by the viewer. '+environments[environment].reason;
 }
 const packetPath=resolve(folder,'packet.json');

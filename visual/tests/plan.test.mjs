@@ -44,6 +44,10 @@ test('new Reel backdrops rotate only when relevant and preserve a continuous fli
   assert.equal(rotated.scenes[1].backdrop,'airfield');
   assert.equal(rotated.scenes[2].backdrop,'hangar');
   assert.equal(input.scenes[2].backdrop,undefined);
+  input.scenes[2].environment='workspace';
+  input.scenes[2].reason='Selected by the viewer. Keep the workspace.';
+  assert.equal(rotateSceneBackdrops(input,topic).scenes[2].backdrop,'workspace');
+  assert.equal(revise(input,[{shot:1,environment:'stage'}]).scenes[1].backdrop,'stage');
   input.scenes[0].diagram.flight='spin';
   input.scenes[1].diagram.flight='spin';
   assert.equal(rotateSceneBackdrops(input,topic).scenes[1].backdrop,'airfield');

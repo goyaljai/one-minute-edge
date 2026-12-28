@@ -44,6 +44,10 @@ export function rotateSceneBackdrops(input,topic){
   let lastChange=0;
   for(const [index,shot] of result.scenes.entries()){
     if(!['establishing','detail'].includes(shot.type))continue;
+    if(shot.reason.startsWith('Selected by the viewer.')){
+      shot.backdrop=shot.environment;
+      continue;
+    }
     const prior=result.scenes[index-1];
     if(prior?.diagram?.flight&&shot.diagram?.flight&&prior.diagram.flight===shot.diagram.flight){
       shot.backdrop=prior.backdrop??previous;
