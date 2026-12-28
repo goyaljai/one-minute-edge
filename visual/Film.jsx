@@ -107,18 +107,25 @@ function DownloadInvitation({invitation,portrait}){
   const frame=useCurrentFrame();
   const cue=invitation.cue??0;
   const enter=cue ? .85+.15*ease(frame,cue,cue+7) : ease(frame,0,9);
+  const questionEnter=ease(frame,cue+3,cue+12);
+  const appEnter=ease(frame,cue+10,cue+19);
+  const codeEnter=ease(frame,cue+17,cue+26);
   if(invitation.simple)return <div style={{position:'absolute',left:portrait?98:660,top:portrait?310:92,
       width:portrait?804:540,boxSizing:'border-box',display:'grid',justifyItems:'center',gap:portrait?24:16,
       textAlign:'center',padding:portrait?'42px 38px 38px':'22px 24px',borderRadius:portrait?34:24,
       background:paper,color:'#173D35',boxShadow:'0 20px 44px #0615217a',opacity:enter,
       transform:'translateY('+(1-enter)*18+'px)'}}>
-    <div style={{fontSize:portrait?28:19,letterSpacing:2.5,textTransform:'uppercase',color:'#397365'}}>Keep learning</div>
-    <div style={{fontSize:portrait?71:42,lineHeight:1.05,letterSpacing:'-0.025em',overflowWrap:'anywhere'}}>{invitation.app}</div>
+    <div style={{fontSize:portrait?39:25,lineHeight:1.12,color:'#397365',opacity:questionEnter,
+      transform:'translateY('+(1-questionEnter)*9+'px)'}}>
+      {invitation.language==='hinglish'?'Aise aur content chahiye?':'Want more content like this?'}
+    </div>
+    <div style={{fontSize:portrait?71:42,lineHeight:1.05,letterSpacing:'-0.025em',overflowWrap:'anywhere',
+      opacity:appEnter,transform:'translateY('+(1-appEnter)*11+'px)'}}>{invitation.app}</div>
     <div style={{width:'100%',height:portrait?9:6,borderRadius:8,background:'#F5A77E'}}/>
-    <div style={{fontSize:portrait?36:25,lineHeight:1.18}}>Search on Google Play</div>
-    {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?12:8}}>
+    <div style={{fontSize:portrait?36:25,lineHeight:1.18}}>{invitation.url?'Download on Google Play':'Search on Google Play'}</div>
+    {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?12:8,opacity:codeEnter}}>
       <ListingCode url={invitation.url} size={portrait?230:150}/>
-      <div style={{fontSize:portrait?24:18,color:'#397365'}}>or scan this code</div>
+      <div style={{fontSize:portrait?24:18,color:'#397365'}}>Scan to open the app</div>
     </div>}
   </div>
   const action=invitation.language==='hinglish'?'Download karo':'Download';
@@ -137,13 +144,18 @@ function DownloadInvitation({invitation,portrait}){
   </div>
 }
 
-export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,continuityFocus=false}){
+export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const poster=!!(editorial&&portrait&&scene.openingPlate);
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
-  const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&!!scene.diagram?.flight;
+  const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
+  const diagramTop=portrait&&depthStyle?scene.type==='detail'?390:scene.type==='comparison'?420:440:portrait?(diagramFocus?395:448):144;
+  const diagramHeight=portrait&&depthStyle?scene.type==='detail'?610:scene.type==='comparison'?520:485:portrait?(diagramFocus?620:475):354;
+  const resultCue=scene.diagram?.finalCue??scene.diagram?.resultCue??
+    (scene.diagram?.after||scene.diagram?.afterFlight?scene.diagram?.cue:undefined);
+  const resultEmphasis=depthStyle&&Number.isInteger(resultCue)?ease(f,resultCue,resultCue+10):0;
   const title=scene.invitation?.hook||headingAt(scene,f);
   const width=portrait?840:position?680:860;
   const left=portrait?72:position==='left'?495:position==='right'?105:210;
@@ -170,7 +182,9 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,
     {poster&&<div style={{position:'absolute',left:110,top:400,width:108,height:8,borderRadius:8,background:'#F5A77E',boxShadow:'0 3px 18px #08182566'}}/>}
     {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}/>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:portrait?(diagramFocus?395:448):144,width,height:portrait?(diagramFocus?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
+    {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
+      transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
+      filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
@@ -196,6 +210,6 @@ export function VisualFilm(props){
     const motionOffset=spinning&&wasSpinning?spinOffset:0;
     spinOffset=spinning?motionOffset+scene.frames:0;
     wasSpinning=spinning;
-    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} motionOffset={motionOffset} continuityFocus={continuityFocus}/></Sequence>;
+    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} depthStyle={settings.depthStyle} motionOffset={motionOffset} continuityFocus={continuityFocus}/></Sequence>;
   })}</AbsoluteFill>
 }

@@ -44,6 +44,13 @@ test('opening plate is an opt-in first-shot treatment for portrait films',()=>{
   reel.height=720;
   assert.throws(()=>plan.parse(reel));
 });
+test('depth treatment is recorded per plan without changing older videos',()=>{
+  const legacy=plan.parse(demo);
+  assert.equal(legacy.depthStyle,undefined);
+  const next=plan.parse({...demo,width:1080,height:1920,reelStyle:'editorial',depthStyle:true});
+  assert.equal(next.depthStyle,true);
+  assert.equal(plan.parse(legacy).depthStyle,undefined);
+});
 test('opening rooms are topic-aware, deterministic and backed by registered artwork',()=>{
   const registry=JSON.parse(readFileSync(new URL('../assets/manifest.json',import.meta.url)));
   for(const name of Object.keys(backdrops))assert.ok(registry.assets.some(a=>a.id===name+'-reel.webp'&&a.status==='approved'));

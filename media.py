@@ -116,6 +116,20 @@ def unsupported_numbers(claims, visual_ids, text):
     allowed=set().union(*(claim_numbers(c['claim']) for c in claims if c['id'] in visual_ids))
     return display_numbers(text)-allowed,allowed
 
+def closing_invitation(app,language):
+    """Configured closing copy and speech for new discovery episodes."""
+    if language=='hinglish':
+        return {'text':f'Aise aur content chahiye? Google Play se {app} download kijiye.',
+                'speech':f'ऐसे और कंटेंट चाहिए? गूगल प्ले से {app} डाउनलोड कीजिए।'}
+    return {'text':f'Want more content like this? Download {app} on Google Play.'}
+
+def valid_closing_line(story,text):
+    if story.get('cta_policy')=='more_content_v2':
+        return text==closing_invitation(story['app'],story['language'])['text']
+    if story.get('discovery') and story['language']=='english':
+        return text=='Download the app from Play Store.'
+    return story['app'].lower() in text.lower()
+
 def validate(story):
     ids = {c['id'] for c in story['claims']}
     require(ids and len(ids)==len(story['claims']),'Missing or duplicate claim IDs')
@@ -142,9 +156,11 @@ def validate(story):
             require(not missing,f'Beat {i+1} has unsupported screen numbers {sorted(missing)}. Supported values: {sorted(allowed)}')
         if b['prop'] in ('slots','one'):
             require(any('quarter' in c['claim'].lower() for c in story['claims'] if c['id'] in b['ids']),'Unverified four-to-one diagram')
-    exact=story.get('discovery') and story['language']=='english'
     spoken=beats[-1]['text']
-    require((spoken=='Download the app from Play Store.' if exact else story['app'].lower() in spoken.lower()) and story['app'].lower() in beats[-1]['screen'].lower(),'CTA name mismatch')
+    valid=valid_closing_line(story,spoken)
+    if story.get('cta_policy')=='more_content_v2' and story['language']=='hinglish':
+        valid=valid and beats[-1].get('speech')==closing_invitation(story['app'],story['language'])['speech']
+    require(valid and story['app'].lower() in beats[-1]['screen'].lower(),'CTA name mismatch')
     for beat in beats:
         words=' '.join((beat['text'],beat['label'],beat['screen'])).lower().replace('’',"'")
         words=re.sub(r"\b(?:not|never|doesn't|does not|can't|cannot|won't|isn't|aren't|are not|no speed|no)\s+(?:a\s+)?guarantee(?:d|s)?\b",'',words)

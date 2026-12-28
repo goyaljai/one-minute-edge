@@ -30,6 +30,7 @@ const policyPath=process.env.STUDIO_DATA&&resolve(process.env.STUDIO_DATA,'visua
 const policy=policyPath&&existsSync(policyPath)?JSON.parse(readFileSync(policyPath)):{};
 if(process.argv[3]==='reel'){
   if(policy.reelStyle==='editorial'&&!existing)initial.reelStyle=policy.reelStyle;
+  if(policy.depthStyle===true&&!existing)initial.depthStyle=true;
   if(policy.rivePilot===packet.run_id&&packet.run_id||policy.mascot==='rive'&&!existing)initial.mascot='rive';
   if(packet.topic&&((policy.topicThemes&&!initial.theme)||(packet.run_id&&packet.refresh_theme===packet.run_id))){
     const seed=createHash('sha256').update(packet.topic.trim().toLowerCase()).digest();

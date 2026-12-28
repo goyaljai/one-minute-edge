@@ -3,7 +3,7 @@ import subprocess, signal, threading, concurrent.futures, sys
 from jsonschema import validate as schema_check
 from studio import *
 from render import Film,check,validate,require,narrate,transcribe,load,command,pronunciations,review_frames,scene_timing
-from media import timing, SpeechMismatch
+from media import timing, SpeechMismatch, closing_invitation, valid_closing_line
 PROMPTS=ROOT/'prompts'
 SCHEMA=read(PROMPTS/'contract.json')
 PROPS='phone, chip, slots, one, timer, book, gauge, box, stack, path, signal, folder, target, steps, chat, quad, none (presenter only)'
@@ -23,6 +23,14 @@ def opening_plate_enabled(packet):
 def opening_word_count(text):
     return len(re.findall(r"\b\w+(?:['’]\w+)?\b",text))
 
+def paced_speed(beat,suggested,language):
+    """Keep dense English explanations intelligible without flattening the hook."""
+    if language!='english' or beat.get('delivery') in ('question','surprise','invitation'):
+        return suggested
+    words=opening_word_count(beat['text'])
+    ceiling=.90 if words>=19 else .94 if words>=16 else suggested
+    return min(suggested,ceiling)
+
 def validate_opening_plate(story,packet):
     if opening_plate_enabled(packet):
         first=story['beats'][0]
@@ -31,7 +39,7 @@ def validate_opening_plate(story,packet):
 
 def hook_review_request(packet):
     if opening_plate_enabled(packet):
-        return ('Test the opening against the actual brief. The first visible screen is the selected question title over a topic setting with Bit; beat zero’s screen, prop and diagram are hidden. Judge the title and first spoken question together for a clear subject and viewer stake. Do not reject hidden beat-zero screen text or demand an unsupported number or extra first-shot reveal. The second beat should bring a concrete example or action promptly after the pause, and the payoff must answer the opening question. Evaluate the proposed story only, without requiring production evidence yet. Return approved and findings with a specific repair.')
+        return ('Test the opening against the actual brief. The first visible screen is the selected question title over a topic setting with Bit; beat zero’s screen, prop and diagram are hidden. Judge the title and first spoken question together for a clear subject and viewer stake. If the next beat contains a surprising expected-versus-observed gap, require the poster question to point to that gap instead of a generic process. Do not reject hidden beat-zero screen text or demand an unsupported number or extra first-shot reveal. The second beat should bring a concrete example or action promptly after the pause, and the payoff must answer the opening question. Evaluate the proposed story only, without requiring production evidence yet. Return approved and findings with a specific repair.')
     return ('Test the opening against the actual brief. Can a stranger identify the requested skill, the surprise and why to stay? A technical example alone is insufficient. Look for a concrete contrast in the first frame and a fresh spoken detail about the consequence, cause or stakes. Use the first two beats together for the five-second test. Evaluate the proposed opening only, without requiring production evidence yet. Return approved and findings with a specific repair.')
 
 def score(report):
@@ -193,7 +201,7 @@ def role_prompt(role,packet,extra):
     if packet.get('language')=='english' and core in ('intake','audience','writer','audio','director'):
         prompt+='\nUse natural American English and familiar US examples. Default to a US audience unless the brief specifies another audience or setting. Preserve the original facts, names, currencies and units. Do not convert sourced numbers.'
     if packet.get('language')=='english' and core=='writer':
-        prompt+='\nMake the opening concrete enough to follow with sound off. Invite the viewer to notice one action, learn one useful skill, or recognize a meaningful situation. Let the picture establish the subject immediately. Leave a breath for the viewer to notice the clue before explaining it. Use conversational US wording, contractions and short subtitle-friendly clauses. Aim for 105–120 spoken words including the invitation.'
+        prompt+='\nMake the opening concrete enough to follow with sound off. Invite the viewer to notice one action, learn one useful skill, or recognize a meaningful situation. Let the picture establish the subject immediately. Leave a breath for the viewer to notice the clue before explaining it. Use conversational US wording, contractions and short subtitle-friendly clauses. Aim for 105–115 spoken words including the invitation, with at most 17 words in an explanatory beat. Cut repeated setup rather than speeding the voice.'
     if core=='writer' and opening_plate_enabled(packet):
         prompt+='\nThe first beat renders as a title-only opening over a subject-relevant environment with Bit. It shows no diagram or subtitle box. Make that beat one complete, specific question of at most nine spoken words that names the topic; place the first explanatory visual and spoken clue in beat two. Leave a short pause between them. Do not put unique evidence only in the hidden first-beat diagram.'
     if core=='writer' and packet.get('voice')=='rohit':
@@ -285,8 +293,13 @@ def role_prompt(role,packet,extra):
     if role.startswith('listening-takes-'):
         prompt+='\nCompare these two complete readings of the same line. Return choice (integer 0 for the first, 1 for the alternate, or null if neither is clear), evidence and reason. Choose only a reading with the intended meaning and clear critical words. If both work, prefer the more conversational, expressive delivery supported by the observations. Do not assume that a different style prompt improved the audio. If a critical word is unclear in both, return null. Do not use the selected movie review format.'
     if core in ('writer','audio','director','critic','review','editor','intake') and not role.startswith(('editor-purpose','critic-speech','critic-audio-')):
-        if packet.get('discovery') and packet.get('language')=='english':
-            prompt+='\nThe required closing invitation is exactly "Download the app from Play Store." Use this sentence as the entire final beat. Show the supplied app name on screen. Use the preceding beat for the practical payoff.'
+        if packet.get('discovery'):
+            existing=packet.get('_existing_closing')
+            ending=closing_invitation(packet.get('app','the app'),packet['language'])
+            line=existing or ending['text']
+            prompt+='\nThe required closing invitation is exactly '+json.dumps(line)+'. Use it as the entire final beat and show the supplied app name on screen. Leave roughly five seconds for this spoken line by shortening earlier copy, not by speeding the voice. Use the preceding beat for the practical payoff.'
+            if not existing and ending.get('speech'):
+                prompt+=' Supply the Devanagari speech field for that beat as '+json.dumps(ending['speech'])+'.'
         else:
             prompt+='\nThe operator explicitly supplied the app descriptor and invitation offer in the packet. These are first-party product information and the required closing invitation. Do not infer an official brand, imply outcomes or add features beyond this information. The required practical takeaway precedes this invitation. Use one relevant benefit from the supplied offer. The CTA is a separate editorial requirement and must not be removed.'
     if packet.get('app_rename_confirmed'):
@@ -347,6 +360,11 @@ class Run:
     def __init__(self,path):
         self.path=path
         self.packet=read(path/'packet.json')
+        previous=path/'story.json'
+        if previous.is_file():
+            prior=read(previous)
+            if prior.get('discovery') and prior.get('beats'):
+                self.packet['_existing_closing']=prior['beats'][-1]['text']
         self.info=read(path/'state.json')
         started=self.info.setdefault('production_started',time.time())
         self.deadline=time.monotonic()+2700-(time.time()-started)
@@ -481,8 +499,8 @@ class Run:
         require(c['intake'].get('audience') and c['intake'].get('one_sentence_outcome'),'Incomplete intake')
         c['intake']['cta_constraints']='Close with a brief invitation to download '+self.packet['app']+' for '+self.packet['offer']
         c['research']=self.agent('research')
-        if self.packet.get('discovery') and self.packet['language']=='english':
-            c['intake']['cta_constraints']='End with the standalone sentence "Download the app from Play Store." The configured app name appears on screen.'
+        if self.packet.get('discovery'):
+            c['intake']['cta_constraints']='End with '+closing_invitation(self.packet['app'],self.packet['language'])['text']+' Reserve five seconds and put the practical payoff in the previous beat.'
         source_ids={'kb:'+d['id'] for d in self.packet['documents']}
         claims=c['research']['claims']
         if any(citation['url'].startswith('kb:') and citation['url'] not in source_ids for citation in claims):
@@ -505,10 +523,14 @@ class Run:
             if result.get('camera_mode')=='presenter':
                 for beat in result['beats']:
                     if beat.get('prop')=='none': beat.setdefault('camera_mode','presenter')
-            if result.get('discovery') and result['language']=='english' and result.get('beats'):
+            if result.get('discovery') and result.get('beats'):
                 closing=result['beats'][-1]
-                closing.update(text='Download the app from Play Store.',screen=result['app'],ids=[],prop='none',camera_mode='presenter')
+                ending=closing_invitation(result['app'],result['language'])
+                if 'speech' not in ending: closing.pop('speech',None)
+                closing.update(ending)
+                closing.update(screen=result['app'],ids=[],prop='none',camera_mode='presenter')
                 result['cta_line']=closing['text']
+                result['cta_policy']='more_content_v2'
             return result
         for attempt in range(5):
             s=story()
@@ -554,7 +576,8 @@ class Run:
         if suffix: write(p/'audio-direction.json',c['audio'])
         speeds=c['audio']['speeds']
         require(len(speeds)==len(s['beats']) and all(.88<=n<=1.08 for n in speeds),'Invalid delivery settings')
-        for b,speed in zip(s['beats'],speeds): b['speed']=speed
+        for b,speed in zip(s['beats'],speeds):
+            b['speed']=paced_speed(b,speed,s['language']) if self.packet.get('discovery') else speed
         self.apply_cues(s['beats'],c['audio'])
         return self.produce(s)
 
@@ -632,10 +655,13 @@ class Run:
             preview['question_options']=[t for t in story.get('titles',[]) if t.strip().endswith('?')]
         if poster:
             preview['opening_visual']='Title-only poster over topic environment, with Bit; no diagram or captions'
-            if len(story['beats'])>1:preview['next_action']=story['beats'][1]['screen']
+            if len(story['beats'])>1:
+                preview['next_action']=story['beats'][1]['screen']
+                preview['next_narration']=story['beats'][1]['text']
         else:
             if opening.get('label'):preview['label']=opening['label']
             if opening.get('prop'):preview['prop']=opening['prop']
+            if len(story['beats'])>1:preview['next_narration']=story['beats'][1]['text']
         if story['title'].casefold() in self.packet['topic'].casefold():
             preview['title_from_brief']=True
         digest=hashlib.sha256(json.dumps(preview,sort_keys=True).encode()).hexdigest()[:16]
@@ -754,7 +780,7 @@ class Run:
             index=change['beat']
             require(type(index)==int and 0<=index<len(s['beats']),'Invalid pickup index')
             beat=s['beats'][index]
-            if index==len(s['beats'])-1 and (change['text']!='Download the app from Play Store.' if s.get('discovery') and s['language']=='english' else s['app'].lower() not in change['text'].lower()):
+            if index==len(s['beats'])-1 and not valid_closing_line(s,change['text']):
                 continue
             require(.88<=change['speed']<=1.08,'Invalid speed')
             updated.append(dict(beat=index,before=beat['text'],after=change['text'],ids=beat['ids'],

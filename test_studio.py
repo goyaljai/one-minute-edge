@@ -5,6 +5,36 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_dense_explanation_cannot_be_accelerated(self):
+        explanation={'text':'Check each input before the formatter runs because the visible total can hide a different stored value entirely underneath.',
+                     'delivery':'explanation'}
+        self.assertEqual(worker.paced_speed(explanation,1.04,'english'),.9)
+        self.assertEqual(worker.paced_speed({'text':'Check the result now.','delivery':'explanation'},1.04,'english'),1.04)
+        self.assertEqual(worker.paced_speed({**explanation,'delivery':'question'},1.04,'english'),1.04)
+        self.assertEqual(worker.paced_speed(explanation,1.04,'hinglish'),1.04)
+
+    def test_discovery_closing_names_the_configured_app_in_both_languages(self):
+        english=worker.closing_invitation('Level up with Jai','english')
+        self.assertEqual(english['text'],
+                         'Want more content like this? Download Level up with Jai on Google Play.')
+        hinglish=worker.closing_invitation('Level up with Jai','hinglish')
+        self.assertIn('Level up with Jai',hinglish['text'])
+        self.assertIn('ऐसे और कंटेंट चाहिए?',hinglish['speech'])
+        self.assertIn('Level up with Jai',hinglish['speech'])
+        prompt=worker.role_prompt('writer',{'discovery':True,'language':'english',
+                                              'app':'Level up with Jai'}, {})
+        self.assertIn(english['text'],prompt)
+        revised=worker.role_prompt('editor',{'discovery':True,'language':'english',
+            'app':'Level up with Jai','_existing_closing':'Download the app from Play Store.'}, {})
+        self.assertIn('The required closing invitation is exactly "Download the app from Play Store."',revised)
+        self.assertNotIn(english['text'],revised)
+        self.assertTrue(media.valid_closing_line({'cta_policy':'more_content_v2',
+            'app':'Level up with Jai','language':'english'},english['text']))
+        self.assertFalse(media.valid_closing_line({'cta_policy':'more_content_v2',
+            'app':'Level up with Jai','language':'english'},'Download the app from Play Store.'))
+        self.assertTrue(media.valid_closing_line({'discovery':True,'app':'Level up with Jai',
+            'language':'english'},'Download the app from Play Store.'))
+
     def test_invitation_keeps_the_directors_question_in_either_layout(self):
         question='Can you explain the result?'
         self.assertEqual(worker.invitation_hook({'scene':{'invitation_hook':question}}),question)
@@ -366,8 +396,9 @@ class Contracts(unittest.TestCase):
         with patch.object(run,'agent',return_value={'approved':False}) as agent:
             run.check_feed(story)
             role,preview=agent.call_args.args
-            self.assertEqual(set(preview),{'title','opening','headline','label','prop','brief_headline'})
+            self.assertEqual(set(preview),{'title','opening','headline','label','prop','brief_headline','next_narration'})
             self.assertEqual(preview['brief_headline'],'A story about express trains')
+            self.assertEqual(preview['next_narration'],'The next beat reveals the answer.')
             self.assertNotIn('next_line',preview)
             self.assertNotIn('visible_action',preview)
             story['title']='Why did the express arrive last?'

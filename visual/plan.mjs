@@ -267,6 +267,7 @@ export const plan=z.object({
   scenes:z.array(scene).min(1).max(24),
   mascot:z.enum(['illustrated','rive']).default('illustrated'),
   reelStyle:z.literal('editorial').optional(),
+  depthStyle:z.boolean().optional(),
   theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(Object.keys(backdrops))}).optional(),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.scenes.every((s,i)=>(!s.openingFocus&&!s.openingPlate)||i===0&&p.height===1920),'Opening treatment is reserved for the first Reel shot')
