@@ -869,6 +869,16 @@ class Portal(unittest.TestCase):
         self.assertEqual(studio.read(studio.RUNS/blank.json['id']/'packet.json')['store_url'],'')
         self.assertEqual(studio.read(studio.RUNS/submit().json['id']/'packet.json')['store_url'],url)
 
+    def test_confirmed_rename_survives_save_and_is_scoped(self):
+        self.client.set_cookie('studio','test-token')
+        url='https://play.google.com/store/apps/details?id=example.lesson'
+        studio.write(self.data/'store-settings.json',dict(app='New Name',store_url=url,app_rename_confirmed=True))
+        result=self.client.post('/api/jobs',data=dict(topic='Demo',remember_store='on'),headers=self.h)
+        self.assertEqual(result.status_code,201)
+        self.assertTrue(studio.read(self.data/'store-settings.json')['app_rename_confirmed'])
+        result=self.client.post('/api/jobs',data=dict(topic='Demo',app='Different App',remember_store='on'),headers=self.h)
+        self.assertFalse(studio.read(self.data/'store-settings.json')['app_rename_confirmed'])
+
     def test_voice_selection(self):
         self.client.set_cookie('studio','test-token')
         data={'topic':'voice test','language':'hinglish','voice':'male'}
