@@ -28,6 +28,7 @@ class Contracts(unittest.TestCase):
         self.assertNotIn('required closing invitation',research)
         self.assertIn('required closing invitation',worker.role_prompt('writer',packet,{}))
         self.assertIn('first narrated beat on its own',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
+        self.assertIn('without an invented numerical surprise',worker.role_prompt('critic',packet,{}))
 
     def test_opening_plate_changes_only_opted_in_reel_prompts(self):
         packet={'language':'english','voice':'eric','visual':'reel','discovery':True,'opening_plate':True}
