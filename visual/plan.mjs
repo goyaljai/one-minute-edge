@@ -92,7 +92,8 @@ export function diversifyEvidenceSurfaces(input){
       continue;
     }
     if(index-lastStyled<2)continue;
-    if(measurementRows(d.labels)){
+    const comparedStates=[d.labels,d.before,d.after,d.final].filter(Boolean);
+    if(comparedStates.every(rows=>measurementRows(rows))){
       d.surface='metrics';lastStyled=index;continue;
     }
     const words=new Set([shot.title,...d.labels].join(' ').toLowerCase().match(/[a-z]+/g)??[]);

@@ -67,6 +67,8 @@ test('new Reel evidence boards gain spaced, semantic surfaces without changing o
   assert.equal(result.scenes[1].diagram.surface,undefined);
   assert.equal(result.scenes[2].diagram.surface,'receipt');
   assert.equal(input.scenes[0].diagram.surface,undefined);
+  input.scenes[0].diagram={type:'comparison',labels:['A: 12 ms','B: 14 ms'],after:['A: 12 ms','B: pending']};
+  assert.equal(diversifyEvidenceSurfaces(input).scenes[0].diagram.surface,undefined);
   assert.equal(diversifyEvidenceSurfaces(demo).scenes[0].diagram.surface,undefined);
 });
 test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
