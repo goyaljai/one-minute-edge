@@ -1443,6 +1443,29 @@ class Portal(unittest.TestCase):
         self.assertEqual(studio.read(again/'draft.json')['pickup_scenes'],story['beats'])
         self.assertEqual((again/'beat0.wav').read_bytes(),b'cached take')
 
+    def test_failed_visual_repair_can_pick_up_a_spoken_error_from_ancestor_recording(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        story=media.load(Path('pilot.json'))
+        story.update(voice='eric',language='english')
+        for name,value in [('story.json',story),('research.json',{'claims':story['claims']}),
+                           ('speech-check.json',{'verified':True}),
+                           ('narration-review.json',{'approved':True})]:
+            studio.write(path/name,value)
+        previous=studio.RUNS/('e'*32)
+        previous.mkdir()
+        studio.write(previous/'state.json',{'id':previous.name,'status':'needs_visual_review'})
+        (previous/'beat0.wav').write_bytes(b'first take')
+        (previous/'beat1.wav').write_bytes(b'second take')
+        studio.state(path,source=previous.name,status='failed')
+        response=self.client.post('/api/jobs/'+path.name+'/pickup',
+            json={'beat':1,'notes':'The word again implies an unseen prior event.'},headers=self.h)
+        self.assertEqual(response.status_code,201)
+        child=studio.RUNS/response.json['id']
+        self.assertEqual((child/'beat1.wav').read_bytes(),b'second take')
+        self.assertEqual(studio.read(child/'draft.json')['review']['defects'][0]['beat'],1)
+
     def test_material_audio_defect_queues_one_targeted_retry(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)

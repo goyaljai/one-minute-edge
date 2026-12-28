@@ -499,7 +499,7 @@ def action(id,action):
             if not all((p/name).is_file() for name in ('story.json','speech-check.json','research.json','narration-review.json')):abort(409)
             if read(p/'speech-check.json').get('verified') is not False or not read(p/'narration-review.json').get('approved'):abort(409)
             return queue_revision(p,info,recheck=True)
-        if action=='pickup' and info.get('visual') and info['status'] in ('approved','needs_visual_review','quality_blocked'):
+        if action=='pickup' and info.get('visual') and info['status'] in ('approved','needs_visual_review','quality_blocked','failed'):
             body=request.get_json(silent=True)
             if not isinstance(body,dict): abort(400)
             index=body.get('beat')
@@ -508,11 +508,14 @@ def action(id,action):
             if not all((p/name).is_file() for name in ('story.json','speech-check.json','research.json')):abort(409)
             if not 0<=index<len(read(p/'story.json')['beats']):abort(400)
             speech=read(p/'speech-check.json')
-            if info['status']=='quality_blocked':
+            if info['status'] in ('quality_blocked','failed'):
                 rejected=speech.get('verified') is False or (
                     (p/'critic-measured.json').is_file() and read(p/'critic-measured.json').get('approved') is False)
-                if (not rejected or not (p/'narration-review.json').is_file()
-                        or not read(p/'narration-review.json').get('approved') or not (p/f'beat{index}.wav').is_file()):
+                recording=recording_source(p,info)
+                if ((not rejected and speech.get('verified') is not True)
+                        or not (p/'narration-review.json').is_file()
+                        or not read(p/'narration-review.json').get('approved')
+                        or recording is None or not (recording/f'beat{index}.wav').is_file()):
                     abort(409)
             elif not speech.get('verified') or not (p/'review.json').is_file():abort(409)
             if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:abort(429)
