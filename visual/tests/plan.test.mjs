@@ -384,6 +384,17 @@ test('a flow label repair preserves the original reveal timing and validates the
   assert.equal(longer.scenes[0].diagram.steps[0].frame,6);
   assert.throws(()=>revise(base,[{shot:0,stepLabels:['A'.repeat(37),'Compare rates']}]));
 });
+test('a timed worksheet can keep every unanswered step neutral',()=>{
+  const base=structuredClone(demo);
+  base.scenes[0].diagram={type:'flow',labels:['Diagnose','Change','Verify'],steps:[
+    {label:'Diagnose',frame:10},{label:'Change',frame:30},{label:'Verify',frame:50}]};
+  const fixed=revise(base,[{shot:0,accents:['neutral','neutral','neutral']}]);
+  assert.deepEqual(fixed.scenes[0].diagram.accents,['neutral','neutral','neutral']);
+  assert.deepEqual(fixed.scenes[0].diagram.steps,base.scenes[0].diagram.steps);
+  assert.throws(()=>revise(base,[{shot:0,accents:['neutral','neutral']}]),/one accent per/);
+  const surfaced=revise(base,[{shot:0,surface:'document'}]);
+  assert.equal(surfaced.scenes[0].diagram.surface,'document');
+});
 test('a lost response follows the actual send and does not overwrite the saved record',()=>{
   const beat={text:'Send save lose',screen:'Transmission',label:'Status',camera_mode:'insert',prop:'phone',
     start_frame:30,end_frame:150,fps:30,

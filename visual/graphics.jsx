@@ -400,10 +400,11 @@ function DecisionDiagram({steps,accents}){
   </svg>;
 }
 
-function ProcessDiagram({steps,surface}){
+function ProcessDiagram({steps,surface,accents}){
   const frame=useCurrentFrame();
   if(frame<steps[0].frame)return null;
   const visible=steps.filter(step=>step.frame<=frame);
+  const stepFill=(index,fallback)=>accents?.[index]?surfaces[accents[index]]:fallback;
   if(surface==='console')return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect x="3" y="7" width="754" height="406" rx="22" fill="#102C3A" stroke="#688E93" strokeWidth="4"/>
     <path d="M3 64H757" stroke="#5C8288" strokeWidth="3"/>
@@ -415,9 +416,9 @@ function ProcessDiagram({steps,surface}){
       const active=i===visible.length-1;
       const progress=ease(frame,cue,cue+7);
       return <g key={i} opacity={progress} transform={`translate(0 ${8*(1-progress)})`}>
-        {active&&<rect x="25" y={y-43} width="710" height="82" rx="10" fill="#1A4551"/>}
+        {(active||accents?.[i])&&<rect x="25" y={y-43} width="710" height="82" rx="10" fill={stepFill(i,'#1A4551')}/>}
         <text x="54" y={y+8} fill={active?'#F5A77E':'#9AC8BD'} fontFamily="monospace" fontSize="32">›</text>
-        <text x="105" fill={active?paper:'#CEE0DB'} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
+        <text x="105" fill={accents?.[i]?ink:active?paper:'#CEE0DB'} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
           {lines.map((line,j)=><tspan key={j} x="105" y={y+(j-(lines.length-1)/2)*size*1.08+size*.32}>{line}</tspan>)}
         </text>
       </g>;
@@ -434,7 +435,7 @@ function ProcessDiagram({steps,surface}){
       const active=i===visible.length-1;
       const progress=ease(frame,cue,cue+8);
       return <g key={i} opacity={progress} transform={`translate(0 ${7*(1-progress)})`}>
-        {active&&<rect x="118" y={y-39} width="525" height="76" rx="13" fill="#FFE1CA"/>}
+        {(active||accents?.[i])&&<rect x="118" y={y-39} width="525" height="76" rx="13" fill={stepFill(i,'#FFE1CA')}/>}
         <circle cx="146" cy={y-1} r="19" fill={active?'#D26A3F':'#207A6B'}/>
         <text {...label} x="146" y={y+8} fontSize="25" fill={paper}>{i+1}</text>
         <text x="190" fill={ink} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
@@ -460,7 +461,7 @@ function ProcessDiagram({steps,surface}){
       const progress=ease(frame,cue,cue+8);
       return <g key={i} opacity={progress} transform={`translate(0 ${8*(1-progress)})`}>
         {i>0&&<path d={paired?`M${left-28} 207h25 m-10 -10 l10 10 -10 10`:`M380 ${top-25}v23 m-10 -10 l10 10 10-10`} fill="none" stroke="#9AC8BD" strokeWidth="4"/>}
-        <rect x={left} y={top} width={width} height={paired?184:102} rx="18" fill={active?'#F5A77E':'#DCEDE8'} stroke="#9AC8BD" strokeWidth="3"/>
+        <rect x={left} y={top} width={width} height={paired?184:102} rx="18" fill={stepFill(i,active?'#F5A77E':'#DCEDE8')} stroke="#9AC8BD" strokeWidth="3"/>
         <circle cx={paired?left+width/2:left+35} cy={paired?top+22:top+51} r="16" fill="#17665B"/>
         <text {...label} x={paired?left+width/2:left+35} y={paired?top+31:top+60} fontSize="20" fill={paper}>{i+1}</text>
         <text {...label} x={paired?left+width/2:left+72} textAnchor={paired?'middle':'start'} fontSize={size}>
@@ -481,7 +482,7 @@ function ProcessDiagram({steps,surface}){
       return <g key={i}>
         {i>0&&<path d={'M380 '+(y-gap+42)+' v'+(gap-88)+' m-10 -10 l10 10 10 -10'}
           stroke={green} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>}
-        <rect x="84" y={y-42} width="592" height="84" rx="22" fill={current?'#F5A77E':surfaces.mint}/>
+        <rect x="84" y={y-42} width="592" height="84" rx="22" fill={stepFill(i,current?'#F5A77E':surfaces.mint)}/>
         <g transform={'translate(0 '+(1-progress)*6+')'}>
           <circle cx="132" cy={y} r="24" fill={current?ink:green}/>
           <text {...label} x="132" y={y+10} fill={paper}>{i+1}</text>
@@ -503,7 +504,7 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false})
     </svg>;
   }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
-  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface}/>;
+  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;

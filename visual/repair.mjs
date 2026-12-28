@@ -76,7 +76,9 @@ export function revise(original, repairs) {
       delete diagram.cue;
     }
     if(fix.surface!==undefined){
-      if(diagram?.type!=='comparison')throw Error('Surface needs a comparison');
+      const process=diagram?.type==='flow'&&diagram.steps?.length>=2&&!diagram.branch&&
+        ['console','document','blueprint'].includes(fix.surface);
+      if(diagram?.type!=='comparison'&&!process)throw Error('Surface needs a comparison or timed process');
       if(diagram.icon&&fix.surface)delete diagram.icon;
       diagram.surface=fix.surface;
     }
@@ -107,7 +109,13 @@ export function revise(original, repairs) {
         continue;
       }
       if(diagram?.branch&&fix.accents)diagram.accents=fix.accents;
-      if(fix.labels||fix.after||fix.accents&&!diagram?.branch)throw Error('Use stepLabels for a timed process');
+      if(diagram?.steps&&!diagram.branch&&fix.accents!==undefined){
+        if(!Array.isArray(fix.accents)||fix.accents.length!==diagram.steps.length)
+          throw Error('Use one accent per timed process step');
+        diagram.accents=fix.accents;
+      }
+      if(fix.labels||fix.after||fix.accents&&!diagram?.steps&&!diagram?.branch)
+        throw Error('Use stepLabels for a timed process');
       continue;
     }
     if(fix.controlDisabled!==undefined){

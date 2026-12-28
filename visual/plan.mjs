@@ -233,6 +233,8 @@ export const scene=z.object({
     ctx.addIssue({code:'custom',message:'The setup must precede the first process step'});
   if(s.diagram?.branch&&steps?.length!==3)ctx.addIssue({code:'custom',message:'A decision requires a question and two outcomes'});
   if(s.diagram?.branch&&s.diagram.accents&&s.diagram.accents.length!==2)ctx.addIssue({code:'custom',message:'A decision needs one color per outcome'});
+  if(steps&&!s.diagram.branch&&s.diagram.accents&&s.diagram.accents.length!==steps.length)
+    ctx.addIssue({code:'custom',message:'A timed process needs one color per step'});
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
