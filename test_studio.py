@@ -40,6 +40,27 @@ class Contracts(unittest.TestCase):
             plan=json.loads((path/'plan-repaired.json').read_text())
             self.assertEqual(plan['scenes'][1]['title'],'The frame still turns')
 
+    def test_invalid_heading_cue_does_not_discard_a_valid_actor_repair(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            original=json.loads(Path('visual/presets/drone-plan.json').read_text())
+            scene=original['scenes'][1]
+            scene['diagram']={'type':'rotors','labels':['Sensor','Controller'],
+                              'flight':'tilt','afterFlight':'roll','lowSide':'right',
+                              'cue':70,'levelCue':100}
+            scene['words']=[{'text':'Sensor','start':0,'end':.2},
+                            {'text':'Controller','start':1,'end':1.2},
+                            {'text':'adjusts','start':2,'end':2.2}]
+            (path/'plan.json').write_text(json.dumps(original))
+            accepted,rejected=worker.apply_valid_visual_repairs(path,[
+                {'shot':1,'labels':['Sensor','Controller'],'labelWord':1,'switchWord':2},
+                {'shot':2,'finalTitle':'Result','finalTitleWord':0}])
+            self.assertEqual([item['shot'] for item in accepted],[1])
+            self.assertEqual([item['shot'] for item in rejected],[2])
+            diagram=json.loads((path/'plan-repaired.json').read_text())['scenes'][1]['diagram']
+            self.assertEqual(diagram['labelCue'],30)
+            self.assertEqual(diagram['cue'],60)
+
     def test_timed_card_states_fail_before_render_when_cues_reorder(self):
         beat={'start_frame':0,'end_frame':90,
               'words':[{'text':word,'start':index*.5,'end':index*.5+.2}

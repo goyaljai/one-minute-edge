@@ -1602,7 +1602,7 @@ class Run:
         plan=read(p/'plan.json')
         if self.info.get('visual_retry_id'):
             role+=f"-resume{self.info['visual_retry_id']}"
-        request={'request':'Compare every prior finding with the CURRENT Remotion plan first. A shared renderer or timing fix may already have resolved it; return repairs: [] only when the actual plan now shows the correct physical state. Otherwise correct every concrete remaining finding. Return repairs, an array of objects with zero-based shot and only the fields that must change. Choose fields by diagram type: comparison diagrams use labels, after, accents, afterAccents and changeWord; rotor diagrams use flight, afterFlight, lowSide and switchWord for a physical motion defect. Rows, colors and headings alone do not change a rotor drawing. Optionally use final (last row state) and finalWord for separate comparison events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use only supported claims.',
+        request={'request':'Compare every prior finding with the CURRENT Remotion plan first. A shared renderer or timing fix may already have resolved it; return repairs: [] only when the actual plan now shows the correct physical state. Otherwise correct every concrete remaining finding. Return repairs, an array of objects with zero-based shot and only the fields that must change. Choose fields by diagram type: comparison diagrams use labels, after, accents, afterAccents and changeWord; rotor diagrams use flight, afterFlight, lowSide and switchWord for a physical motion defect. For a sensor-to-actor handoff, use labels and labelWord at the actor’s name, then switchWord at its later physical action; afterTitle and titleWord can change the shot heading at the same actor cue. Rows, colors and headings alone do not change a rotor drawing. Optionally use final (last row state) and finalWord for separate comparison events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use only supported claims.',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
         if (p/'visual-feedback.json').is_file():
             request['instruction']='Do not regress an earlier fix. For comparison cards, audit the full row and color sequence. For physical rotor scenes, repair the aircraft state itself; a heading-only patch cannot fix a wrong diagram. Omit titleWord unless the finding identifies a faulty headline cue. A question and its answer are different events. Preserve the exact existing titleCue frame when revising rows or units.'
@@ -1662,7 +1662,11 @@ class Run:
             result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(normalize_visual_repairs(response['repairs'])).encode(),cwd=ROOT,capture_output=True,timeout=20)
             if not result.returncode: break
             warning=result.stderr.decode(errors='replace')[:1800]
-            if attempt==2: raise ValueError(warning)
+            if attempt==2:
+                accepted,rejected=apply_valid_visual_repairs(p,response['repairs'])
+                write(p/'visual-repair-rejected.json',rejected)
+                if accepted: break
+                raise ValueError(warning)
             request.update(previous=response['repairs'],validation_error=warning)
     def repair_editorial(self,review):
         """Review one targeted new cut against the original, preserving its voice and evidence."""

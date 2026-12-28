@@ -76,7 +76,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
   const rise=phase==='lift'?54*ease(frame,start,start+35):
     phase==='boost'?30*ease(frame,start,start+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
-  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':proposedBalance?'Opposing pairs':phase==='boost'?'Equal lift • same tilt':phase==='controller'?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[changed?1:0];
+  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':proposedBalance?'Opposing pairs':phase==='boost'?'Equal lift • same tilt':phase==='controller'?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[frame>=(diagram.labelCue??diagram.cue??durationInFrames)&&diagram.afterFlight?1:0];
   return <svg width="100%" height="100%" viewBox={focus?"130 0 500 420":"0 0 760 420"} aria-label={caption}>
     <defs><linearGradient id="flight-surface" x2="0" y2="1"><stop stopColor="#244550"/><stop offset="1" stopColor="#102934"/></linearGradient></defs>
     {!focus&&<g><rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>

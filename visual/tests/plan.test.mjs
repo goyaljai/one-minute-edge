@@ -853,3 +853,17 @@ test('measured controller words stage low-side acceleration before high-side slo
   assert.ok(at(41).left-at(40).left>10);
   assert.ok(at(41).right-at(40).right<10);
 });
+
+test('a named actor can take the stage before its physical action begins',()=>{
+  const source=structuredClone(demo);
+  const scene=source.scenes[0];
+  scene.diagram={type:'rotors',labels:['Sensor','Controller'],flight:'tilt',
+    afterFlight:'roll',lowSide:'right',cue:60,levelCue:110};
+  scene.words=[{text:'Sensor',start:0,end:.3},{text:'Controller',start:1,end:1.3},
+    {text:'adjusts',start:2,end:2.3}];
+  const changed=revise(source,[{shot:0,labelWord:1,switchWord:2}]);
+  assert.equal(changed.scenes[0].diagram.labelCue,30);
+  assert.equal(changed.scenes[0].diagram.cue,60);
+  assert.throws(()=>revise(source,[{shot:0,labelWord:2,switchWord:1}]),
+    /stage label must precede/);
+});

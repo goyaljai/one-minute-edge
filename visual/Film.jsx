@@ -143,14 +143,20 @@ function DownloadInvitation({invitation,portrait}){
     <div style={{fontSize:portrait?71:42,lineHeight:1.05,letterSpacing:'-0.025em',overflowWrap:'anywhere',
       opacity:appEnter,transform:'translateY('+(1-appEnter)*11+'px)'}}>{invitation.app}</div>
     <div style={{width:'100%',height:portrait?9:6,borderRadius:8,background:'#F5A77E'}}/>
-    <div style={{fontSize:portrait?42:26,lineHeight:1.15,maxWidth:portrait?710:500}}>
-      {invitation.url?
-        invitation.language==='hinglish'?'Google Play se download ke liye scan karein':'Scan to download on Google Play':
-        invitation.language==='hinglish'?'Google Play par yeh naam search karein':'Search this name on Google Play'}
+    <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:portrait?18:12,
+      width:'100%',boxSizing:'border-box',padding:portrait?'21px 24px':'15px 18px',borderRadius:portrait?24:18,
+      background:'#173D35',color:paper,fontSize:portrait?40:25,lineHeight:1.15,
+      opacity:appEnter,transform:'translateY('+(1-appEnter)*9+'px)'}}>
+      <svg width={portrait?37:27} height={portrait?37:27} viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" aria-hidden="true">
+        <circle cx="17" cy="17" r="11"/><path d="m26 26 10 10"/>
+      </svg>
+      {invitation.language==='hinglish'?'Google Play par yeh naam search karein':'Search this name on Google Play'}
     </div>
-    {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?12:8,opacity:codeEnter}}>
-      <ListingCode url={invitation.url} size={portrait?320:190}/>
-      <div style={{fontSize:portrait?28:18,color:'#397365'}}>Or scan with another device</div>
+    {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?9:6,opacity:codeEnter}}>
+      <ListingCode url={invitation.url} size={portrait?245:145}/>
+      <div style={{fontSize:portrait?26:17,color:'#397365'}}>
+        {invitation.language==='hinglish'?'Ya doosre device se scan karein':'Or scan from another device'}
+      </div>
     </div>}
   </div>
   const action=invitation.language==='hinglish'?'Download karo':'Download';

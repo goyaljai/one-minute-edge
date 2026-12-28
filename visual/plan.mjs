@@ -255,6 +255,7 @@ const diagram = z.object({
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics','device','blueprint']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
+  labelCue:z.number().int().nonnegative().optional(),
   reference:z.object({kind:z.literal('horizon-drift'),compareCue:z.number().int().nonnegative(),
     horizonCue:z.number().int().nonnegative(),levelCue:z.number().int().nonnegative()}).optional(),
   subjectFlight:z.literal('coast').optional(),
@@ -314,6 +315,9 @@ export const scene=z.object({
   }
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
+  if(s.diagram?.labelCue!==undefined&&(!s.diagram.afterFlight||s.diagram.labels.length!==2||
+    s.diagram.labelCue>s.diagram.cue))
+    ctx.addIssue({code:'custom',message:'A flight stage label must precede its physical change'});
   if(['tilt','boost'].includes(s.diagram?.flight)||['tilt','boost'].includes(s.diagram?.afterFlight)){
     if(!s.diagram.lowSide)ctx.addIssue({code:'custom',message:'A held tilt or boost needs the dipped side'});
   }
