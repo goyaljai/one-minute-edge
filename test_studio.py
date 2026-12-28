@@ -17,6 +17,14 @@ class Contracts(unittest.TestCase):
         self.assertEqual(worker.spoken_visual_defects(review,story),[review['spoken_defects'][0]])
         self.assertEqual(worker.spoken_visual_defects({'findings':[]},story),[])
 
+    def test_voice_pickup_renders_one_final_cut_without_a_unused_preview(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            self.assertEqual(worker.visual_render_modes({}, path,1200),('preview','final'))
+            (path/'draft.json').write_text(json.dumps({'audio_retry':True}))
+            self.assertEqual(worker.visual_render_modes({}, path,1200),('final',))
+            self.assertEqual(worker.visual_render_modes({}, path,300),('final',))
+
     def test_visual_agent_shorthand_is_canonicalized_without_changing_claims(self):
         repairs=[{'shot':0,'posterObject':'chat','posterClue':['Policy: 14 days','Bot: 30 days'],'clueWord':7},
                  {'shot':1,'surface':'document'}]

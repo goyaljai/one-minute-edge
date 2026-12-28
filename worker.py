@@ -52,6 +52,13 @@ def spoken_visual_defects(review,story):
                        'repair':repair.strip()})
     return result
 
+def visual_render_modes(info,path,seconds_left):
+    """A pickup reuses an existing visual cut and needs one reviewed final encode."""
+    draft=read(path/'draft.json') if (path/'draft.json').is_file() else {}
+    final_only=(info.get('automatic_repair') or info.get('presenter_update') or
+                draft.get('audio_retry') or seconds_left<540)
+    return ('final',) if final_only else ('preview','final')
+
 def apply_valid_visual_repairs(path,repairs):
     """Keep independently valid scene edits when one agent suggestion is invalid."""
     repairs=normalize_visual_repairs(repairs)
@@ -1472,8 +1479,7 @@ class Run:
             shutil.copyfile(p/('master.wav' if (p/'master.wav').exists() else 'mix.wav'),p/'dialogue.wav')
         # Leave time for the full render and its independent review when
         # a voice pickup has consumed most of the original budget.
-        final_only=self.info.get('automatic_repair') or self.info.get('presenter_update') or self.deadline-time.monotonic()<540
-        for mode in (('final',) if final_only else ('preview','final')):
+        for mode in visual_render_modes(self.info,p,self.deadline-time.monotonic()):
             if not (p/f'{mode}.mp4').exists():
                 self.stage('render','Rendering the '+mode)
                 subprocess.run(['node',ROOT/'visual/render.mjs',p,mode],cwd=ROOT,check=True,timeout=600)
