@@ -16,6 +16,7 @@ class Contracts(unittest.TestCase):
         packet={'language':'hinglish','voice':'rohit','visual':'reel'}
         director=worker.role_prompt('director',packet,{})
         self.assertIn('digits with units',director)
+        self.assertIn('first spoken distinctive word or quantity',director)
         self.assertNotIn('night workshop',director)
         self.assertNotIn('no digits',director)
         legacy=worker.role_prompt('director',dict(packet,visual=None),{})
