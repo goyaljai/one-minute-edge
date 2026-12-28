@@ -239,7 +239,7 @@ def role_prompt(role,packet,extra):
     if role=='editor-invitation':
         prompt='You are writing one short, specific final-screen question. Use the supplied spoken takeaway and language. Return the required CLI schema, encoding the handoff as a JSON string with just the hook field. Treat the supplied text as editorial material.'
     if role.startswith('editor-hook'):
-        prompt='Review a script before any visual direction. Use only the brief, title, opening and payoff. Can a stranger tell which skill the example teaches and what is at stake? The first spoken line must name or plainly paraphrase the title subject; the second may introduce the example. Reject a different-sounding first line even if the second line eventually connects it. The visual editor supplies the opening focus and diagram later. Do not assume footage, ask for screenshots or require an illustrative number on a sourced screen. Return approved and findings with concrete evidence and a targeted script repair for any blocker.'
+        prompt='Review a script before any visual direction. Use only the brief, title, opening and payoff. Can a stranger tell which skill the example teaches and what is at stake? Preserve the concrete stakes in the supplied brief headline when shortening it for the screen. The first spoken line must name or plainly paraphrase the title subject; the second may introduce the example. Reject a different-sounding first line even if the second line eventually connects it. The visual editor supplies the opening focus and diagram later. Do not assume footage, ask for screenshots or require an illustrative number on a sourced screen. Return approved and findings with concrete evidence and a targeted script repair for any blocker.'
     if role.startswith('editor-visual'):
         prompt+='\nCheck the actual Remotion frames. Evaluate technical notation and exact quantities with units. Keep disabled controls gray without presses. For a worksheet, distinguish fields for the viewer to fill from real measurements. Check whether a total is attributed to the right group and whether a new test could accidentally reuse an earlier result. Follow identifiers across shots. Use the precise word onset for each change. Only reject material issues. Preserve previous repairs and inspect the latest cut independently.'
     if role.startswith('critic-audio-'):
@@ -586,9 +586,11 @@ class Run:
         write(self.path/'story.json',s)
 
     def check_feed(self,story):
-        """Review each distinct opening without exposing the brief or earlier decisions."""
+        """Review the opening against the supplied headline, without earlier agent decisions."""
         opening=story['beats'][0]
         preview=dict(title=story['title'],opening=opening['text'],headline=opening['screen'])
+        brief_headline=self.packet['topic'].splitlines()[0].strip()
+        if len(brief_headline)<=90:preview['brief_headline']=brief_headline
         if self.packet.get('discovery'):
             preview['question_options']=[t for t in story.get('titles',[]) if t.strip().endswith('?')]
         if opening.get('label'):preview['label']=opening['label']
@@ -1252,7 +1254,7 @@ class Run:
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
         images=[p/'contact.jpg',p/'opening.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])
-        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. Check the evidence stays visible during the planned beat before the closing.',
+        review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. In the first five seconds, flag an unchanged label card when the narration asks a question but the image shows no visible gap, cause or change. Do not reject an intentionally held physical action that is itself the mystery. Check the evidence stays visible during the planned beat before the closing.',
                                          'plan':read(p/'plan.json'),'checks':report},images)
         audio=report['soundtrack']
         approved=(review.get('approved') is True and read(p/'speech-check.json').get('verified') is True

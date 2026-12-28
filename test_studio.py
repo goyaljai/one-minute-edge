@@ -340,7 +340,8 @@ class Contracts(unittest.TestCase):
         with patch.object(run,'agent',return_value={'approved':False}) as agent:
             run.check_feed(story)
             role,preview=agent.call_args.args
-            self.assertEqual(set(preview),{'title','opening','headline','label','prop'})
+            self.assertEqual(set(preview),{'title','opening','headline','label','prop','brief_headline'})
+            self.assertEqual(preview['brief_headline'],'A story about express trains')
             self.assertNotIn('next_line',preview)
             self.assertNotIn('visible_action',preview)
             story['title']='Why did the express arrive last?'
