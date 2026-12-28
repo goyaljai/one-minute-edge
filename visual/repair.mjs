@@ -1,6 +1,6 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {plan} from './plan.mjs';
+import {plan,normalizeWorksheets} from './plan.mjs';
 
 export function revise(original, repairs) {
   const revised=plan.parse(original);
@@ -162,7 +162,7 @@ export function revise(original, repairs) {
     // Emphasis pulses on a comparison can follow its outcome. Only a control has presses.
     if(diagram.control&&outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
   }
-  const result=plan.parse(revised);
+  const result=normalizeWorksheets(revised);
   if(JSON.stringify(plan.parse(original))===JSON.stringify(result))throw Error('No meaningful edits');
   return result;
 }

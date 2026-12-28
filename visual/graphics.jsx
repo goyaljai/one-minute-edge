@@ -4,6 +4,7 @@ import {transmissionAt,comparisonAccents,comparisonFallbackAccent,incompleteComp
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
+const markers={blue:'#2F679A',gold:'#806010',red:'#A23F31',green:'#257342',mint:'#177565',yellow:'#806010',neutral:ink};
 const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
 const label={fontFamily:'Nunito, Arial',fontSize:28,fontWeight:800,fill:ink,textAnchor:'middle'};
 
@@ -400,11 +401,15 @@ function DecisionDiagram({steps,accents}){
   </svg>;
 }
 
-function ProcessDiagram({steps,surface,accents}){
+function ProcessDiagram({steps,surface,accents,purpose}){
   const frame=useCurrentFrame();
   if(frame<steps[0].frame)return null;
-  const visible=steps.filter(step=>step.frame<=frame);
-  const stepFill=(index,fallback)=>accents?.[index]?surfaces[accents[index]]:fallback;
+  const worksheet=purpose==='worksheet'||steps.every(step=>step.label.includes('?'));
+  const tones=worksheet?steps.map(()=>'neutral'):accents;
+  const visible=steps.filter(step=>step.frame<=frame).map(step=>worksheet?{
+    ...step,label:step.label.replace(/\s*(?:_{2,}|\.{3,}|…+)\s*$/u,'').trim()}:step);
+  const stepFill=(index,fallback)=>tones?.[index]?surfaces[tones[index]]:fallback;
+  const stepMarker=(index,fallback)=>tones?.[index]?markers[tones[index]]:fallback;
   if(surface==='console')return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect x="3" y="7" width="754" height="406" rx="22" fill="#102C3A" stroke="#688E93" strokeWidth="4"/>
     <path d="M3 64H757" stroke="#5C8288" strokeWidth="3"/>
@@ -416,9 +421,9 @@ function ProcessDiagram({steps,surface,accents}){
       const active=i===visible.length-1;
       const progress=ease(frame,cue,cue+7);
       return <g key={i} opacity={progress} transform={`translate(0 ${8*(1-progress)})`}>
-        {(active||accents?.[i])&&<rect x="25" y={y-43} width="710" height="82" rx="10" fill={stepFill(i,'#1A4551')}/>}
-        <text x="54" y={y+8} fill={active?'#F5A77E':'#9AC8BD'} fontFamily="monospace" fontSize="32">›</text>
-        <text x="105" fill={accents?.[i]?ink:active?paper:'#CEE0DB'} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
+        {(active||tones?.[i])&&<rect x="25" y={y-43} width="710" height="82" rx="10" fill={stepFill(i,'#1A4551')}/>}
+        <text x="54" y={y+8} fill={stepMarker(i,active?'#F5A77E':'#9AC8BD')} fontFamily="monospace" fontSize="32">›</text>
+        <text x="105" fill={tones?.[i]?ink:active?paper:'#CEE0DB'} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
           {lines.map((line,j)=><tspan key={j} x="105" y={y+(j-(lines.length-1)/2)*size*1.08+size*.32}>{line}</tspan>)}
         </text>
       </g>;
@@ -435,8 +440,8 @@ function ProcessDiagram({steps,surface,accents}){
       const active=i===visible.length-1;
       const progress=ease(frame,cue,cue+8);
       return <g key={i} opacity={progress} transform={`translate(0 ${7*(1-progress)})`}>
-        {(active||accents?.[i])&&<rect x="118" y={y-39} width="525" height="76" rx="13" fill={stepFill(i,'#FFE1CA')}/>}
-        <circle cx="146" cy={y-1} r="19" fill={active?'#D26A3F':'#207A6B'}/>
+        {(active||tones?.[i])&&<rect x="118" y={y-39} width="525" height="76" rx="13" fill={stepFill(i,'#FFE1CA')}/>}
+        <circle cx="146" cy={y-1} r="19" fill={stepMarker(i,active?'#D26A3F':'#207A6B')}/>
         <text {...label} x="146" y={y+8} fontSize="25" fill={paper}>{i+1}</text>
         <text x="190" fill={ink} fontFamily="Nunito, Arial" fontWeight="800" fontSize={size}>
           {lines.map((line,j)=><tspan key={j} x="190" y={y+(j-(lines.length-1)/2)*size*1.08+size*.32}>{line}</tspan>)}
@@ -462,7 +467,7 @@ function ProcessDiagram({steps,surface,accents}){
       return <g key={i} opacity={progress} transform={`translate(0 ${8*(1-progress)})`}>
         {i>0&&<path d={paired?`M${left-28} 207h25 m-10 -10 l10 10 -10 10`:`M380 ${top-25}v23 m-10 -10 l10 10 10-10`} fill="none" stroke="#9AC8BD" strokeWidth="4"/>}
         <rect x={left} y={top} width={width} height={paired?184:102} rx="18" fill={stepFill(i,active?'#F5A77E':'#DCEDE8')} stroke="#9AC8BD" strokeWidth="3"/>
-        <circle cx={paired?left+width/2:left+35} cy={paired?top+22:top+51} r="16" fill="#17665B"/>
+        <circle cx={paired?left+width/2:left+35} cy={paired?top+22:top+51} r="16" fill={stepMarker(i,'#17665B')}/>
         <text {...label} x={paired?left+width/2:left+35} y={paired?top+31:top+60} fontSize="20" fill={paper}>{i+1}</text>
         <text {...label} x={paired?left+width/2:left+72} textAnchor={paired?'middle':'start'} fontSize={size}>
           {lines.map((line,j)=><tspan key={j} x={paired?left+width/2:left+72} y={(paired?top+103:top+51)+(j-(lines.length-1)/2)*size*1.05+size*.3}>{line}</tspan>)}
@@ -481,10 +486,10 @@ function ProcessDiagram({steps,surface,accents}){
       const progress=ease(frame,cue,cue+8);
       return <g key={i}>
         {i>0&&<path d={'M380 '+(y-gap+42)+' v'+(gap-88)+' m-10 -10 l10 10 10 -10'}
-          stroke={green} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>}
+          stroke={worksheet?ink:green} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>}
         <rect x="84" y={y-42} width="592" height="84" rx="22" fill={stepFill(i,current?'#F5A77E':surfaces.mint)}/>
         <g transform={'translate(0 '+(1-progress)*6+')'}>
-          <circle cx="132" cy={y} r="24" fill={current?ink:green}/>
+          <circle cx="132" cy={y} r="24" fill={stepMarker(i,current?ink:green)}/>
           <text {...label} x="132" y={y+10} fill={paper}>{i+1}</text>
           <StepLabel name={name} y={y}/>
         </g>
@@ -504,7 +509,7 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false})
     </svg>;
   }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
-  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents}/>;
+  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents} purpose={diagram.purpose}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;

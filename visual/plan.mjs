@@ -138,6 +138,21 @@ export function diversifyProcessSurfaces(input){
   }
   return plan.parse(result);
 }
+export function normalizeWorksheets(input){
+  const result=plan.parse(input);
+  for(const shot of result.scenes){
+    const diagram=shot.diagram;
+    if(diagram?.type!=='flow'||!diagram.steps||diagram.branch)continue;
+    const unanswered=diagram.purpose==='worksheet'||diagram.steps.every(step=>step.label.includes('?'));
+    if(!unanswered)continue;
+    diagram.purpose='worksheet';
+    diagram.steps=diagram.steps.map(step=>({...step,
+      label:step.label.replace(/\s*(?:_{2,}|\.{3,}|…+)\s*$/u,'').trim()}));
+    diagram.labels=diagram.steps.map(step=>step.label);
+    diagram.accents=diagram.steps.map(()=>'neutral');
+  }
+  return plan.parse(result);
+}
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
 const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({
@@ -163,6 +178,7 @@ const diagram = z.object({
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
     replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative()})).min(2).max(3).optional(),
+  purpose:z.literal('worksheet').optional(),
   setup:z.object({label:brief.max(36),frame:z.number().int().nonnegative()}).optional(),
   branch:z.boolean().optional(),
   presses:z.array(z.number().int().nonnegative()).max(3).optional(),
@@ -235,6 +251,9 @@ export const scene=z.object({
   if(s.diagram?.branch&&s.diagram.accents&&s.diagram.accents.length!==2)ctx.addIssue({code:'custom',message:'A decision needs one color per outcome'});
   if(steps&&!s.diagram.branch&&s.diagram.accents&&s.diagram.accents.length!==steps.length)
     ctx.addIssue({code:'custom',message:'A timed process needs one color per step'});
+  if(s.diagram?.purpose==='worksheet'&&(!steps||s.diagram.type!=='flow'||s.diagram.branch||
+    s.diagram.accents?.some(color=>color!=='neutral')||steps.some(step=>/_{2,}|\.{3,}|…+/u.test(step.label))))
+    ctx.addIssue({code:'custom',message:'An unanswered worksheet needs neutral prompts without filler'});
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});

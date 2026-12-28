@@ -619,6 +619,13 @@ class Contracts(unittest.TestCase):
         media.validate(self.story)
         beat.update(label='4 jobs')
         with self.assertRaisesRegex(ValueError,'unsupported screen numbers'): media.validate(self.story)
+    def test_director_cannot_erase_approved_screen_or_label(self):
+        approved={'screen':'Can AI code overcharge?','label':'AI code review'}
+        self.assertEqual(worker.required_shot_text({'screen':'','label':''},approved),
+                         ('Can AI code overcharge?','AI code review'))
+        self.assertEqual(worker.required_shot_text({'screen':'New view','label':'Evidence'},approved),
+                         ('New view','Evidence'))
+
     def test_director_recovers_unverified_transition_label_without_losing_board(self):
         original=copy.deepcopy(self.story['beats'])
         beat=self.story['beats'][0]

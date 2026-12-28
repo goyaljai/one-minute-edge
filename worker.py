@@ -39,6 +39,11 @@ def score(report):
     require(set(ratings)==set(CRITERIA) and all(type(x)==int and 1<=x<=5 for x in ratings.values()),'Incomplete scorecard')
     return sum(ratings[k]*v for k,v in CRITERIA.items())/100
 
+def required_shot_text(shot,approved_beat):
+    """A visual director may omit a caption, but cannot erase approved copy."""
+    return (shot.get('screen') or approved_beat['screen'],
+            shot.get('label') or approved_beat['label'])
+
 def validate_title(story, question=False):
     title=story['title']
     require(len(story['titles'])==3 and title in story['titles'],'Invalid title options')
@@ -1110,7 +1115,9 @@ class Run:
         for b,shot,prop in zip(timed,shots,props):
             if prop is None and shot.get('camera_mode')=='presenter':
                 prop='none'
-            b.update(screen=shot['screen'],label=shot['label'],prop=prop,direction=shot)
+            screen,label=required_shot_text(shot,b)
+            shot.update(screen=screen,label=label)
+            b.update(screen=screen,label=label,prop=prop,direction=shot)
             if b is timed[-1] and s['app'].lower() not in b['screen'].lower():
                 b['screen']=s['app']
                 shot['screen']=b['screen']
@@ -1126,8 +1133,9 @@ class Run:
                 'request':'Return the same shots correcting only invalid headlines or labels, including scene.after_screen, scene.after_label and scene.layer_label. Retain camera, props, rows, steps and timing. Use numeric digits in headlines and labels only when supported by the linked claim text. Check every shot.'})
             revised=correction['shots']
             require(len(revised)==len(timed),'Incomplete director repair')
-            for beat,shot in zip(timed,revised):
-                beat.update(screen=shot['screen'],label=shot['label'])
+            for beat,shot,approved in zip(timed,revised,original):
+                screen,label=required_shot_text(shot,approved)
+                beat.update(screen=screen,label=label)
                 beat['direction'].update(screen=beat['screen'],label=beat['label'])
                 for key in ('after_screen','after_label','layer_label'):
                     if key in shot.get('scene',{}) and key in beat.get('scene',{}):
@@ -1385,7 +1393,7 @@ class Run:
         request['decision']='For three timed steps with a condition followed by two mutually exclusive outcomes, set branch:true. Use stepLabels for the question and two possible answers. Use accents for the two outcomes, with matching colors for equivalent states. Preserve the original word timings unless a cue is wrong.'
         if plan['height']==1920:
             request['opening']='For shot 0 use openingFocus, up to 34 characters of Roman script above the title. Show the skill or decision the viewer will learn. Use the supplied brief, actual lesson and language. Keep the title, words and recorded cues intact. This also gives Bit a larger opening reaction.'
-            request['surfaces']='For a two-row comparison without a route or control, use surface: document for a written claim, receipt for a price, timeline for events, console for code or logs, metrics for measurements, device for app behavior, blueprint for a mechanism or architecture. For a timed flow, document, console and blueprint are also available. For a chart use one label and one value with its unit per row. Use the same units and preserve approximation signs. A timed flow accepts accents with one color per step; set every unanswered worksheet prompt to neutral so earlier prompts stay neutral as later prompts appear. A branch decision instead uses two outcome accents. Show red for a failure and mint for confirmed success. Use stepWords to retime flow steps in speaking order.'
+            request['surfaces']='For a two-row comparison without a route or control, use surface: document for a written claim, receipt for a price, timeline for events, console for code or logs, metrics for measurements, device for app behavior, blueprint for a mechanism or architecture. For a timed flow, document, console and blueprint are also available. For a chart use one label and one value with its unit per row. Use the same units and preserve approximation signs. A timed worksheet uses short questions ending in ? without underscore or ellipsis filler; the renderer keeps every unanswered step neutral automatically. A branch decision instead uses two outcome accents. Show red for a failure and mint for confirmed success. Use stepWords to retime flow steps in speaking order.'
         request['narration']=[b['text'] for b in read(p/'story.json')['beats']]
         request['closing']='When changing the final question use invitation: {hook: "..."}, up to 44 characters. This is the only heading displayed above the invitation. Keep the app descriptor and the spoken benefit.'
         if any(s.get('diagram',{}).get('route') for s in plan['scenes']):

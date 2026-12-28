@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
@@ -394,6 +394,19 @@ test('a timed worksheet can keep every unanswered step neutral',()=>{
   assert.throws(()=>revise(base,[{shot:0,accents:['neutral','neutral']}]),/one accent per/);
   const surfaced=revise(base,[{shot:0,surface:'document'}]);
   assert.equal(surfaced.scenes[0].diagram.surface,'document');
+});
+test('question-only flows become neutral worksheets without filler',()=>{
+  const base=structuredClone(demo);
+  base.scenes[0].diagram={type:'flow',labels:['What failed? _____','What changed? _____'],steps:[
+    {label:'What failed? _____',frame:10},{label:'What changed? _____',frame:30}]};
+  const worksheet=normalizeWorksheets(base);
+  assert.equal(worksheet.scenes[0].diagram.purpose,'worksheet');
+  assert.deepEqual(worksheet.scenes[0].diagram.labels,['What failed?','What changed?']);
+  assert.deepEqual(worksheet.scenes[0].diagram.accents,['neutral','neutral']);
+  assert.throws(()=>plan.parse({...worksheet,scenes:[{...worksheet.scenes[0],diagram:{
+    ...worksheet.scenes[0].diagram,accents:['green','neutral']}}]}),/neutral prompts/);
+  base.scenes[0].diagram.steps[1].label='Show the result';
+  assert.equal(normalizeWorksheets(base).scenes[0].diagram.purpose,undefined);
 });
 test('a lost response follows the actual send and does not overwrite the saved record',()=>{
   const beat={text:'Send save lose',screen:'Transmission',label:'Status',camera_mode:'insert',prop:'phone',
