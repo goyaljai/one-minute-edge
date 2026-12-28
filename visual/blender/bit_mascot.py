@@ -308,9 +308,12 @@ def pose(root, head, arms, mouth, smile, celebration_smile, action, frame, mouth
         head.rotation_euler[2] = -.08 * reach
     elif action == 'point_up':
         reach = ease(2, 15) * (1 - ease(32, 47))
-        # Portrait diagrams sit above Bit. Aim the hand and gaze towards that
-        # actual screen area instead of pointing horizontally into empty room.
+        # Bring the forearm in front of the visor and aim the fingertip toward
+        # the diagram above screen right. The older arm stayed behind the head.
         arms['right']['shoulder'].rotation_euler[1] = -.48 - 1.35 * reach
+        arms['right']['shoulder'].location.x = .70 + .25 * reach
+        arms['right']['shoulder'].location.y = -.30 * reach
+        arms['right']['shoulder'].location.z = 1.30 + .12 * reach
         arms['right']['elbow'].rotation_euler[1] = -.20 * reach
         arms['right']['pointer'].hide_render = reach < .20
         arms['right']['open_palm'].hide_render = reach >= .20
@@ -318,6 +321,7 @@ def pose(root, head, arms, mouth, smile, celebration_smile, action, frame, mouth
             finger.hide_render = reach >= .20
         head.rotation_euler[1] = -.13 * reach
         head.rotation_euler[2] = -.06 * reach
+        head.rotation_euler[0] -= .09 * reach
     elif action == 'think':
         arrival = ease(3, 21)
         arms['right']['shoulder'].rotation_euler[1] = -.48 - .53 * arrival

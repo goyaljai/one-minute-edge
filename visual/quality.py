@@ -92,6 +92,7 @@ def inspect(folder, filename='final.mp4'):
         cues.append(scene.get('invitation',{}).get('cue'))
         cues.extend([route.get('send'),route.get('replyStart'),route.get('reply')])
         cues.extend(step['frame'] for step in diagram.get('steps',[]))
+        cues.extend(state['frame'] for state in diagram.get('states',[]))
         if diagram.get('setup'): cues.append(diagram['setup']['frame'])
         if 'enableCue' in diagram: cues.append(diagram['enableCue'])
         challenge=diagram.get('challenge',{})
@@ -155,7 +156,13 @@ def inspect(folder, filename='final.mp4'):
         import io, zxingcpp
         frame=subprocess.check_output(['ffmpeg','-v','error','-sseof','-0.35','-i',movie,'-frames:v','1','-vf','scale=540:-2','-c:v','png','-f','image2pipe','-'])
         decoded=zxingcpp.read_barcode(Image.open(io.BytesIO(frame)))
-        if not decoded or decoded.text!=listing: raise ValueError('Closing QR does not decode to the configured listing')
+        if not decoded or decoded.text!=listing:
+            full=subprocess.check_output(['ffmpeg','-v','error','-sseof','-0.35','-i',movie,
+                '-frames:v','1','-c:v','png','-f','image2pipe','-'])
+            full_code=zxingcpp.read_barcode(Image.open(io.BytesIO(full)))
+            if full_code and full_code.text==listing:
+                raise ValueError('Closing QR is too small to decode at phone playback size')
+            raise ValueError('Closing QR does not decode to the configured listing')
         report['decoded_store_url']=decoded.text
     report['boundary_frames']=boundary_frames
     report['opening_frames']=opening_frames

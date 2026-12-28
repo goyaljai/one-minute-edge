@@ -13,7 +13,7 @@ export function revise(original, repairs) {
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
     allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord','levelWord');
-    allowed.push('enableWord','beforeAccents','disableAfterLastPress');
+    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','posterClue','clueWord','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -26,6 +26,16 @@ export function revise(original, repairs) {
       scene.invitation.hook=fix.title.trim().replace(/\s+/g,' ');
     }else if(fix.title)scene.title=fix.title;
     if(fix.openingFocus!==undefined)scene.openingFocus=fix.openingFocus;
+    if(fix.posterClue!==undefined||fix.clueWord!==undefined){
+      if(fix.shot!==0||!scene.openingPlate||!fix.posterClue||!Number.isInteger(fix.clueWord)||
+        Object.keys(fix.posterClue).sort().join(',')!=='after,before')
+        throw Error('A poster clue needs two short states and one spoken opening word');
+      const evidence=[scene.title,...scene.words.map(word=>word.text)].join(' ');
+      const numbers=String(fix.posterClue.before+' '+fix.posterClue.after).match(/\d+(?:[.,]\d+)*/g)??[];
+      if(numbers.some(number=>!evidence.includes(number)))throw Error('Poster clue introduces an unsupported number');
+      scene.posterClue={...fix.posterClue,cue:Math.min(scene.frames-1,Math.round((scene.words[fix.clueWord]?.start??-1)*30))};
+      if(scene.posterClue.cue<0)throw Error('Invalid poster clue word');
+    }
     if(fix.invitation!==undefined){
       if(!scene.invitation||!fix.invitation||Object.keys(fix.invitation).length!==1||!fix.invitation.hook?.trim())
         throw Error('Only the invitation hook can change');
@@ -41,6 +51,17 @@ export function revise(original, repairs) {
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
+    if(fix.cardStates!==undefined){
+      if(diagram?.type!=='comparison'||!Array.isArray(fix.cardStates)||
+        fix.cardStates.length<2||fix.cardStates.length>5)throw Error('Timed card states need a comparison diagram');
+      diagram.states=fix.cardStates.map(state=>({frame:at(state.word),rows:state.rows,
+        ...(state.accents?{accents:state.accents}:{})}));
+    }
+    if(fix.control!==undefined){
+      if(!diagram?.control||typeof fix.control!=='string'||!fix.control.trim()||fix.control.length>30)
+        throw Error('Only an existing action control can receive a shorter label');
+      diagram.control=fix.control.trim();
+    }
     if(fix.diagonalWord!==undefined)diagram.diagonalCue=at(fix.diagonalWord);
     if(fix.levelWord!==undefined)diagram.levelCue=at(fix.levelWord);
     if(fix.challenge){

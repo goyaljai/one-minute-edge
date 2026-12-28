@@ -20,6 +20,9 @@ def read(path):
 def write(path,data):
     with tempfile.NamedTemporaryFile(mode='w',dir=path.parent,delete=False) as tmp:
         json.dump(data,tmp,ensure_ascii=False,indent=2)
+        if os.geteuid()==0:
+            owner=path.parent.stat()
+            os.fchown(tmp.fileno(),owner.st_uid,owner.st_gid)
     os.replace(tmp.name,path)
 
 @contextmanager
@@ -363,7 +366,10 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
         write(path/'state.json',result)
         info[link]=new_id
         if audio_review is not None:
-            info.update(status='quality_blocked',message='A new recording is queued for the disputed line.')
+            if info['status'] in ('approved','needs_visual_review'):
+                info['message']='A new recording is queued. This reviewed cut remains available.'
+            else:
+                info.update(status='quality_blocked',message='A new recording is queued for the disputed line.')
         write(p/'state.json',info)
         return result,201
     except Exception:

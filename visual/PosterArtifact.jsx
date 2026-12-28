@@ -11,7 +11,7 @@ export function posterObjectForBackdrop(backdrop){
   return objects[backdrop];
 }
 
-export function PosterArtifact({backdrop,object:requestedObject}){
+export function PosterArtifact({backdrop,object:requestedObject,clue}){
   const object=requestedObject||posterObjectForBackdrop(backdrop);
   const frame=useCurrentFrame();
   if(!object)return null;
@@ -25,12 +25,25 @@ export function PosterArtifact({backdrop,object:requestedObject}){
   const style={position:'absolute',left:shot.left,top:shot.top,width:shot.size,height:shot.size,
     transform:`translateY(${12*(1-arrival)+5*Math.sin(frame*.06)}px) rotate(${-4+2*arrival+turn}deg) scale(${.97+.03*arrival})`,
     filter:'drop-shadow(0 24px 15px #07131c77)',pointerEvents:'none'};
+  const reveal=clue?interpolate(frame,[clue.cue,clue.cue+9],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}):0;
+  const tag=(copy,active)=>({minWidth:265,maxWidth:360,padding:'14px 22px',borderRadius:18,
+    fontFamily:'Nunito, Arial, sans-serif',fontWeight:900,fontSize:copy.length>12?30:40,
+    lineHeight:1.04,letterSpacing:'-.02em',textAlign:'center',whiteSpace:'nowrap',
+    color:active?'#602b20':'#173D35',background:active?'#F5A77E':'#FFFDF7',
+    border:'2px solid '+(active?'#ffd0b3':'#a6d0c7'),boxShadow:'0 10px 22px #06141f77, inset 0 2px 0 #ffffffaa'});
   if(object!=='folder')return <>
     <div style={{position:'absolute',left:shot.left+shot.size*.25,top:shot.top+shot.size*.9,width:shot.size*.58,height:flying?28:18,
       borderRadius:'50%',background:'#07131c88',filter:flying?'blur(15px)':'blur(8px)',pointerEvents:'none'}}/>
     <div style={style}>
       <Img src={staticFile(object+'.png')} style={{position:'absolute',left:0,top:0,width:'100%',height:'100%',objectFit:'contain'}}/>
     </div>
+    {clue&&<div style={{position:'absolute',left:shot.left+shot.size*.16,
+      top:flying?shot.top+shot.size*.26:shot.top-160,
+      transform:'perspective(640px) rotateY(-9deg) rotate(-3deg)',pointerEvents:'none'}}>
+      <div style={tag(clue.before,false)}>{clue.before}</div>
+      <div style={{...tag(clue.after,true),marginTop:18,opacity:reveal,
+        transform:`translateY(${16*(1-reveal)}px) scale(${.94+.06*reveal})`}}>{clue.after}</div>
+    </div>}
   </>;
   const sheet=interpolate(frame,[4,25],[38,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   return <div style={style}>
@@ -48,5 +61,10 @@ export function PosterArtifact({backdrop,object:requestedObject}){
       background:'linear-gradient(165deg,#d6a174,#a56c4e 76%)',boxShadow:'inset 0 4px 0 #f5c498, 0 7px 0 #613e35'}}/>
     <div style={{position:'absolute',left:22,top:106,width:155,height:66,borderRadius:'18px 16px 0 0',
       background:'#d6a174'}}/>
+    {clue&&<div style={{position:'absolute',left:20,top:8,pointerEvents:'none'}}>
+      <div style={tag(clue.before,false)}>{clue.before}</div>
+      <div style={{...tag(clue.after,true),marginTop:14,opacity:reveal,
+        transform:`translateY(${16*(1-reveal)}px)`}}>{clue.after}</div>
+    </div>}
   </div>;
 }

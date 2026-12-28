@@ -10,7 +10,23 @@ const input=JSON.parse(readFileSync(resolve(folder,'storyboard.json')));
 const storyPath=resolve(folder,'story.json');
 const story=existsSync(storyPath)?JSON.parse(readFileSync(storyPath)):{};
 const existing=existsSync(path);
-const initial=existing?plan.parse(JSON.parse(readFileSync(path))):fromStoryboard(input,story.title);
+let initial=existing?plan.parse(JSON.parse(readFileSync(path))):fromStoryboard(input,story.title);
+if(existing){
+  // A visual revision made directly from an audio pickup may inherit artwork
+  // from an older worker that re-art-directed the pickup by mistake. Recover
+  // the approved pre-pickup surfaces where the spoken words are unchanged;
+  // the normal theme and explicit visual edits still run below.
+  const statePath=resolve(folder,'state.json');
+  const source=existsSync(statePath)?JSON.parse(readFileSync(statePath)).source:null;
+  const parent=source&&resolve(folder,'..',source);
+  const parentDraft=parent&&resolve(parent,'draft.json');
+  const parentState=parent&&resolve(parent,'state.json');
+  if(parentDraft&&existsSync(parentDraft)&&JSON.parse(readFileSync(parentDraft)).audio_retry&&existsSync(parentState)){
+    const prior=JSON.parse(readFileSync(parentState)).source;
+    const approved=prior&&resolve(folder,'..',prior,'plan.json');
+    if(approved&&existsSync(approved))initial=retainPickupScenes(initial,JSON.parse(readFileSync(approved)));
+  }
+}
 if(process.argv[3]==='reel')Object.assign(initial,{width:1080,height:1920});
 if(process.argv[3]==='editorial'){
   Object.assign(initial,{width:1280,height:720});

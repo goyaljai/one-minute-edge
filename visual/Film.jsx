@@ -41,7 +41,7 @@ export function MascotCharacter({character,words,environment,backdrop,mascot,dia
   const side=position==='left'?-1:position==='right'?1:0;
   const lead=portrait&&(!!openingFocus||discovery);
   const gesturing=f>=character.cue;
-  const cues=diagram?[diagram.beforeCue,diagram.cue,diagram.finalCue,diagram.resultCue,diagram.levelCue,diagram.challenge?.frame,diagram.challenge?.answer,...(diagram.presses??[]),...(diagram.steps??[]).map(step=>step.frame)].filter(Number.isInteger):[];
+  const cues=diagram?[diagram.beforeCue,diagram.cue,diagram.finalCue,diagram.resultCue,diagram.levelCue,diagram.challenge?.frame,diagram.challenge?.answer,...(diagram.presses??[]),...(diagram.steps??[]).map(step=>step.frame),...(diagram.states??[]).map(state=>state.frame)].filter(Number.isInteger):[];
   const lastCue=Math.max(-Infinity,...cues.filter(cue=>cue<=f));
   const reacting=f-lastCue<Math.round(fps*(mascot==='blender'?1.55:.95));
   const holdResult=diagram?.after&&lastCue===(diagram.finalCue??diagram.cue)&&f-lastCue<fps*3;
@@ -82,7 +82,9 @@ export function MascotCharacter({character,words,environment,backdrop,mascot,dia
   const angle=mascot==='blender'?
     Math.sin(f*.10)*1.2+reaction*side*1.8:
     gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
-  const width=openingPlate?580:lead?442:character.guide?(portrait&&mascot==='blender'?(diagram?.type==='flow'?360:460):portrait?390:230):portrait?(position==='center'?460:mascot==='blender'?430:348):position==='center'?390:344;
+  const width=mascot==='blender'&&portrait?
+    openingPlate?650:character.guide?diagram?.type==='flow'?530:570:lead?500:480:
+    openingPlate?580:lead?442:character.guide?(portrait?390:230):portrait?(position==='center'?460:348):position==='center'?390:344;
   const x=openingPlate?155:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
   // Backdrop artwork has its own tabletop or ground line. Place the exported
@@ -145,7 +147,7 @@ function DownloadInvitation({invitation,portrait}){
       {invitation.language==='hinglish'?'Google Play par yeh naam search karein':'Search this name on Google Play'}
     </div>
     {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?12:8,opacity:codeEnter}}>
-      <ListingCode url={invitation.url} size={portrait?230:150}/>
+      <ListingCode url={invitation.url} size={portrait?320:190}/>
       <div style={{fontSize:portrait?28:18,color:'#397365'}}>Or scan with another device</div>
     </div>}
   </div>
@@ -174,7 +176,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
   const diagramTop=portrait&&depthStyle?scene.type==='detail'?390:scene.type==='comparison'?420:440:portrait?(diagramFocus?395:448):144;
   const diagramHeight=portrait&&depthStyle?scene.type==='detail'?610:scene.type==='comparison'?520:485:portrait?(diagramFocus?620:475):354;
-  const resultCue=scene.diagram?.finalCue??scene.diagram?.resultCue??
+  const resultCue=scene.diagram?.states?.at(-1)?.frame??scene.diagram?.finalCue??scene.diagram?.resultCue??
     (scene.diagram?.after||scene.diagram?.afterFlight?scene.diagram?.cue:undefined);
   const resultEmphasis=depthStyle&&Number.isInteger(resultCue)?ease(f,resultCue,resultCue+10):0;
   const title=scene.invitation?.hook||headingAt(scene,f);
@@ -202,7 +204,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {poster&&<div style={{position:'absolute',left:0,top:245,width:'100%',height:1040,background:'linear-gradient(180deg,#081a2500,#081a2588 30%,#081a2599 72%,#081a2500)',pointerEvents:'none'}}/>}
     {poster&&<div style={{position:'absolute',left:110,top:400,width:108,height:8,borderRadius:8,background:'#F5A77E',boxShadow:'0 3px 18px #08182566'}}/>}
     {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}
-      object={scene.posterObject||posterObjectForBackdrop(scene.environment)}/>}
+      object={scene.posterObject||posterObjectForBackdrop(scene.environment)} clue={scene.posterClue}/>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>=28?52:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textWrap:'balance',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',

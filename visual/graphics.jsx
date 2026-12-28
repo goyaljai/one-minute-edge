@@ -328,8 +328,9 @@ export function ComparisonBoard({diagram,editorial=false}){
   const f=useCurrentFrame();
   const changed=f>=(diagram.cue??0);
   const settled=diagram.final&&f>=diagram.finalCue;
-  const rows=diagram.before&&f<diagram.beforeCue?diagram.before:settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels;
-  const accents=comparisonAccents(diagram,f);
+  const state=diagram.states?.filter(item=>item.frame<=f).at(-1);
+  const rows=state?.rows??(diagram.before&&f<diagram.beforeCue?diagram.before:settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels);
+  const accents=state?.accents??comparisonAccents(diagram,f);
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}/>;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);

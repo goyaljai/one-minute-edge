@@ -204,6 +204,8 @@ const diagram = z.object({
   setup:z.object({label:brief.max(36),frame:z.number().int().nonnegative()}).optional(),
   branch:z.boolean().optional(),
   presses:z.array(z.number().int().nonnegative()).max(3).optional(),
+  states:z.array(z.object({frame:z.number().int().nonnegative(),rows:z.array(brief).length(2),
+    accents:accents})).min(2).max(5).optional(),
   icon:z.enum(['mug','box','book','chip','phone','timer','chat','target']).optional(),
   values:z.array(z.number().finite()).max(6).optional(),
   cue:z.number().int().nonnegative().optional(),
@@ -219,6 +221,7 @@ export const scene=z.object({
   discovery:z.boolean().optional(),
   openingPlate:z.boolean().optional(),
   posterObject:z.enum(['quad','phone','chip','folder','book','box','target']).optional(),
+  posterClue:z.object({before:brief.max(18),after:brief.max(18),cue:z.number().int().nonnegative()}).optional(),
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
   emphasis:z.array(z.number().nonnegative()).max(3).optional(),
@@ -254,6 +257,12 @@ export const scene=z.object({
     !s.diagram.beforeCue||s.diagram.beforeCue>=(s.diagram.cue??s.frames)))
     ctx.addIssue({code:'custom',message:'Invalid setup state'});
   if((s.character?.cue??0)>=s.frames||(s.diagram?.cue??0)>=s.frames||(s.diagram?.resultCue??0)>=s.frames||(s.diagram?.finalCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Cue outside scene'});
+  const states=s.diagram?.states;
+  if(states&&(s.diagram.type!=='comparison'||states.some((item,i)=>item.frame>=s.frames||
+      i>0&&item.frame<=states[i-1].frame||item.accents&&item.accents.length!==item.rows.length)))
+    ctx.addIssue({code:'custom',message:'Card states need two rows and ascending spoken cues'});
+  if(s.posterClue&&(!s.openingPlate||s.posterClue.cue>=s.frames||s.posterClue.before===s.posterClue.after))
+    ctx.addIssue({code:'custom',message:'A poster clue needs two distinct states inside the opening shot'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
   const route=s.diagram?.route;
   if(s.diagram?.controlDisabled&&(!s.diagram.control||s.diagram.presses?.length))
@@ -448,7 +457,9 @@ export function directPresenter(input){
 export function directBlenderPresenter(input){
   const result=plan.parse(input);
   if(result.mascot!=='blender')return result;
-  for(const shot of result.scenes){
+  for(const [index,shot] of result.scenes.entries()){
+    if(index===1&&result.scenes[0]?.openingPlate&&shot.diagram&&shot.character?.position==='left')
+      shot.character.guide=true;
     if(shot.diagram&&['PointRight','PointLeft'].includes(shot.character?.gesture)){
       // The portrait diagram is above the tabletop-sized presenter. A lateral
       // point misses it, so use the conversational arm cycle instead.
@@ -466,19 +477,52 @@ export function chooseEnvironment(type,text){
   return scores.sort((a,b)=>b[1]-a[1])[0][0];
 }
 
-// A pickup changes the local clock of the recorded line. Keep approved
-// artwork and repairs only where the new take has identical local cues.
+// A pickup changes the local clock of the recorded line. Keep approved art
+// whenever the displayed narration is unchanged, and move its cues with the
+// corresponding spoken words. A small TTS pause must not reselect a surface.
 export function retainPickupScenes(current,previous){
   const prior=plan.parse(previous);
   if(prior.width!==current.width||prior.height!==current.height||prior.scenes.length!==current.scenes.length)return current;
   const scenes=current.scenes.map((scene,i)=>{
     const old=prior.scenes[i];
-    const unchanged=old.frames===scene.frames&&old.words.length===scene.words.length&&
-      old.words.every((word,j)=>word.text===scene.words[j].text&&
-        Math.round(word.start*30)===Math.round(scene.words[j].start*30)&&
-        Math.round(word.end*30)===Math.round(scene.words[j].end*30));
+    const unchanged=old.words.length===scene.words.length&&
+      old.words.every((word,j)=>word.text===scene.words[j].text);
     if(!unchanged)return scene;
-    const kept={...old,words:scene.words};
+    const kept=structuredClone(old);
+    const move=frame=>{
+      if(!Number.isInteger(frame)||frame<=0)return frame;
+      if(frame>=old.frames-1)return scene.frames-1;
+      if(!old.words.length)return Math.max(0,Math.min(scene.frames-1,Math.round(frame*scene.frames/old.frames)));
+      let anchor=0;
+      for(let j=1;j<old.words.length;j++){
+        if(Math.round(old.words[j].start*30)>frame)break;
+        anchor=j;
+      }
+      const before=Math.round(old.words[anchor].start*30);
+      const after=Math.round(scene.words[anchor].start*30);
+      return Math.max(0,Math.min(scene.frames-1,after+frame-before));
+    };
+    for(const key of ['titleCue','finalTitleCue'])if(kept[key]!==undefined)kept[key]=move(kept[key]);
+    if(kept.posterClue)kept.posterClue.cue=move(kept.posterClue.cue);
+    if(kept.character?.cue!==undefined)kept.character.cue=move(kept.character.cue);
+    if(kept.invitation?.cue!==undefined)kept.invitation.cue=move(kept.invitation.cue);
+    const d=kept.diagram;
+    if(d){
+      for(const key of ['beforeCue','cue','resultCue','finalCue','enableCue','diagonalCue','previewCue','levelCue'])
+        if(d[key]!==undefined)d[key]=move(d[key]);
+      if(d.presses)d.presses=d.presses.map(move);
+      if(d.steps)d.steps.forEach(step=>step.frame=move(step.frame));
+      if(d.states)d.states.forEach(state=>state.frame=move(state.frame));
+      if(d.setup)d.setup.frame=move(d.setup.frame);
+      if(d.route)for(const key of ['send','replyStart','reply'])if(d.route[key]!==undefined)d.route[key]=move(d.route[key]);
+      if(d.challenge)for(const key of ['frame','answer'])if(d.challenge[key]!==undefined)d.challenge[key]=move(d.challenge[key]);
+    }
+    kept.frames=scene.frames;
+    kept.words=scene.words;
+    delete kept.mouth;
+    if(scene.mouth)kept.mouth=scene.mouth;
+    delete kept.emphasis;
+    if(scene.emphasis)kept.emphasis=scene.emphasis;
     delete kept.captions;
     return kept;
   });
@@ -567,6 +611,17 @@ export function fromStoryboard(beats,title){
       diagram.icon=b.scene.icon;
       diagram.cue=cue(b.scene.change_word);
       diagram.presses=diagram.controlDisabled?[]:(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);
+      const sequence=b.scene.state_sequence;
+      if(sequence!==undefined){
+        if(!Array.isArray(sequence)||sequence.length<2||sequence.length>5)
+          throw Error('Timed card sequence needs two to five states');
+        const states=sequence.map(item=>({frame:cue(item.word),rows:item.rows,
+          ...(item.accents?{accents:item.accents}:{})}));
+        if(!states.every((item,j)=>Number.isInteger(item.frame)&&Array.isArray(item.rows)&&item.rows.length===2&&
+          item.rows.every(row=>typeof row==='string'&&row.trim())&&(!j||item.frame>states[j-1].frame)))
+          throw Error('Timed card sequence needs ascending spoken cues and two readable rows');
+        diagram.states=states;
+      }
     }
     if(diagram?.type==='flow'&&Array.isArray(b.scene?.steps)){
       const steps=b.scene.steps.map(step=>({label:step?.label,frame:cue(step?.word),

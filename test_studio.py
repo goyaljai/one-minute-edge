@@ -5,6 +5,64 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_timed_card_states_fail_before_render_when_cues_reorder(self):
+        beat={'start_frame':0,'end_frame':90,
+              'words':[{'text':word,'start':index*.5,'end':index*.5+.2}
+                       for index,word in enumerate(('Choose','send','trace','result'))],
+              'scene':{'mode':'cards','rows':['Selected','Ready'],
+                       'state_sequence':[{'word':2,'rows':['Sent','Pending']},
+                                         {'word':1,'rows':['Sent','Done']}]}}
+        with self.assertRaisesRegex(ValueError,'ascending'):
+            render.scene_timing(beat)
+
+    def test_artist_blockers_repair_only_the_rejected_shot_before_render(self):
+        run=worker.Run.__new__(worker.Run)
+        original=[{'screen':'Opening','prop':'none'}, {'screen':'Result','prop':'steps'}]
+        repaired=[original[0],{'screen':'Result','prop':'steps','scene':{'steps':[{'label':'Verified','word':0}]}}]
+        calls=[]
+        responses=[{'render_ready':False,'blockers':['The result is not visible.'],'props':['none','steps']},
+                   {'shots':repaired},
+                   {'render_ready':True,'blockers':[],'props':['none','steps']}]
+        run.context={'director':{'shots':original}}
+        def answer(role,request):
+            calls.append(role)
+            return responses.pop(0)
+        run.agent=answer
+        shots,props=run.prepare_artist(original,[{'words':[]},{'words':[{'text':'Verified'}]}])
+        self.assertEqual(shots,repaired)
+        self.assertEqual(props,['none','steps'])
+        self.assertEqual(run.context['director']['shots'],repaired)
+        self.assertEqual(calls,['artist','director-artist-repair-1','artist-after-repair-1'])
+        self.assertIn('Repair only the artist blockers',worker.role_prompt(
+            'director-artist-repair-1',{'visual':'reel','language':'english'},{}))
+
+    def test_artist_repair_keeps_unflagged_shots_and_evidence_links(self):
+        old=[{'screen':'Opening','source_claim_ids':['C1']},
+             {'screen':'Result','source_claim_ids':['C2']}]
+        revised=[{'screen':'Generic opening','source_claim_ids':['C3']},
+                 {'screen':'Clear result','source_claim_ids':['C3']}]
+        result=worker.keep_unflagged_shots(old,revised,['Shot 1 hides the result.'])
+        self.assertEqual(result[0],old[0])
+        self.assertEqual(result[1]['screen'],'Clear result')
+        self.assertEqual(result[1]['source_claim_ids'],['C2'])
+
+    def test_artist_accepts_structured_fixable_blockers(self):
+        handoff={'render_ready':False,'props':['steps'],
+                 'blockers':[{'shot':5,'issue':'The result is hidden','fix':'Reveal it at word 8'}]}
+        self.assertEqual(worker.artist_blockers(handoff),
+                         ['Shot 5: The result is hidden. Repair: Reveal it at word 8'])
+        self.assertIn('ready to render',worker.artist_blockers({'render_ready':False,'blockers':[]} )[0])
+
+    def test_audio_pickup_does_not_reart_direct_when_inheriting_remake_notes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            (path/'draft.json').write_text(json.dumps({'audio_retry':True}))
+            self.assertFalse(worker.fresh_visual_plan({'source':'approved-cut'},
+                {'review_notes':'Rewrite the earlier hook'},path))
+            (path/'draft.json').unlink()
+            self.assertTrue(worker.fresh_visual_plan({'source':'earlier-draft'},
+                {'review_notes':'Rewrite the earlier hook'},path))
+
     def test_restored_code_operator_remains_a_separate_timed_subtitle(self):
         spoken=['Swap','the','double','pipe','for','two','question','marks.']
         words=[{'text':word,'start':i*.2,'end':(i+1)*.2} for i,word in enumerate(spoken)]
@@ -1294,6 +1352,7 @@ class Portal(unittest.TestCase):
         self.assertEqual(bad.status_code,400)
         response=self.client.post(url,json={'beat':1,'notes':'Unclear phrase'},headers=self.h)
         self.assertEqual(response.status_code,201)
+        self.assertEqual(studio.read(path/'state.json')['status'],'needs_visual_review')
         self.assertEqual(response.json['visual'],'reel')
         child=studio.RUNS/response.json['id']
         draft=studio.read(child/'draft.json')

@@ -92,6 +92,50 @@ test('opening plate is an opt-in first-shot treatment for portrait films',()=>{
   reel.height=720;
   assert.throws(()=>plan.parse(reel));
 });
+test('poster mystery is tied to a spoken word and cannot add unsupported numbers',()=>{
+  const reel=structuredClone(demo);
+  Object.assign(reel,{width:1080,height:1920,reelStyle:'editorial'});
+  reel.scenes[0].openingPlate=true;
+  const clue=revise(reel,[{shot:0,posterClue:{before:'Clockwise',after:'Backward?'},clueWord:10}]);
+  assert.equal(clue.scenes[0].posterClue.cue,Math.round(reel.scenes[0].words[10].start*30));
+  assert.throws(()=>revise(reel,[{shot:0,posterClue:{before:'Clockwise',after:'100 mph'},clueWord:10}]));
+  assert.throws(()=>revise(reel,[{shot:1,posterClue:{before:'Clockwise',after:'Backward?'},clueWord:0}]));
+});
+test('an existing test control can get a readable action label and one-shot state',()=>{
+  const input=structuredClone(demo);
+  input.scenes[1].diagram={type:'comparison',labels:['Waiting','Expected'],
+    control:'Run undefined',presses:[10],cue:45};
+  const fixed=revise(input,[{shot:1,control:'Test missing total',disableAfterLastPress:true}]);
+  assert.equal(fixed.scenes[1].diagram.control,'Test missing total');
+  assert.equal(fixed.scenes[1].diagram.disableAfterLastPress,true);
+  assert.throws(()=>revise(input,[{shot:1,control:''}]));
+});
+test('multi-step cards show pending, trace and result at distinct spoken cues',()=>{
+  const beat={text:'Select send trace confirm',screen:'Test the reply',label:'Trace',
+    start_frame:0,end_frame:120,camera_mode:'wide',prop:'chat',
+    scene:{mode:'cards',prop:'chat',control:'Rerun',pulse_words:[1],change_word:3,
+      rows:['Policy selected','Question ready'],rows_after:['Current policy','Answer 14 days'],
+      after_screen:'Verified reply',title_word:2,
+      state_sequence:[
+        {word:0,rows:['Policy selected','Question ready']},
+        {word:1,rows:['Policy selected','Question pending']},
+        {word:2,rows:['Current policy','Answer pending']},
+        {word:3,rows:['Current policy','Answer 14 days'],accents:['mint','mint']} ]},
+    words:['Select','send','trace','confirm'].map((text,i)=>({text,start:i*.65,end:i*.65+.35}))};
+  const scene=fromStoryboard([beat]).scenes[0];
+  assert.deepEqual(scene.diagram.states.map(item=>item.frame),[0,20,39,59]);
+  assert.equal(headingAt(scene,scene.titleCue),'Verified reply');
+  const fixed=revise(fromStoryboard([beat]),[{shot:0,cardStates:[
+    {word:1,rows:['Policy selected','Question pending']},
+    {word:3,rows:['Current policy','Answer 14 days'],accents:['mint','mint']}]}]);
+  assert.equal(fixed.scenes[0].diagram.states.length,2);
+  const invalid=structuredClone(beat);
+  invalid.scene.state_sequence[2].word=1;
+  assert.throws(()=>fromStoryboard([invalid]),/ascending spoken cues/);
+  assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,cardStates:[
+    {word:3,rows:['Current policy','Answer 14 days']},
+    {word:1,rows:['Policy selected','Question pending']}]}]));
+});
 test('depth treatment is recorded per plan without changing older videos',()=>{
   const legacy=plan.parse(demo);
   assert.equal(legacy.depthStyle,undefined);
@@ -242,7 +286,7 @@ test('a plain flow can become a timed process when every new step has a spoken c
   assert.throws(()=>revise(input,[{...fix,stepWords:[1,3]}]));
   assert.equal(input.scenes[0].diagram.steps,undefined);
 });
-test('voice pickups retain the corrected shot only when its local timeline matches',()=>{
+test('voice pickups preserve approved art and retime a changed local clock',()=>{
   const before=plan.parse(demo);
   const current=structuredClone(before);
   current.scenes[0].title='Original setup';
@@ -250,11 +294,35 @@ test('voice pickups retain the corrected shot only when its local timeline match
   current.scenes[1].frames+=1;
   const result=retainPickupScenes(current,before);
   assert.equal(result.scenes[0].title,before.scenes[0].title);
-  assert.equal(result.scenes[1].title,'Changed line');
+  assert.equal(result.scenes[1].title,before.scenes[1].title);
+  assert.equal(result.scenes[1].frames,current.scenes[1].frames);
   assert.equal(result.scenes[0].captions,undefined);
   assert.equal(current.scenes[0].title,'Original setup');
   current.scenes[0].words=[{text:'New',start:0,end:.2}];
   assert.equal(retainPickupScenes(current,before).scenes[0].title,'Original setup');
+
+  const approved=structuredClone(before);
+  approved.scenes[1].words=[{text:'Check',start:.1,end:.3},{text:'both',start:.4,end:.6},{text:'results',start:.8,end:1}];
+  approved.scenes[1].diagram={type:'comparison',labels:['zero','missing'],after:['0 → $0','missing'],surface:'device',cue:12};
+  const retimed=structuredClone(approved);
+  retimed.scenes[1].diagram.surface='receipt';
+  retimed.scenes[1].words[1]={text:'both',start:.6,end:.8};
+  retimed.scenes[1].words[2]={text:'results',start:1,end:1.2};
+  const held=retainPickupScenes(retimed,approved);
+  assert.equal(held.scenes[1].diagram.surface,'device');
+  assert.equal(held.scenes[1].diagram.cue,18);
+  assert.equal(retimed.scenes[1].diagram.surface,'receipt');
+});
+test('voice pickup moves a poster surprise with the spoken cue',()=>{
+  const approved=structuredClone(demo);
+  Object.assign(approved,{width:1080,height:1920,reelStyle:'editorial'});
+  approved.scenes[0].openingPlate=true;
+  approved.scenes[0].posterClue={before:'Clockwise',after:'Backward?',cue:Math.round(approved.scenes[0].words[10].start*30)};
+  const retimed=structuredClone(approved);
+  retimed.scenes[0].words=retimed.scenes[0].words.map((word,i)=>i>=10?{...word,start:word.start+.2,end:word.end+.2}:word);
+  retimed.scenes[0].frames+=6;
+  const held=retainPickupScenes(retimed,approved);
+  assert.equal(held.scenes[0].posterClue.cue,approved.scenes[0].posterClue.cue+6);
 });
 test('Reel emphasis follows reliable speech cues and old plans keep their original styling',()=>{
   const beat={start_frame:90,emphasis_words:[0,2,4],words:[{start:3.3},{start:3.5},{start:4}]};

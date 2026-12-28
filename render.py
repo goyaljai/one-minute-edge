@@ -81,6 +81,19 @@ def scene_timing(beat):
         indices=scene['pulse_words']
         require(isinstance(indices,list) and 1<=len(indices)<=3,'Invalid pulse cues')
         scene['pulse_at']=[position(i) for i in indices]
+    if 'state_sequence' in scene:
+        states=scene['state_sequence']
+        require(scene.get('mode')=='cards' and isinstance(states,list) and 2<=len(states)<=5,
+                'Timed card states need two to five card changes')
+        previous=-1
+        for item in states:
+            require(isinstance(item,dict) and isinstance(item.get('rows'),list) and
+                    len(item['rows'])==2 and all(isinstance(row,str) and row.strip() for row in item['rows']),
+                    'Timed card state needs two readable rows')
+            word=item.get('word')
+            require(type(word)==int and word>previous,'Timed card words must be ascending')
+            position(word)
+            previous=word
     if 'control' in scene:
         require(scene.get('mode')=='cards' and 'pulse_at' in scene and 'change_at' in scene,'Missing interactive cues')
         require(len(scene['rows'])==2 and len(scene.get('rows_after',scene['rows']))==2,'Expected two states')

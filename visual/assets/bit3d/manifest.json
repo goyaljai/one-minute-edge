@@ -2,7 +2,7 @@
   "version": 1,
   "identity": "bit",
   "source": "visual/blender/bit_mascot.py",
-  "source_sha256": "fb011cbed04bf0e241dd7ce152613861975ee85382f14e5023415dc632b05185",
+  "source_sha256": "3a342790dd817e895fcb1cc16f672e39e333d64c94a605c53d0de9c04009d3c2",
   "blend_sha256": "72489a9ecdf112f534ee95881b69aa08e8c548debc09abdce4c4391093c6ff0a",
   "engine": "Blender Eevee",
   "samples": 12,
@@ -37,7 +37,7 @@
       "action": "point_up",
       "frames": 48,
       "size": 480,
-      "sha256": "eb313f8853c7497baaacab566e086388bfe7339594609ce70d6fa4b510058a85"
+      "sha256": "62f49ab249607e30606696a1324856f9d07899ffea9c6801932b23546bda8d06"
     },
     "celebrate": {
       "action": "celebrate",

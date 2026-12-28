@@ -1,11 +1,13 @@
 export const bit3dFrames=Object.freeze({Idle:60,Talk:60,Greet:60,PointRight:48,PointUp:48,Celebrate:60});
 
 export function bitGuideCue(character,diagram,frames){
-  const steps=character?.guide&&diagram?.steps;
-  if(!steps||steps.length<2)return null;
-  const last=steps.at(-1);
-  const chosen=last.frame>=frames-30?steps.at(-2):last;
-  return Number.isInteger(chosen?.frame)?chosen.frame:null;
+  if(!character?.guide||!diagram)return null;
+  const cues=diagram.steps?.length?diagram.steps.map(step=>step.frame):
+    diagram.states?.length?diagram.states.map(state=>state.frame):
+    [diagram.beforeCue,diagram.cue,diagram.finalCue,diagram.resultCue,diagram.levelCue];
+  const measured=cues.filter(cue=>Number.isInteger(cue)&&cue>0&&cue<frames-8);
+  if(!measured.length)return null;
+  return measured.filter(cue=>cue<=frames-30).at(-1)??measured.at(-1);
 }
 
 export function bit3dFrame(gesture,frame,talking=false){
