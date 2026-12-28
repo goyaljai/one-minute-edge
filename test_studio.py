@@ -35,6 +35,7 @@ class Contracts(unittest.TestCase):
         self.assertTrue(worker.opening_plate_enabled(packet))
         self.assertIn('title-only opening',worker.role_prompt('writer',packet,{}))
         self.assertIn('title-only poster',worker.role_prompt('director',packet,{}))
+        self.assertIn('not underscores or an ellipsis',worker.role_prompt('director',packet,{}))
         review=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{'openingPlate':True}]}})
         self.assertIn('renderer suppresses its retained diagram',review)
         legacy=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{}]}})
