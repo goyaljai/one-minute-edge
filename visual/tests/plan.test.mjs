@@ -53,6 +53,11 @@ test('new Reel backdrops rotate only when relevant and preserve a continuous fli
   input.scenes[0].diagram.flight='spin';
   input.scenes[1].diagram.flight='spin';
   assert.equal(rotateSceneBackdrops(input,topic).scenes[1].backdrop,'airfield');
+  const software=structuredClone(demo);
+  Object.assign(software,{width:1080,height:1920,theme:selectTheme('Developer resume and interview',new Uint8Array([2,4,6,8]))});
+  software.scenes[1].type='comparison';
+  software.scenes[1].environment='lab';
+  assert.equal(rotateSceneBackdrops(software,'Developer resume and interview').scenes[1].backdrop,'analysis');
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Before','After'],surface:'device'}},...demo.scenes.slice(1)]}));
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Model','Inference'],surface:'blueprint'}},...demo.scenes.slice(1)]}));
 });

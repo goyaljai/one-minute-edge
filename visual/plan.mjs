@@ -13,6 +13,7 @@ export const backdrops={
   hangar:{color:204,tags:['drone','propeller','flight','aircraft','aerodynamics','rotor','motor','aviation']},
   airfield:{color:198,tags:['wind','gust','stability','balance','quadrotor','outdoor','flight','drone']},
   operations:{color:162,tags:['app','phone','mobile','android','api','request','production','debug','server','users','scale']},
+  analysis:{color:147,tags:['analysis','architecture','algorithm','reasoning','system','testing','engineering']},
   reading:{color:33,tags:['books','experience','teaching','story','education','reading','literature','history']},
   interview:{color:335,tags:['résumé','resume','recruiter','candidate','interview','portfolio','hiring','recruitment']},
   terrace:{color:16,tags:['career','job','jobs','layoff','laid','transition','opportunity','change','future','city']},
@@ -40,10 +41,16 @@ export function rotateSceneBackdrops(input,topic){
   if(result.height!==1920||!result.theme)return result;
   const tokens=text=>new Set((text??'').toLowerCase().match(/[\p{L}]+/gu)??[]);
   const topicWords=tokens(topic);
+  const physical=['drone','propeller','rotor','flight','aircraft','motor','hardware'].some(word=>topicWords.has(word));
   let previous=result.theme.backdrop;
   let lastChange=0;
   for(const [index,shot] of result.scenes.entries()){
-    if(!['establishing','detail'].includes(shot.type))continue;
+    if(!['establishing','detail'].includes(shot.type)){
+      if(!physical&&!shot.diagram?.flight&&shot.environment==='lab'&&
+        ['comparison','explanation'].includes(shot.type)&&!shot.reason.startsWith('Selected by the viewer.'))
+        shot.backdrop='analysis';
+      continue;
+    }
     if(shot.reason.startsWith('Selected by the viewer.')){
       shot.backdrop=shot.environment;
       continue;

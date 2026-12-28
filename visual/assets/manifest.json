@@ -550,6 +550,24 @@
       "provider": "ImageGen",
       "model": null,
       "description": "Warm operations workspace with tactile desk and quiet wall"
+    },
+    {
+      "id": "analysis-reel.webp",
+      "type": "environment",
+      "identity": "analysis",
+      "file": "analysis-reel.webp",
+      "version": 1,
+      "status": "approved",
+      "sha256": "173a55fb22f6e4598e38f619647b2aac60ebb86c0c3c363118e4d383efc9e0b6",
+      "dimensions": [
+        1080,
+        1920
+      ],
+      "dependencies": [],
+      "source": "Studio original generation, composition reviewed",
+      "provider": "ImageGen",
+      "model": null,
+      "description": "Grounded technical analysis room with open wall and tactile desk"
     }
   ]
 }

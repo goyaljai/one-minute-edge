@@ -18,7 +18,7 @@ export function EnvironmentLayer({environment,backdrop,camera,layers,frames,them
   const t=ease(f,0,frames);
   const zoom=camera==='push'?1+.025*t:1.018;
   const pan=camera==='pan'?14*(t-.5):0;
-  const room=theme&&height>width&&(['establishing','detail'].includes(sceneType)||continuityFocus)?backdrop??theme.backdrop:environment;
+  const room=height>width&&backdrop?backdrop:theme&&height>width&&(['establishing','detail'].includes(sceneType)||continuityFocus)?theme.backdrop:environment;
   return <AbsoluteFill style={{background:'#102e30',overflow:'hidden'}}>
     <Img src={staticFile(room+(height>width?'-reel':'')+'.webp')} style={{width:'100%',height:'100%',transform:'translateX('+pan+'px) scale('+zoom+')'}}/>
     {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
