@@ -177,6 +177,10 @@ test('controls and outcomes follow measured word times in the new format',()=>{
   const plain=fromStoryboard([{...beat,scene:{...beat.scene,control:undefined,pulse_words:[]}}]);
   const chart=revise(plain,[{shot:0,surface:'metrics'}]);
   assert.equal(chart.scenes[0].diagram.icon,undefined);
+  plain.scenes[0].diagram.route={from:'Phone',to:'Service',send:5,reply:20,lost:false};
+  const withoutRoute=revise(plain,[{shot:0,route:null,surface:'timeline'}]);
+  assert.equal(withoutRoute.scenes[0].diagram.route,undefined);
+  assert.equal(withoutRoute.scenes[0].diagram.surface,'timeline');
   assert.equal(plain.scenes[0].diagram.icon,'book');
   assert.deepEqual(result.afterAccents,beat.scene.accents_after);
   assert.deepEqual(result.presses,[0,12]);
@@ -287,6 +291,11 @@ test('a lost response follows the actual send and does not overwrite the saved r
   assert.equal(earlier.diagram.route.reply,earlier.diagram.cue);
   assert.equal(earlier.diagram.route.reply,30);
   assert.equal(revise(base,[{shot:0,changeWord:2}]).scenes[0].diagram.route.reply,60);
+  const staged=revise(tied,[{shot:0,after:['Queued','Pending'],changeWord:1,
+    final:['Saved','Done'],finalWord:2}]).scenes[0].diagram;
+  assert.equal(staged.cue,30);
+  assert.equal(staged.route.reply,staged.finalCue);
+  assert.equal(staged.route.reply,60);
   assert.equal(transmissionAt(changed,changed.replyStart-1).returning,false);
   assert.equal(transmissionAt(changed,changed.replyStart).progress,0);
   assert.equal(transmissionAt(changed,changed.replyStart).returning,true);

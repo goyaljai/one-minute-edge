@@ -12,13 +12,13 @@ const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations
 const paper='#fffdf7';
 const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
 
-export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneType,editorial}){
+export function EnvironmentLayer({environment,camera,layers,frames,theme,sceneType,editorial,continuityFocus}){
   const f=useCurrentFrame();
   const {width,height}=useVideoConfig();
   const t=ease(f,0,frames);
   const zoom=camera==='push'?1+.025*t:1.018;
   const pan=camera==='pan'?14*(t-.5):0;
-  const room=theme&&height>width&&['establishing','detail'].includes(sceneType)?theme.backdrop:environment;
+  const room=theme&&height>width&&(['establishing','detail'].includes(sceneType)||continuityFocus)?theme.backdrop:environment;
   return <AbsoluteFill style={{background:'#102e30',overflow:'hidden'}}>
     <Img src={staticFile(room+(height>width?'-reel':'')+'.webp')} style={{width:'100%',height:'100%',transform:'translateX('+pan+'px) scale('+zoom+')'}}/>
     {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
@@ -132,12 +132,12 @@ function DownloadInvitation({invitation,portrait}){
   </div>
 }
 
-export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0}){
+export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,continuityFocus=false}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
-  const diagramFocus=scene.discovery||scene.type==='detail'&&!!scene.diagram?.flight;
+  const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&!!scene.diagram?.flight;
   const title=scene.invitation?.hook||headingAt(scene,f);
   const width=portrait?840:position?680:860;
   const left=portrait?72:position==='left'?495:position==='right'?105:210;
@@ -153,7 +153,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0}
     }
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
-    <EnvironmentLayer {...scene} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial}/>
+    <EnvironmentLayer {...scene} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial} continuityFocus={continuityFocus}/>
     {!scene.discovery&&scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
       textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
       color:theme?'hsl('+theme.color+' 75% 86%)':'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
@@ -163,7 +163,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:portrait||scene.diagram?titleLeft:0,width:titleWidth,top:portrait?245:scene.diagram?68:46,textAlign:'center',fontSize:portrait?(title.length>50?46:title.length>30?54:68):title.length>30?43:54,lineHeight:1.13,whiteSpace:'pre-line',textShadow:'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {scene.diagram&&<div style={{position:'absolute',left,top:portrait?(diagramFocus?395:448):144,width,height:portrait?(diagramFocus?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<MascotCharacter {...scene} character={scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
+    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
     {layers.captions&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
       ...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
@@ -183,9 +183,10 @@ export function VisualFilm(props){
     const from=start;
     start+=scene.frames;
     const spinning=scene.diagram?.flight==='spin';
+    const continuityFocus=spinning&&i>0&&settings.scenes[i-1].discovery&&settings.scenes[i-1].diagram?.flight==='spin';
     const motionOffset=spinning&&wasSpinning?spinOffset:0;
     spinOffset=spinning?motionOffset+scene.frames:0;
     wasSpinning=spinning;
-    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} motionOffset={motionOffset}/></Sequence>;
+    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} motionOffset={motionOffset} continuityFocus={continuityFocus}/></Sequence>;
   })}</AbsoluteFill>
 }

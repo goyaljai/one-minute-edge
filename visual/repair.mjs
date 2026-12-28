@@ -121,11 +121,13 @@ export function revise(original, repairs) {
     // can have separate events and must keep their original timing.
     const reply=diagram.route?.reply;
     const tiedResponse=reply!==undefined&&!diagram.route.lost&&reply===diagram.cue;
-    if(tiedResponse&&!fix.route&&fix.changeWord!==undefined){
-      diagram.route.reply=at(fix.changeWord);
+    const responseWord=fix.finalWord??(!fix.final?fix.changeWord:undefined);
+    if(tiedResponse&&fix.route===undefined&&responseWord!==undefined){
+      diagram.route.reply=at(responseWord);
       if(scene.titleCue===reply&&fix.titleWord===undefined)scene.titleCue=diagram.route.reply;
     }
-    if(fix.route){
+    if(fix.route===null)delete diagram.route;
+    else if(fix.route){
       const {from,to,sendWord,replyStartWord,replyWord,arrivalAtCut,lost}=fix.route;
       if(arrivalAtCut!==undefined&&(arrivalAtCut!==true||replyWord!==undefined||replyStartWord===undefined||lost))
         throw Error('A cut arrival needs a return cue and no other arrival');
