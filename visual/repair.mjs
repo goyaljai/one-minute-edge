@@ -12,7 +12,7 @@ export function revise(original, repairs) {
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
-    allowed.push('flight','afterFlight','switchWord','challenge','diagonalWord','levelWord','reference');
+    allowed.push('flight','afterFlight','switchWord','lowSide','challenge','diagonalWord','levelWord','reference');
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','posterClue','clueWord','posterObject','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
@@ -79,6 +79,7 @@ export function revise(original, repairs) {
     if(fix.flight!==undefined||fix.afterFlight!==undefined||fix.switchWord!==undefined){
       if(!['rotors','balance','lift'].includes(diagram?.type))throw Error('A flight repair needs a rotor diagram');
       if(fix.flight!==undefined)diagram.flight=fix.flight;
+      if(fix.lowSide!==undefined)diagram.lowSide=fix.lowSide;
       if(fix.afterFlight===null)delete diagram.afterFlight;
       else if(fix.afterFlight!==undefined)diagram.afterFlight=fix.afterFlight;
       if(fix.switchWord!==undefined)diagram.cue=at(fix.switchWord);
@@ -88,6 +89,10 @@ export function revise(original, repairs) {
         delete diagram.challenge;
       }
       if(diagram.reference&&(diagram.flight!=='balanced'||diagram.afterFlight!=='flow'))delete diagram.reference;
+    }
+    if(fix.lowSide!==undefined&&fix.flight===undefined&&fix.afterFlight===undefined){
+      if(!diagram?.flight||!['left','right'].includes(fix.lowSide))throw Error('A dipped side needs a flight shot');
+      diagram.lowSide=fix.lowSide;
     }
     if(fix.levelWord!==undefined&&diagram?.afterFlight==='roll')diagram.levelCue=at(fix.levelWord);
     if(fix.reference!==undefined){

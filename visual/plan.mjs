@@ -241,7 +241,7 @@ export function stageConceptCloseup(input){
   return plan.parse(result);
 }
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
-const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
+const flight=z.enum(['assembly','spin','slow','balanced','gust','tilt','controller','motor','lift','roll','flow','boost']);
 const diagram = z.object({
   type:z.enum(['rotors','balance','lift','flow','comparison','chart','code','equation','timeline','network','transformer']),
   labels:z.array(brief).max(6).default([]),
@@ -314,6 +314,9 @@ export const scene=z.object({
   }
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
+  if(['tilt','boost'].includes(s.diagram?.flight)||['tilt','boost'].includes(s.diagram?.afterFlight)){
+    if(!s.diagram.lowSide)ctx.addIssue({code:'custom',message:'A held tilt or boost needs the dipped side'});
+  }
   const reference=s.diagram?.reference;
   if(reference&&(s.diagram.flight!=='balanced'||s.diagram.afterFlight!=='flow'||
     !(reference.compareCue<reference.horizonCue&&reference.horizonCue<reference.levelCue&&

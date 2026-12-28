@@ -495,6 +495,13 @@ test('flight stages use the spoken switch and retain the physical view',()=>{
   const slowed=revise(fromStoryboard([beat]),[{shot:0,flight:'spin',afterFlight:'slow',switchWord:1}]);
   assert.equal(slowed.scenes[0].diagram.afterFlight,'slow');
   assert.equal(slowed.scenes[0].diagram.cue,15);
+  const boost=revise(fromStoryboard([beat]),[{shot:0,flight:'tilt',afterFlight:'boost',switchWord:1,lowSide:'right'}]);
+  assert.equal(boost.scenes[0].diagram.flight,'tilt');
+  assert.equal(boost.scenes[0].diagram.afterFlight,'boost');
+  assert.equal(boost.scenes[0].diagram.lowSide,'right');
+  const missingSide=structuredClone(boost);
+  delete missingSide.scenes[0].diagram.lowSide;
+  assert.throws(()=>plan.parse(missingSide),/held tilt or boost needs the dipped side/);
   const labeled=revise(slowed,[{shot:0,labels:['Full speed','Lower speed']}]);
   assert.deepEqual(labeled.scenes[0].diagram.labels,['Full speed','Lower speed']);
   const original=fromStoryboard([beat]);
