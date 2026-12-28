@@ -31,6 +31,24 @@ def normalize_visual_repairs(repairs):
         result.append(item)
     return result
 
+def apply_valid_visual_repairs(path,repairs):
+    """Keep independently valid scene edits when one agent suggestion is invalid."""
+    repairs=normalize_visual_repairs(repairs)
+    def check(items):
+        return subprocess.run(['node',ROOT/'visual/repair.mjs',path],input=json.dumps(items).encode(),
+                              cwd=ROOT,capture_output=True,timeout=20)
+    result=check(repairs)
+    if result.returncode==0:return repairs,[]
+    accepted=[]
+    rejected=[]
+    for item in repairs:
+        trial=check(accepted+[item])
+        if trial.returncode==0:accepted.append(item)
+        else:rejected.append({'shot':item.get('shot') if isinstance(item,dict) else None,
+                              'reason':trial.stderr.decode(errors='replace')[:300]})
+    if accepted:check(accepted)
+    return accepted,rejected
+
 def opening_plate_enabled(packet):
     policy=DATA/'visual-policy.json'
     settings=read(policy) if policy.is_file() else {}
@@ -1509,11 +1527,18 @@ class Run:
             if not changes or not all(isinstance(c,dict) and set(c)<= {'shot','openingFocus','surface','environment','posterObject','posterClue','clueWord'} for c in changes) or (not self.packet.get('discovery') and not any(c.get('shot')==0 and c.get('openingFocus') for c in changes)):
                 request['validation_error']='Use only the permitted keys. Include openingFocus on shot 0.'
                 continue
-            patch=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(changes).encode(),cwd=ROOT,capture_output=True,timeout=20)
-            if patch.returncode==0:
+            accepted,rejected=apply_valid_visual_repairs(p,changes)
+            opening_requested=any(change.get('shot')==0 and
+                                  ('posterClue' in change or 'posterObject' in change)
+                                  for change in changes)
+            opening_kept=any(change.get('shot')==0 and
+                             ('posterClue' in change or 'posterObject' in change)
+                             for change in accepted)
+            if accepted and (not opening_requested or opening_kept):
+                if rejected:write(p/'opening-audit.json',{'ignored_invalid_edits':rejected})
                 shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
                 return
-            request.update(previous=changes,validation_error=patch.stderr.decode(errors='replace')[:600])
+            request.update(previous=changes,validation_error=str(rejected)[:600])
         write(p/'opening-warning.json',{'message':'A valid visual cue could not be staged. Review the opening against the original brief.'})
 
     def restage_visuals(self):

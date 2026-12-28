@@ -15,6 +15,19 @@ class Contracts(unittest.TestCase):
         self.assertEqual(repairs[0]['posterObject'],'chat')
         self.assertEqual(worker.normalize_visual_repairs([{'shot':0,'posterClue':['one']}])[0]['posterClue'],['one'])
 
+    def test_invalid_visual_surface_does_not_discard_a_valid_scene_repair(self):
+        source=Path('visual/presets/drone-plan.json')
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            (path/'plan.json').write_bytes(source.read_bytes())
+            accepted,rejected=worker.apply_valid_visual_repairs(path,[
+                {'shot':1,'title':'The frame still turns'},
+                {'shot':2,'surface':'console'}])
+            self.assertEqual(accepted,[{'shot':1,'title':'The frame still turns'}])
+            self.assertEqual([item['shot'] for item in rejected],[2])
+            plan=json.loads((path/'plan-repaired.json').read_text())
+            self.assertEqual(plan['scenes'][1]['title'],'The frame still turns')
+
     def test_timed_card_states_fail_before_render_when_cues_reorder(self):
         beat={'start_frame':0,'end_frame':90,
               'words':[{'text':word,'start':index*.5,'end':index*.5+.2}
