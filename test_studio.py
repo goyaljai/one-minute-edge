@@ -34,6 +34,10 @@ class Contracts(unittest.TestCase):
         self.assertTrue(worker.opening_plate_enabled(packet))
         self.assertIn('title-only opening',worker.role_prompt('writer',packet,{}))
         self.assertIn('title-only poster',worker.role_prompt('director',packet,{}))
+        review=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{'openingPlate':True}]}})
+        self.assertIn('renderer suppresses its retained diagram',review)
+        legacy=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{}]}})
+        self.assertNotIn('renderer suppresses its retained diagram',legacy)
         self.assertFalse(worker.opening_plate_enabled(dict(packet,visual='editorial')))
 
     def test_requested_remake_runs_before_new_queued_episode(self):
