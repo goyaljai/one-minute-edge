@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,timeInvitation} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,directPresenter,speechMotion,directEmphasis,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,timeInvitation} from './plan.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -37,7 +37,7 @@ if(process.argv[3]==='reel'){
   }
 }else delete initial.theme;
 const staged=!existing&&initial.theme&&packet.visual==='reel'?
-  diversifyEvidenceSurfaces(rotateSceneBackdrops(initial,packet.topic)):initial;
+  diversifyProcessSurfaces(diversifyEvidenceSurfaces(rotateSceneBackdrops(initial,packet.topic))):initial;
 let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(staged):staged;
 const draftPath=resolve(folder,'draft.json');
 if(!existing&&existsSync(draftPath)&&JSON.parse(readFileSync(draftPath)).audio_retry){

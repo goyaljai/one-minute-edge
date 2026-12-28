@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,backdrops,comparisonLines,comparisonTooDense,measurementRows,rollMotion} from '../plan.mjs';
 import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
@@ -78,8 +78,25 @@ test('new Reel backdrops rotate only when relevant and preserve a continuous fli
   software.scenes[1].type='comparison';
   software.scenes[1].environment='lab';
   assert.equal(rotateSceneBackdrops(software,'Developer resume and interview').scenes[1].backdrop,'analysis');
+  assert.equal(rotateSceneBackdrops(software,'Developer resume and interview').scenes.at(-1).backdrop,software.theme.backdrop);
+  software.scenes[2].environment='stage';
+  assert.equal(rotateSceneBackdrops(software,'Developer resume and interview').scenes[2].backdrop,software.theme.backdrop);
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Before','After'],surface:'device'}},...demo.scenes.slice(1)]}));
   assert.doesNotThrow(()=>plan.parse({...demo,scenes:[{...demo.scenes[0],diagram:{type:'comparison',labels:['Model','Inference'],surface:'blueprint'}},...demo.scenes.slice(1)]}));
+});
+test('new Reel process shots use semantic surfaces while older plans keep their boards',()=>{
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,reelStyle:'editorial'});
+  input.scenes[0].diagram={type:'flow',labels:['Read the trace','Run query'],steps:[{label:'Read the trace',frame:0},{label:'Run query',frame:20}]};
+  input.scenes[0].title='EXPLAIN ANALYZE';
+  input.scenes[1].diagram={type:'flow',labels:['Choose an index','Measure median'],steps:[{label:'Choose an index',frame:0},{label:'Measure median',frame:20}]};
+  input.scenes[1].title='Query result';
+  input.scenes[2].diagram={type:'flow',labels:['Underline the problem','Circle the decision'],steps:[{label:'Underline the problem',frame:0},{label:'Circle the decision',frame:20}]};
+  input.scenes[2].title='Résumé bullet';
+  const result=diversifyProcessSurfaces(input);
+  assert.deepEqual(result.scenes.slice(0,3).map(s=>s.diagram.surface),['console','blueprint','document']);
+  assert.equal(input.scenes[0].diagram.surface,undefined);
+  assert.equal(diversifyProcessSurfaces({...input,reelStyle:undefined}).scenes[0].diagram.surface,undefined);
 });
 test('new Reel evidence boards gain spaced, semantic surfaces without changing older plans',()=>{
   const input=structuredClone(demo);

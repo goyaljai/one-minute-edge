@@ -45,6 +45,11 @@ export function rotateSceneBackdrops(input,topic){
   let previous=result.theme.backdrop;
   let lastChange=0;
   for(const [index,shot] of result.scenes.entries()){
+    if((shot.type==='conclusion'||shot.environment==='stage')&&!shot.reason.startsWith('Selected by the viewer.')){
+      // A takeaway or branded stage belongs to the topic's visual world.
+      shot.backdrop=result.theme.backdrop;
+      continue;
+    }
     if(!['establishing','detail'].includes(shot.type)){
       if(!physical&&!shot.diagram?.flight&&shot.environment==='lab'&&
         ['comparison','explanation'].includes(shot.type)&&!shot.reason.startsWith('Selected by the viewer.'))
@@ -117,6 +122,22 @@ export function diversifyEvidenceSurfaces(input){
   }
   return plan.parse(result);
 }
+export function diversifyProcessSurfaces(input){
+  const result=plan.parse(input);
+  if(result.height!==1920||!result.reelStyle)return result;
+  const tokens=text=>new Set((text??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase().match(/[a-z_]+/g)??[]);
+  for(const shot of result.scenes){
+    const diagram=shot.diagram;
+    if(diagram?.type!=='flow'||!diagram.steps||diagram.surface)continue;
+    const words=tokens([shot.title,...diagram.steps.map(step=>step.label)].join(' '));
+    const has=(...terms)=>terms.some(term=>words.has(term));
+    if(has('resume','bullet','portfolio','document','report','application'))diagram.surface='document';
+    else if(has('median','metric','metrics','architecture','network','controller','motor','indexed'))diagram.surface='blueprint';
+    else if(has('query','sql','explain','scan','trace','log','logs','terminal','code'))diagram.surface='console';
+  }
+  return plan.parse(result);
+}
 const accents=z.array(z.enum(['blue','gold','red','green','mint','yellow','neutral'])).max(6).optional();
 const flight=z.enum(['assembly','spin','slow','balanced','gust','controller','motor','lift','roll','flow']);
 const diagram = z.object({
@@ -173,8 +194,13 @@ export const scene=z.object({
 }).superRefine((s,ctx)=>{
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
   if((s.invitation?.cue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Invitation outside scene'});
-  if(s.diagram?.surface&&(s.diagram.type!=='comparison'||s.diagram.labels.length!==2||s.diagram.route||s.diagram.control||s.diagram.icon))
-    ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows'});
+  if(s.diagram?.surface){
+    const comparison=s.diagram.type==='comparison'&&s.diagram.labels.length===2&&
+      !s.diagram.route&&!s.diagram.control&&!s.diagram.icon;
+    const process=s.diagram.type==='flow'&&s.diagram.steps?.length>=2&&!s.diagram.branch&&
+      ['console','document','blueprint'].includes(s.diagram.surface);
+    if(!comparison&&!process)ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows or a supported timed process'});
+  }
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
   const challenge=s.diagram?.challenge;

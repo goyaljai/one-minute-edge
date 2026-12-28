@@ -107,12 +107,19 @@ function DownloadInvitation({invitation,portrait}){
   const frame=useCurrentFrame();
   const cue=invitation.cue??0;
   const enter=cue ? .85+.15*ease(frame,cue,cue+7) : ease(frame,0,9);
-  if(invitation.simple)return <div style={{position:'absolute',left:portrait?112:690,top:portrait?220:100,
-      width:portrait?760:490,display:'grid',justifyItems:'center',gap:18,textAlign:'center',
-      padding:'26px 18px',borderRadius:28,background:paper,color:'#173D35'}}>
-    {invitation.url&&<ListingCode url={invitation.url} size={portrait?300:216}/>}
-    <div style={{fontSize:portrait?54:38,overflowWrap:'anywhere'}}>{invitation.app}</div>
-    <div style={{fontSize:portrait?38:28}}>Download the app from Play Store.</div>
+  if(invitation.simple)return <div style={{position:'absolute',left:portrait?98:660,top:portrait?310:92,
+      width:portrait?804:540,boxSizing:'border-box',display:'grid',justifyItems:'center',gap:portrait?24:16,
+      textAlign:'center',padding:portrait?'42px 38px 38px':'22px 24px',borderRadius:portrait?34:24,
+      background:paper,color:'#173D35',boxShadow:'0 20px 44px #0615217a',opacity:enter,
+      transform:'translateY('+(1-enter)*18+'px)'}}>
+    <div style={{fontSize:portrait?28:19,letterSpacing:2.5,textTransform:'uppercase',color:'#397365'}}>Keep learning</div>
+    <div style={{fontSize:portrait?71:42,lineHeight:1.05,letterSpacing:'-0.025em',overflowWrap:'anywhere'}}>{invitation.app}</div>
+    <div style={{width:'100%',height:portrait?9:6,borderRadius:8,background:'#F5A77E'}}/>
+    <div style={{fontSize:portrait?36:25,lineHeight:1.18}}>Search on Google Play</div>
+    {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?12:8}}>
+      <ListingCode url={invitation.url} size={portrait?230:150}/>
+      <div style={{fontSize:portrait?24:18,color:'#397365'}}>or scan this code</div>
+    </div>}
   </div>
   const action=invitation.language==='hinglish'?'Download karo':'Download';
   return <div style={{position:'absolute',left:portrait?126:816,top:portrait?1280:255,
@@ -166,7 +173,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,motionOffset=0,
     {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:portrait?(diagramFocus?395:448):144,width,height:portrait?(diagramFocus?620:475):354,opacity:enter,transform:'translateY('+(1-enter)*10+'px)',filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial}/>}
-    {layers.captions&&!poster&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
+    {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
       ...(portrait?{fontSize:54,verticalPosition:.564,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),
       ...(editorial?{editorial:true,emphasis:scene.emphasis,fontSize:scene.openingFocus?66:58,
