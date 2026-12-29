@@ -2719,7 +2719,7 @@ def recover_silent_after_review(path,review,repair_error=None):
                         updated=time.time())
             write(path/'state.json',info)
             return False
-        if (info.get('winner')==3 and not repair_error and info.get('repair_depth',0)<1 and
+        if (info.get('winner')==3 and not repair_error and info.get('repair_depth',0)<2 and
                 all((path/name).is_file() for name in ('story.json','storyboard.json','plan.json',
                                                      'visual-review3.json')) and
                 remaining_episode_seconds(info)>=600):
