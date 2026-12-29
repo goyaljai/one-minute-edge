@@ -61,10 +61,13 @@ class Contracts(unittest.TestCase):
         small={'findings':[{'evidence':'The source article and sample result are too small at phone size.'}]}
         self.assertTrue(worker.needs_large_text_views(small))
         self.assertTrue(worker.needs_large_text_views({'findings':[{'evidence':'The article and sample bullet use very small type.'}]}))
-        self.assertTrue(worker.needs_large_text_views({'findings':[{'evidence':'The source and sample result sit in narrow cards; the type is 8 px high.'}]}))
+        self.assertTrue(worker.needs_large_text_views({'findings':[{'evidence':'The source text and sample result sit in narrow cards; the type is 8 px high.'}]}))
         unrelated={'findings':[{'evidence':'The route marker is small and the source relationship is unclear.'},
                                {'evidence':'The result card drops the server condition.'}]}
         self.assertFalse(worker.needs_large_text_views(unrelated))
+        route={'findings':[{'evidence':'The small route does not show which source supplies the screen result.',
+                            'repair':'Connect the cache record to the screen at the measured word.'}]}
+        self.assertFalse(worker.needs_large_text_views(route))
         self.assertFalse(worker.has_large_text_views({'scenes':[{'artifact':{'view':'pair'}}]}))
         self.assertTrue(worker.has_large_text_views({'scenes':[{'artifact':{'view':'source'}},
                                                                {'artifact':{'view':'result'}}]}))

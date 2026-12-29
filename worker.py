@@ -129,7 +129,8 @@ def needs_large_text_views(review):
     for item in findings:
         if not isinstance(item,dict): continue
         report=' '.join(str(item.get(key,'')) for key in ('evidence','repair')).lower()
-        if (re.search(r'phone.size|\bsmall\b|tiny|narrow cards|\b(?:[0-9]|1[01])\s*px\b|unreadable|hard to read|cannot be read',report) and
+        if (re.search(r'\b(?:article|excerpt|document|paragraph|passage|transcript|quote|bullet)\b|\b(?:source|input) text\b',report) and
+                re.search(r'phone.size|\bsmall\b|tiny|narrow cards|\b(?:[0-9]|1[01])\s*px\b|unreadable|hard to read|cannot be read',report) and
                 re.search(r'\b(?:source|input|article|excerpt)\b',report) and
                 re.search(r'\b(?:sample|result|output|bullet)\b',report)):
             return True
@@ -2330,7 +2331,7 @@ class Run:
         if any(s.get('diagram',{}).get('route') for s in plan['scenes']):
             request['route']='For an existing route, use route {from,to,sendWord,replyStartWord,replyWord,lost}. Send is departure from the first endpoint. replyStartWord is departure from the second endpoint. replyWord is arrival back at the first endpoint. When the reply must reach the browser at the cut, set arrivalAtCut:true instead of replyWord. Keep waiting visible during transit. Preserve the existing send cue and press.'
         if plan['scenes'][0].get('discovery'):
-            request['opening']='For an opening plate, keep the approved spoken question and make the visible prop itself show the subject or evidence at phone size. Time a meaningful reveal to the spoken cue within the opening. Beat two explains the evidence. Do not add a secondary heading or tiny floating labels.'
+            request['opening']='For an opening plate, keep the approved spoken question and make the visible prop itself show the subject or evidence at phone size. Time a meaningful reveal to the spoken cue within the opening. posterClue before and after must each fit 24 characters; on non-phone props each must fit 18. Beat two explains the evidence. Do not add a secondary heading or tiny floating labels.'
         if plan['scenes'][-1].get('invitation',{}).get('simple'):
             request['closing']='Keep the configured listing, app name and single download invitation intact.'
         request['controls']='For a button disabled for the entire shot set controlDisabled:true. For a button that becomes available, use enableWord with its zero-based activation word. It stays gray before that cue and keeps existing presses. For a one-shot control that must stay unavailable after its final press while a test is pending, set disableAfterLastPress:true. The press animates first, then the control stays gray for the rest of the shot. Do not remove its press or change the result cue. For a before state use beforeAccents separately from accents for the next rows. Return a patch for every blocker.'
