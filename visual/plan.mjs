@@ -256,6 +256,7 @@ const diagram = z.object({
   surface:z.enum(['receipt','document','console','timeline','metrics','device','blueprint']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
   labelCue:z.number().int().nonnegative().optional(),
+  actionCue:z.number().int().nonnegative().optional(),
   reference:z.object({kind:z.literal('horizon-drift'),compareCue:z.number().int().nonnegative(),
     horizonCue:z.number().int().nonnegative(),levelCue:z.number().int().nonnegative()}).optional(),
   subjectFlight:z.literal('coast').optional(),
@@ -318,6 +319,9 @@ export const scene=z.object({
   if(s.diagram?.labelCue!==undefined&&(!s.diagram.afterFlight||s.diagram.labels.length!==2||
     s.diagram.labelCue>s.diagram.cue))
     ctx.addIssue({code:'custom',message:'A flight stage label must precede its physical change'});
+  if(s.diagram?.actionCue!==undefined&&(s.diagram.flight!=='controller'||
+    s.diagram.afterFlight!=='roll'||s.diagram.actionCue>s.diagram.cue))
+    ctx.addIssue({code:'custom',message:'A controller action must precede its body response'});
   if(['tilt','boost'].includes(s.diagram?.flight)||['tilt','boost'].includes(s.diagram?.afterFlight)){
     if(!s.diagram.lowSide)ctx.addIssue({code:'custom',message:'A held tilt or boost needs the dipped side'});
   }
@@ -472,7 +476,7 @@ export function rollMotion(diagram,frame,frames){
   const progress=elapsed/span;
   // Integrate the decreasing boost so the propeller's angle stays continuous
   // when the motor returns to normal speed or a new gust arrives.
-  const lead=side=>diagram.flight==='controller'?6*Math.max(0,Math.min(frame,cue)-(diagram[side]??0)):0;
+  const lead=side=>diagram.flight==='controller'?6*Math.max(0,Math.min(frame,cue)-Math.max(diagram.actionCue??0,diagram[side]??0)):0;
   const recoveryBoost=6*elapsed*(1-progress/2);
   const lowBoost=lead('speedCue')+recoveryBoost;
   const highBoost=lead('slowCue')+recoveryBoost;
@@ -598,7 +602,7 @@ export function retainPickupScenes(current,previous){
     if(kept.invitation?.cue!==undefined)kept.invitation.cue=move(kept.invitation.cue);
     const d=kept.diagram;
     if(d){
-      for(const key of ['beforeCue','labelCue','cue','resultCue','finalCue','enableCue','diagonalCue','previewCue','levelCue'])
+      for(const key of ['beforeCue','labelCue','actionCue','cue','resultCue','finalCue','enableCue','diagonalCue','previewCue','levelCue'])
         if(d[key]!==undefined)d[key]=move(d[key]);
       if(d.presses)d.presses=d.presses.map(move);
       if(d.steps)d.steps.forEach(step=>step.frame=move(step.frame));

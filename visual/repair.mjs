@@ -12,7 +12,7 @@ export function revise(original, repairs) {
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
-    allowed.push('flight','afterFlight','switchWord','labelWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
+    allowed.push('flight','afterFlight','switchWord','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','posterClue','clueWord','posterObject','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
@@ -105,6 +105,11 @@ export function revise(original, repairs) {
     if(fix.labelWord!==undefined){
       if(!diagram?.afterFlight||diagram.labels.length!==2)throw Error('A stage label needs two flight states');
       diagram.labelCue=at(fix.labelWord);
+    }
+    if(fix.actionWord!==undefined){
+      if(diagram?.flight!=='controller'||diagram.afterFlight!=='roll')
+        throw Error('A motor action cue needs a controller-to-roll scene');
+      diagram.actionCue=at(fix.actionWord);
     }
     if(fix.reference!==undefined){
       if(fix.reference===null){

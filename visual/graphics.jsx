@@ -76,7 +76,8 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
   const rise=phase==='lift'?54*ease(frame,start,start+35):
     phase==='boost'?30*ease(frame,start,start+35):0;
   const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
-  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level • matched speeds':proposedBalance?'Opposing pairs':phase==='boost'?'Equal lift • same tilt':phase==='controller'?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[frame>=(diagram.labelCue??diagram.cue??durationInFrames)&&diagram.afterFlight?1:0];
+  const actionActive=diagram.actionCue===undefined||frame>=diagram.actionCue;
+  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level attitude':proposedBalance?'Opposing pairs':phase==='boost'?'Equal lift • same tilt':phase==='controller'?(actionActive?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):diagram.labels[0]):airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[frame>=(diagram.labelCue??diagram.cue??durationInFrames)&&diagram.afterFlight?1:0];
   return <svg width="100%" height="100%" viewBox={focus?"130 0 500 420":"0 0 760 420"} aria-label={caption}>
     <defs><linearGradient id="flight-surface" x2="0" y2="1"><stop stopColor="#244550"/><stop offset="1" stopColor="#102934"/></linearGradient></defs>
     {!focus&&<g><rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>
@@ -95,7 +96,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
         const physicalSide=x<0?'left':'right';
         const low=asking?physicalSide===challenge.side:physicalSide===(lowLeft?'left':'right');
         const turn=inAssembly?0:(roll?roll[physicalSide]:spinning?spinTime*10:frame*(phase==='boost'?15:10))*(clockwise?1:-1);
-        const boosted=roll?roll.highlight===physicalSide:phase==='controller'&&low;
+          const boosted=roll?roll.highlight===physicalSide&&actionActive:phase==='controller'&&low&&actionActive;
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>
           <image href={staticFile('blade.png')} x="-71" y="-71" width="142" height="142" transform={'scale(1 '+(side?.4:1)+') rotate('+turn+')'}/>
@@ -103,7 +104,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
             <path d="M -52 16 A 54 54 0 1 1 53 12 L 43 3 M 53 12 L 63 2" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round"/>
           </g>}
           {side&&boosted&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#FFDA8A" strokeWidth="4" fill="none"/>}
-          {phase==='controller'&&frame>=slowCue&&physicalSide!==(lowLeft?'left':'right')&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#8AE2D4" strokeWidth="4" fill="none"/>}
+          {phase==='controller'&&actionActive&&frame>=slowCue&&physicalSide!==(lowLeft?'left':'right')&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#8AE2D4" strokeWidth="4" fill="none"/>}
           {coasting&&frame>=coastCue&&[1,2].includes(i)&&<circle r={27+5*Math.sin(elapsed*.25)} stroke="#8AE2D4" strokeWidth="4" fill="none"/>}
           {inAssembly&&assemblyChanged&&!clockwise&&<circle r="57" stroke="#8AE2D4" strokeWidth="5" fill="none"/>}
           {inAssembly&&bladeChanged&&!clockwise&&<path d="M-27-13Q0-27 27-13M-27 13Q0 27 27 13" stroke="#8AE2D4" strokeWidth="5" strokeLinecap="round" fill="none"/>}

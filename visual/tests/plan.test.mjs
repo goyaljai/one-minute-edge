@@ -895,3 +895,19 @@ test('a roll result can wait until the last comparison word finishes',()=>{
   crowded.scenes[0].words[2]={text:'pair',start:3.9,end:4.6};
   assert.throws(()=>revise(crowded,[{shot:0,levelAfterWord:2}]),/readable level hold/);
 });
+
+test('motor action precedes the visible body rise without early acceleration',()=>{
+  const source=structuredClone(demo);
+  const scene=source.scenes[0];
+  scene.diagram={type:'rotors',labels:['Watch the tilt','Correction'],flight:'controller',
+    afterFlight:'roll',lowSide:'right',cue:60,levelCue:100};
+  scene.words=[{text:'Watch',start:0,end:.2},{text:'pushes',start:1,end:1.3},
+    {text:'rise',start:2,end:2.3}];
+  const changed=revise(source,[{shot:0,actionWord:1,switchWord:2}]);
+  const d=changed.scenes[0].diagram;
+  assert.equal(d.actionCue,30);
+  assert.equal(d.cue,60);
+  assert.equal(rollMotion(d,29,scene.frames).right-rollMotion(d,28,scene.frames).right,10);
+  assert.equal(rollMotion(d,31,scene.frames).right-rollMotion(d,30,scene.frames).right,16);
+  assert.throws(()=>revise(source,[{shot:0,actionWord:2,switchWord:1}]),/action must precede/);
+});
