@@ -1887,6 +1887,17 @@ class Portal(unittest.TestCase):
         info=studio.read(path/'state.json')
         self.assertNotIn('remake',info)
         self.assertIn('budget',info['message'])
+    def test_failed_remake_does_not_hide_the_checked_draft(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'An offline summary test','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',stage='review',winner=1)
+        child,_=studio.queue_remake(path,studio.read(path/'state.json'),'Visual review failed.',automatic=True)
+        studio.state(studio.RUNS/child['id'],status='failed',stage='writer',message='The production limit was reached.')
+        detail=self.client.get('/api/jobs/'+path.name).json
+        self.assertNotIn('remake',detail)
+        self.assertIn('checked draft',detail['message'])
+        self.assertIn('production limit',detail['message'])
     def test_english_is_default_even_when_rohit_is_installed(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})

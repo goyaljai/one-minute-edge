@@ -892,6 +892,15 @@ def detail(id):
         if latest_revision['status']=='running':
             info['revision_message']='Cut 3 · '+latest_revision['message']
     info['message']=render_message(p,info)
+    if info.get('remake'):
+        successor=RUNS/info['remake']/'state.json'
+        if successor.is_file():
+            remake_state=read(successor)
+            if remake_state.get('status')=='failed':
+                # Do not direct viewers to a failed successor while hiding the
+                # working draft's remake action.
+                info.pop('remake',None)
+                info['message']='The automatic remake could not finish. The checked draft remains available. '+remake_state.get('message','')
     if info['status']=='running' and info['stage']=='audio' and info.get('voice') in ('rohit','indic') and (p/'lines.json').exists():
         lines=read(p/'lines.json')
         name,suffix=('Rohit','parler') if info['voice']=='rohit' else ('IndicF5','indic')
