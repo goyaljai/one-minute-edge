@@ -5,6 +5,7 @@ import {RemotionRiveCanvas} from '@remotion/rive';
 import {AnimatedSubtitle} from '../subtitles/AnimatedSubtitle';
 import {Diagram} from './graphics';
 import {PosterArtifact,posterObjectForBackdrop} from './PosterArtifact';
+import {TextArtifact} from './TextArtifact';
 import {BlenderBit} from './blender/BlenderBit';
 import {bitGuideCue} from './blender/timeline.mjs';
 import {bitGround} from './backdrop-ground.mjs';
@@ -200,7 +201,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const poster=!!(editorial&&portrait&&scene.openingPlate);
-  const openingEvidence=poster&&scene.posterObject==='phone'&&scene.posterClue?.kind==='contrast';
+  const openingEvidence=poster&&(scene.posterObject==='phone'&&scene.posterClue?.kind==='contrast'||scene.artifact?.phase==='preview');
   const carry=Boolean(editorial&&portrait&&carryPoster?.posterClue?.kind==='contrast'&&carryPoster.posterObject==='phone'&&
     scene.diagram?.type==='flow'&&scene.diagram?.steps?.length>=2&&scene.diagram?.setup);
   const firstStep=scene.diagram?.steps?.[0]?.frame;
@@ -248,11 +249,15 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     </div>}
     {poster&&<div style={{position:'absolute',left:0,top:245,width:'100%',height:1040,background:'linear-gradient(180deg,#081a2500,#081a2588 30%,#081a2599 72%,#081a2500)',pointerEvents:'none'}}/>}
     {poster&&<div style={{position:'absolute',left:110,top:400,width:108,height:8,borderRadius:8,background:'#F5A77E',boxShadow:'0 3px 18px #08182566'}}/>}
-    {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}
+    {poster&&scene.artifact&&<div style={{position:'absolute',left:64,top:742,width:952,height:525,
+      filter:'drop-shadow(0 22px 20px #04131b77)'}}><TextArtifact artifact={scene.artifact}/></div>}
+    {poster&&!scene.artifact&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}
       object={scene.posterObject||posterObjectForBackdrop(scene.environment)} clue={scene.posterClue}/>}
     {carry&&<ContrastCarry clue={carryPoster.posterClue} opacity={1-carryLeave}/>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?depthStyle?190:245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>=28?52:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textWrap:'balance',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
+    {!poster&&scene.artifact&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
+      transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 12px 16px #04131b66)'}}><TextArtifact artifact={scene.artifact}/></div>}
+    {!poster&&!scene.artifact&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial} traceEvidence={traceEvidence}/></div>}
     {outcomeCarry&&f<outcomeFrames&&<div style={{position:'absolute',left:110,top:265,width:860,height:90,

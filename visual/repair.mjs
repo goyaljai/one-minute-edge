@@ -13,7 +13,7 @@ export function revise(original, repairs) {
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents','relation');
     allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
-    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates');
+    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -26,6 +26,8 @@ export function revise(original, repairs) {
       scene.invitation.hook=fix.title.trim().replace(/\s+/g,' ');
     }else if(fix.title)scene.title=fix.title;
     if(fix.openingFocus!==undefined)scene.openingFocus=fix.openingFocus;
+    if(fix.artifact===null)delete scene.artifact;
+    else if(fix.artifact!==undefined)scene.artifact=fix.artifact;
     if(fix.posterObject!==undefined){
       if(fix.shot!==0||!scene.openingPlate||
         !['quad','phone','chip','folder','book','box','target'].includes(fix.posterObject))
@@ -290,9 +292,18 @@ export function revise(original, repairs) {
       if(fix[key]===undefined)continue;
       diagram[target]=at(fix[key]);
     }
-    const outcome=diagram.finalCue??diagram.cue;
+    const outcome=diagram?.finalCue??diagram?.cue;
     // Emphasis pulses on a comparison can follow its outcome. Only a control has presses.
-    if(diagram.control&&outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
+    if(diagram?.control&&outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
+  }
+  const identities=new Map();
+  for(const shot of revised.scenes){
+    const item=shot.artifact;
+    if(!item)continue;
+    const identity=[item.sourceText,item.excerpt,item.outputText,item.highlight??'',item.minimumCharacters??0].join('\u0000');
+    if(identities.has(item.id)&&identities.get(item.id)!==identity)
+      throw Error('One artifact ID must keep the same source and output across scenes');
+    identities.set(item.id,identity);
   }
   const result=holdPreviewOutcome(pacePosterClue(stageConceptCloseup(normalizeWorksheets(revised))));
   if(JSON.stringify(plan.parse(original))===JSON.stringify(result))throw Error('No meaningful edits');

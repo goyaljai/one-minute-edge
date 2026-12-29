@@ -323,6 +323,20 @@ const diagram = z.object({
   resultCue:z.number().int().nonnegative().optional()
 });
 const character=z.object({id:z.literal('bit'),guide:z.boolean().optional(),position:z.enum(['left','right','center']),gesture:z.enum(['Greet','Talk','PointRight','PointLeft','Celebrate','Idle']),cue:z.number().int().nonnegative().default(0)});
+const textArtifact=z.object({
+  id:z.string().trim().min(1).max(14),phase:z.enum(['preview','input','processing','output']),
+  sourceText:z.string().trim().min(1).max(1600),excerpt:z.string().trim().min(1).max(140),
+  outputText:z.string().trim().min(1).max(160),highlight:z.string().trim().min(1).max(32).optional(),
+  minimumCharacters:z.number().int().min(1).max(1600).optional()
+}).superRefine((item,ctx)=>{
+  const compact=value=>value.replace(/\s+/g,' ').trim().toLowerCase();
+  if(!compact(item.sourceText).includes(compact(item.excerpt)))
+    ctx.addIssue({code:'custom',message:'The visible excerpt must occur in the full source text'});
+  if(item.minimumCharacters&&item.sourceText.length<item.minimumCharacters)
+    ctx.addIssue({code:'custom',message:'The source text is shorter than its stated input minimum'});
+  if(item.highlight&&!compact(item.excerpt).includes(compact(item.highlight)))
+    ctx.addIssue({code:'custom',message:'The highlighted condition must occur in the visible excerpt'});
+});
 export const scene=z.object({
   type:z.enum(['establishing','presenter','explanation','detail','comparison','conclusion']),
   frames:z.number().int().positive().max(1800),
@@ -341,7 +355,7 @@ export const scene=z.object({
   mouth:z.array(z.object({shape:z.string().max(8),start:z.number().nonnegative(),end:z.number().positive()})).optional(),
   invitation:z.object({app:brief,simple:z.boolean().optional(),url:z.string().url().max(512).optional(),hook:z.string().max(44),language:z.enum(['english','hinglish']),
     cue:z.number().int().nonnegative().optional()}).optional(),
-  subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),
+  subtitle:brief.optional(), afterTitle:brief.optional(), titleCue:z.number().int().nonnegative().optional(), character:character.optional(),diagram:diagram.optional(),artifact:textArtifact.optional(),
   finalTitle:brief.optional(),finalTitleCue:z.number().int().nonnegative().optional(),
   captions:z.array(z.object({start:z.number().nonnegative(),end:z.number().positive(),
     words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive(),literal:z.boolean().optional()})).min(1)})).optional(),
@@ -437,6 +451,17 @@ export const plan=z.object({
   theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(Object.keys(backdrops))}).optional(),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.scenes.every((s,i)=>(!s.openingFocus&&!s.openingPlate)||i===0&&p.height===1920),'Opening treatment is reserved for the first Reel shot')
+  .refine(p=>{
+    const seen=new Map();
+    for(const shot of p.scenes){
+      const item=shot.artifact;
+      if(!item)continue;
+      const identity=[item.sourceText,item.excerpt,item.outputText,item.highlight??'',item.minimumCharacters??0].join('\u0000');
+      if(seen.has(item.id)&&seen.get(item.id)!==identity)return false;
+      seen.set(item.id,identity);
+    }
+    return true;
+  },'One artifact ID must keep the same source and output across scenes')
   .refine(p=>!p.reelStyle||p.height===1920,'Editorial styling requires a Reel')
   .refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
   .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
@@ -836,6 +861,7 @@ export function fromStoryboard(beats,title){
     const heading=i===0&&title?.trim()&&title.length<=86?title:b.screen;
     return {type,environment,reason:environments[environment].reason,camera:actor?'locked':'push',
       title:heading,afterTitle:b.scene?.after_screen,titleCue:cue(b.scene?.title_word??b.scene?.switch_word??b.scene?.change_word),frames,character,diagram,
+      artifact:b.scene?.artifact,
       invitation:type==='conclusion'&&position==='center'?b.invitation:undefined,
       wordHighlights:b.timing_quality!=='estimated',
       words:b.words.map(w=>({text:w.text,start:Math.max(0,w.start-start/30),end:Math.min(frames/30,w.end-start/30)}))};

@@ -3,6 +3,23 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {revise} from '../repair.mjs';
 
+test('one text source can carry a preview, process and sample result',()=>{
+  const source=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  source.width=1080;source.height=1920;
+  source.scenes[0].openingPlate=true;
+  delete source.scenes[0].diagram;
+  const text='A saved article explains that local summaries need a ready feature before an offline request. '.repeat(6);
+  const base={id:'Article A',sourceText:text,excerpt:'A saved article explains that local summaries need a ready feature before an offline request.',
+    outputText:'Offline summaries work when the feature is ready.',highlight:'ready feature',minimumCharacters:401};
+  const repaired=revise(source,[{shot:0,artifact:{...base,phase:'preview'}},
+    {shot:1,artifact:{...base,phase:'processing'}},{shot:2,artifact:{...base,phase:'output'}}]);
+  assert.equal(repaired.scenes[0].artifact.phase,'preview');
+  assert.equal(repaired.scenes[2].artifact.id,'Article A');
+  assert.throws(()=>revise(source,[{shot:0,artifact:{...base,phase:'preview',sourceText:'Too short'}}]));
+  assert.throws(()=>revise(source,[{shot:0,artifact:{...base,phase:'preview'}},
+    {shot:1,artifact:{...base,phase:'processing',sourceText:'Another '+text}}]));
+});
+
 test('a contrast poster keeps its meaning while older poster clues remain valid',()=>{
   const input=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
   input.width=1080;
