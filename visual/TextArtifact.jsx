@@ -1,5 +1,6 @@
 import React from 'react';
 import {interpolate,useCurrentFrame} from 'remotion';
+import {typedSourceText} from './typed-source.mjs';
 
 function lines(text,width){
   const words=text.trim().replace(/\s+/g,' ').split(' ');
@@ -11,6 +12,30 @@ function lines(text,width){
   }
   if(row)rows.push(row);
   return rows;
+}
+
+export function TypedSourceArtifact({artifact,steps}){
+  const frame=useCurrentFrame();
+  const text=typedSourceText(steps,frame);
+  const complete=frame>=steps.at(-1).frame+13;
+  const rows=text?lines(text,31):[];
+  const name=artifact.id.replace(/[-_]+/g,' ').toUpperCase();
+  const caretRow=rows.length;
+  return <svg viewBox="0 0 900 500" width="100%" height="100%" aria-label={`${name} text entry`}>
+    <defs><linearGradient id="typed-paper" x2="1" y2="1"><stop stopColor="#FFFDF7"/><stop offset="1" stopColor="#E8EFE8"/></linearGradient></defs>
+    <ellipse cx="450" cy="474" rx="398" ry="19" fill="#06151B" opacity=".3"/>
+    <rect x="28" y="16" width="844" height="442" rx="30" fill="url(#typed-paper)" stroke="#A9C9C0" strokeWidth="4"/>
+    <path d="M28 110H872" stroke="#C6DCD4" strokeWidth="3"/>
+    <circle cx="73" cy="63" r="11" fill="#F5A77E"/>
+    <circle cx="104" cy="63" r="11" fill="#F5D995"/>
+    <circle cx="135" cy="63" r="11" fill="#A1E5C8"/>
+    <text x="178" y="76" fill="#23574E" fontSize="30" fontWeight="900" fontFamily="Nunito, Arial">{name} · INPUT</text>
+    <rect x="65" y="136" width="770" height="251" rx="21" fill="#FFFFFF" stroke="#C2D9CF" strokeWidth="3"/>
+    {rows.map((row,index)=><text key={index} x="94" y={202+index*58} fill="#173D35" fontSize="45" fontWeight="800" fontFamily="Nunito, Arial">{row}</text>)}
+    {frame%30<23&&<rect x={rows.length?Math.min(776,94+(rows.at(-1)?.length??0)*24):94}
+      y={166+Math.max(0,caretRow-1)*58} width="4" height="44" rx="2" fill="#D36C45"/>}
+    <text x="70" y="428" fill="#55776E" fontSize="23" fontWeight="800" fontFamily="Nunito, Arial">SOURCE TEXT · {complete?'EXCERPT ENTERED':text?'ENTRY IN PROGRESS':'READY TO ENTER'}</text>
+  </svg>;
 }
 
 // One approved source remains the same object while the film changes from
