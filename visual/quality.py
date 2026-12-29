@@ -116,6 +116,32 @@ def visual_preflight_findings(plan):
     findings.extend(code_example_findings(plan))
     findings.extend(numeric_result_cue_findings(plan))
     findings.extend(causal_trace_findings(plan))
+    findings.extend(text_artifact_findings(plan))
+    return findings
+
+
+def text_artifact_findings(plan):
+    """Catch source artwork that would hide actions or reduce a result to phone microtype."""
+    findings=[]
+    offset=0
+    for index,scene in enumerate(plan.get('scenes',[])):
+        artifact=scene.get('artifact') or {}
+        diagram=scene.get('diagram') or {}
+        when=f"{offset/plan['fps']:.2f}–{(offset+scene['frames'])/plan['fps']:.2f}"
+        if artifact and diagram.get('control'):
+            findings.append({'timestamp':when,'evidence':f'Shot {index} places a source artifact over the live {diagram["control"]} control, hiding its measured presses and statuses.',
+                             'repair':'Remove artifact from this control shot; retain its diagram and put the same source artifact on the later text transformation shots.'})
+        if artifact.get('phase')=='output':
+            if plan.get('height')==1920 and artifact.get('view','pair')=='pair' and len(artifact.get('outputText',''))>45:
+                findings.append({'timestamp':when,'evidence':f'Shot {index} places the full sample result and source in two small paired cards at phone size.',
+                                 'repair':'Use a source close-up and a result close-up with the same artifact ID, then a large condition comparison. Keep the entire illustrative sample readable.'})
+            states=diagram.get('states') or []
+            later=next((state['frame'] for state in states if state.get('frame',0)>0 and
+                        any(color in ('mint','green') for color in state.get('accents',[]))),None)
+            if later and artifact.get('revealCue') is None:
+                findings.append({'timestamp':when,'evidence':f'Shot {index} shows the sample result at scene start although its completed diagram state is timed at local frame {later}.',
+                                 'repair':f'Set artifact revealCue to the actual spoken result frame (check word cues near {later}); show processing before that cue.'})
+        offset+=scene['frames']
     return findings
 
 

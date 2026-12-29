@@ -29,6 +29,19 @@ class Contracts(unittest.TestCase):
         self.assertTrue(worker.has_large_text_views({'scenes':[{'artifact':{'view':'source'}},
                                                                {'artifact':{'view':'result'}}]}))
 
+    def test_artifact_preflight_exposes_hidden_control_small_result_and_early_reveal(self):
+        from visual.quality import text_artifact_findings
+        plan={'fps':30,'height':1920,'scenes':[
+            {'frames':90,'artifact':{'id':'A','phase':'input'},'diagram':{'control':'Summarize'}},
+            {'frames':120,'artifact':{'id':'A','phase':'output','outputText':'A full sample sentence that needs several readable lines.'},
+             'diagram':{'states':[{'frame':0,'accents':['blue','blue']},{'frame':35,'accents':['blue','mint']}]}}]}
+        findings=text_artifact_findings(plan)
+        self.assertEqual(len(findings),3)
+        self.assertIn('hiding',findings[0]['evidence'])
+        plan['scenes'][0].pop('artifact')
+        plan['scenes'][1]['artifact'].update(view='result',revealCue=35)
+        self.assertEqual(text_artifact_findings(plan),[])
+
     def test_unstaged_core_demonstration_is_sent_back_to_director(self):
         shots=[{'prop':'phone'} for _ in range(8)]
         self.assertEqual(worker.unstaged_core_shots(shots),[3,4,5])
