@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
 test('a title-supported poster contradiction arrives within the first second',()=>{
   const source=structuredClone(demo);
   source.width=1080;source.height=1920;
@@ -367,6 +367,23 @@ test('repeated controlled app comparisons gain a device surface without changing
   input.scenes[0].title='Sort a list';
   input.scenes[0].diagram={type:'comparison',labels:['List A','List B'],control:'Sort',presses:[12]};
   assert.equal(diversifyEvidenceSurfaces(input).scenes[0].diagram.surface,undefined);
+});
+test('a preview result remains readable before a visibly marked replay',()=>{
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,reelStyle:'editorial'});
+  const shot=input.scenes[0];
+  Object.assign(shot,{type:'comparison',title:'Preview • Task tracker',afterTitle:'Replay • Task tracker',titleCue:55});
+  shot.diagram={type:'comparison',labels:['Saved task','Server running'],after:['Draft task','Server empty'],cue:55,
+    states:[{frame:34,rows:['No tasks','After restart'],accents:['red','blue']},
+            {frame:55,rows:['Draft task','Server empty'],accents:['blue','blue']}],surface:'device'};
+  const result=holdPreviewOutcome(input);
+  assert.equal(result.scenes[0].titleCue,76);
+  assert.deepEqual(result.scenes[0].diagram.states.map(state=>state.frame),[34,76]);
+  assert.equal(result.scenes[0].diagram.cue,76);
+  assert.equal(input.scenes[0].titleCue,55);
+  assert.equal(holdPreviewOutcome(result).scenes[0].titleCue,76);
+  input.scenes[0].afterTitle='Continue';
+  assert.equal(holdPreviewOutcome(input).scenes[0].titleCue,55);
 });
 test('a timed process can show its prior state before the first spoken step',()=>{
   const beat={text:'Check the request, then result',screen:'One request',label:'Request',prop:'steps',

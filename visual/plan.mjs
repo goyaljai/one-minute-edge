@@ -166,6 +166,27 @@ export function diversifyEvidenceSurfaces(input){
   }
   return plan.parse(result);
 }
+export function holdPreviewOutcome(input,minFrames=42){
+  const result=plan.parse(input);
+  if(result.height!==1920||!result.reelStyle)return result;
+  for(const shot of result.scenes){
+    const d=shot.diagram;
+    const cue=shot.titleCue;
+    if(!d||d.type!=='comparison'||d.control||d.route||!Array.isArray(d.states)||
+       !/\bpreview\b/iu.test(shot.title)||!/\breplay\b/iu.test(shot.afterTitle??'')||!Number.isInteger(cue))continue;
+    const prior=d.states.filter(state=>state.frame<cue).at(-1);
+    const reset=d.states.find(state=>state.frame===cue);
+    if(!prior||!reset||JSON.stringify(prior.rows)===JSON.stringify(reset.rows))continue;
+    const last=d.states.at(-1).frame;
+    const target=Math.min(shot.frames-1-(last-cue),Math.max(cue,prior.frame+minFrames));
+    if(target<=cue)continue;
+    const shift=target-cue;
+    shot.titleCue=target;
+    for(const state of d.states)if(state.frame>=cue)state.frame+=shift;
+    for(const key of ['cue','resultCue','finalCue'])if(d[key]!==undefined&&d[key]>=cue)d[key]+=shift;
+  }
+  return plan.parse(result);
+}
 export function diversifyProcessSurfaces(input){
   const result=plan.parse(input);
   if(result.height!==1920||!result.reelStyle)return result;

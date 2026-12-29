@@ -295,8 +295,8 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
       const parts=row.split(/\s+•\s+/u);
       const context=parts.length>1?parts[0]:null;
       const outcome=parts.length>1?parts.slice(1).join(' • '):row;
-      const lines=outcome.split(/,\s*/u).flatMap(line=>splitLabel(line,18));
-      const size=Math.min(context?41:34,context?390/Math.max(...lines.map(line=>line.length)):248/Math.max(...lines.map(line=>line.length))*1.45,context?82/lines.length:90/lines.length);
+      const lines=outcome.split(/,\s*/u).flatMap(line=>splitLabel(line,context?12:9));
+      const size=Math.min(context?44:46,context?390/Math.max(...lines.map(line=>line.length)):228/(.55*Math.max(...lines.map(line=>line.length))),context?82/lines.length:128/lines.length);
       const main=splitLabel(identified?identified[2]:primary,identified?12:10);
       const detail=splitLabel(details.join(' ').trim(),18);
       const mainSize=Math.min(52,230/(.57*Math.max(...main.map(line=>line.length))),88/main.length);
