@@ -87,11 +87,29 @@ def causal_trace_findings(plan):
     return findings
 
 
+def poster_numeric_cue_finding(plan):
+    """Keep a poster's numeric reveal on the first matching spoken quantity."""
+    first=(plan.get('scenes') or [{}])[0]
+    clue=first.get('posterClue') or {}
+    if not first.get('openingPlate') or not isinstance(clue.get('cue'),int): return None
+    numbers=set(re.findall(r'\d+(?:[.,]\d+)*',clue.get('after','')))
+    if not numbers: return None
+    spoken=[round(word['start']*plan['fps']) for word in first.get('words',[])
+            if numbers.intersection(re.findall(r'\d+(?:[.,]\d+)*',word['text']))]
+    if not spoken or clue['cue']>=min(spoken)-1: return None
+    cue=min(spoken)
+    return {'timestamp':f'{clue["cue"]/plan["fps"]:.2f}–{cue/plan["fps"]:.2f}s',
+        'evidence':f'The poster reveals {clue["after"]!r} before its first matching spoken quantity.',
+        'repair':f'Move the poster reveal to frame {cue}, the measured onset of that quantity. Keep the prior state visible until then.'}
+
+
 def visual_preflight_findings(plan):
     """Find structural defects that can be repaired before encoding a movie."""
     findings=[]
     opening=opening_clue_finding(plan)
     if opening: findings.append(opening)
+    poster=poster_numeric_cue_finding(plan)
+    if poster: findings.append(poster)
     findings.extend(code_example_findings(plan))
     findings.extend(numeric_result_cue_findings(plan))
     findings.extend(causal_trace_findings(plan))

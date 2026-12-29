@@ -110,6 +110,16 @@ class Contracts(unittest.TestCase):
         findings=visual_preflight_findings(plan)
         self.assertEqual(len(findings),2)
 
+    def test_poster_number_waits_for_measured_spoken_number(self):
+        from visual.quality import poster_numeric_cue_finding
+        plan={'fps':30,'scenes':[{'openingPlate':True,'posterClue':{
+            'before':'Policy · 14 days','after':'Bot · 30 days','cue':27},
+            'words':[{'text':'Why','start':0.3},{'text':'30','start':1.8}]}]}
+        finding=poster_numeric_cue_finding(plan)
+        self.assertIn('frame 54',finding['repair'])
+        plan['scenes'][0]['posterClue']['cue']=54
+        self.assertIsNone(poster_numeric_cue_finding(plan))
+
     def test_completed_export_gets_one_bounded_review_continuation(self):
         with tempfile.TemporaryDirectory() as folder, patch('worker.time.time',return_value=1000):
             path=Path(folder)

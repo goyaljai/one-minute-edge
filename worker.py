@@ -1522,7 +1522,7 @@ class Run:
                 lines.append(f"{b['start_frame']/b['fps']:.2f}s{cue}\n{b['text']}")
             (p/'recording-guide.txt').write_text('\n\n'.join(lines)+'\n')
         self.stage('review','Checking the rendered scenes and soundtrack')
-        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings
+        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings,poster_numeric_cue_finding
         report=inspect(p)
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
@@ -1536,6 +1536,11 @@ class Run:
             review['approved']=False
             if not isinstance(review.get('findings'),list): review['findings']=[]
             review['findings'].append(opening_gap)
+        poster_gap=poster_numeric_cue_finding(read(p/'plan.json'))
+        if poster_gap:
+            review['approved']=False
+            if not isinstance(review.get('findings'),list): review['findings']=[]
+            review['findings'].append(poster_gap)
         code_gaps=code_example_findings(read(p/'plan.json'))
         if code_gaps:
             review['approved']=False
@@ -1740,7 +1745,7 @@ class Run:
         self.stage('render','Rendering the corrected scene states')
         if not (revised/'final.mp4').exists():
             subprocess.run(['node',ROOT/'visual/render.mjs',revised,'final'],cwd=ROOT,check=True,timeout=min(900,self.deadline-time.monotonic()))
-        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings
+        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings,poster_numeric_cue_finding
         checks=inspect(revised)
         shutil.copyfile(revised/'final.mp4',p/'cut2.mp4')
         write(p/'checks2.json',checks)
@@ -1753,6 +1758,11 @@ class Run:
             verdict['approved']=False
             if not isinstance(verdict.get('findings'),list): verdict['findings']=[]
             verdict['findings'].append(opening_gap)
+        poster_gap=poster_numeric_cue_finding(read(revised/'plan.json'))
+        if poster_gap:
+            verdict['approved']=False
+            if not isinstance(verdict.get('findings'),list): verdict['findings']=[]
+            verdict['findings'].append(poster_gap)
         code_gaps=code_example_findings(read(revised/'plan.json'))
         if code_gaps:
             verdict['approved']=False
