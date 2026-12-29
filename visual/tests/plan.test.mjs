@@ -2,16 +2,16 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
-test('a title-supported poster contradiction arrives within the first second',()=>{
+test('poster clues retain measured word cues even when the title previews the answer',()=>{
   const source=structuredClone(demo);
   source.width=1080;source.height=1920;
   source.scenes[0].openingPlate=true;
   source.scenes[0].title='How could AI code charge $10 for a free order?';
   source.scenes[0].posterClue={before:'FREE ORDER',after:'CHARGE $10?',cue:60};
-  assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,27);
+  assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,60);
   source.scenes[0].title='Why did the bot charge $10?';
   source.scenes[0].posterClue={before:'FREE ORDER',after:'CHARGE $10?',kind:'contrast',cue:60};
-  assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,27);
+  assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,60);
   source.scenes[0].title='How did this checkout fail?';
   assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,60);
   assert.equal(source.scenes[0].posterClue.cue,60);

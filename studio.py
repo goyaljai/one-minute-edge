@@ -344,7 +344,11 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
         previous=read(RUNS/info[link]/'state.json')
         retry_blocked_voice=(audio_review is not None and previous['status']=='quality_blocked' and
             (RUNS/info[link]/'draft.json').is_file() and read(RUNS/info[link]/'draft.json').get('audio_retry'))
-        if previous['status']!='failed' and not retry_blocked_voice: return previous
+        retry_blocked_opening=(opening and previous['status']=='quality_blocked' and
+            (RUNS/info[link]/'draft.json').is_file() and
+            'opening' in read(RUNS/info[link]/'draft.json') and
+            not (RUNS/info[link]/'cut1.mp4').is_file())
+        if previous['status']!='failed' and not retry_blocked_voice and not retry_blocked_opening: return previous
     if automatic and not automatic_budget_available(info):
         info.update(status='quality_blocked',stage='review',
                     message='Automatic repair budget reached. The last checked cut remains a draft.')
@@ -366,6 +370,11 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
     create_run_dir(path)
     try:
         packet.update(run_id=new_id,voice=story['voice'],assumptions=[],asked={})
+        if opening:
+            # The newest opening direction supersedes editorial notes inherited
+            # from an earlier cut. Keeping both can make the agents reject the
+            # exact new title in favor of a previously approved broad title.
+            packet['review_notes']=notes
         write(path/'packet.json',packet)
         draft={'story':story,'review':report,'speech':read(p/'speech-check.json')}
         if recheck:draft['recheck']=True
@@ -409,6 +418,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
             result.update(auto_repair_count=info.get('auto_repair_count',0)+1,
                           episode_processing_used=processing_used(info))
         if info.get('visual'):result['visual']=info['visual']
+        if info.get('focus_rank') in (1,2): result['focus_rank']=info['focus_rank']
         write(path/'state.json',result)
         finalize_run_owner(path)
         info[link]=new_id
@@ -468,6 +478,7 @@ def queue_remake(p,info,notes,automatic=False,language=None):
             result.update(automatic_remake=True,message='Reworking the opening from the review',
                           auto_repair_count=info.get('auto_repair_count',0)+1,
                           episode_processing_used=processing_used(info))
+        if info.get('focus_rank') in (1,2): result['focus_rank']=info['focus_rank']
         write(target/'state.json',result)
         finalize_run_owner(target)
         info['remake']=new_id
@@ -552,6 +563,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             result.update(presenter_update=True,message='Refining the visuals from viewer feedback')
         if opening_plate:
             result.update(presenter_update=True,message='Composing the title-only opening')
+        if info.get('focus_rank') in (1,2): result['focus_rank']=info['focus_rank']
         write(target/'state.json',result)
         finalize_run_owner(target)
         if repair:

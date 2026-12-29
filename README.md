@@ -2,7 +2,7 @@
 
 **Turn a technical question into a short, narrated explainer.** Give Studio a topic, choose a voice, and watch the agents build a vertical MP4. A script critic checks the claim, a director stages the demonstration, and a reviewer can request a second cut.
 
-The optional [Reel and landscape renderer](visual/README.md) uses Remotion, local artwork and the same timed storyboard. The [voice production workflow](narration/README.md) adds per-project pronunciation controls, matched Hinglish auditions and a separate mastered recording.
+The [Reel and landscape renderer](visual/README.md) uses Remotion, local artwork and the same timed storyboard. The [voice production workflow](narration/README.md) adds per-project pronunciation controls, matched Hinglish auditions and a separate mastered recording.
 
 <p align="center">
   <img src="docs/opening.jpg" width="245" alt="Bit points at a green completion alert alongside the actual and estimated training times">
@@ -16,15 +16,19 @@ The first two frames come from an episode about a batch of fine-tuning experimen
 
 1. **Research and script.** Specialists build a claim ledger, choose a hook and check the spoken answer independently of the visuals. A cold viewer tests whether the title works on its own.
 2. **Narration.** English uses Eric through HeadTTS and Kokoro. Hinglish supports Rohit through Indic Parler-TTS and an optional IndicF5 setup. The worker checks recognition against the intended words and can rerecord individual lines.
-3. **Animation.** Blender supplies Bit's poses and the physical props. Python and Pillow compose each shot. Remotion renders a transparent subtitle layer using locally bundled Nunito 800. Word boundaries drive the highlight, and scene cues follow the narration.
+3. **Animation.** Remotion composes the timed scenes, typography, diagrams and subtitles. Blender supplies Bit's reusable 3D poses and physical props. Word boundaries drive the highlights and visual cues; Nunito 800 is bundled for headless rendering.
 4. **Review.** FFmpeg encodes the video. The worker decodes it, checks for blank frames and audio drift, and gives the reviewer timed images. A separate local audio model checks excerpts. A failed quality check can leave a labeled draft.
 5. **Delivery.** The browser shows the selected cut, MP4 download, separate narration, subtitles and review evidence. A remake retains the source project for comparison.
+
+Agent prompt filenames end in `.v1.txt` because the current JSON handoff contract is version 1. The worker loads these files directly; the suffix does not denote a separate, older prompt set.
 
 ## Create an episode
 
 Enter a brief in Studio. Select **Instagram Reel** for the 1080 × 1920 renderer. New projects use **US English · Eric** by default. For Hinglish, choose **Rohit** or **IndicF5** and enable **Hinglish voice production** for mastered speech. Select **Create video**. Open **Recent runs** to follow production and download the selected MP4. A draft includes the review findings and retains its playback link.
 
 The library uses `GET /api/jobs?view=episodes`. It groups revisions by their source and keeps the most recent playable version visible while another is in progress. The existing jobs endpoint still lists every run. Optional private `library.json` in the Studio data directory accepts `order` and `hidden` arrays of root run IDs. These only affect the library. New projects appear automatically.
+
+Studio renders one episode at a time. A queued episode has a **Run next** control that moves it ahead of ordinary queued work after the active job reaches its next worker slot. Other jobs stay saved and resume afterward.
 
 ## Try the subtitle renderer
 

@@ -1527,6 +1527,7 @@ class Run:
         write(p/'checks1.json',report)
         images=[p/'contact.jpg',p/'opening.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])+([p/'focus.jpg'] if report.get('focus_frames') else [])
         review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. If an exact spoken phrase contradicts the visible event or implies an event that never occurred, return it in spoken_defects as {beat,quote,evidence,repair}; quote must be copied exactly from that zero-based beat. Use this only when a word change is the direct repair, not for a visual-only problem. Keep other visual problems in findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. When present, the fourth sheet shows larger before/at pairs in checks.focus_frames for a process that updates one row in place; count visible rows there before claiming duplicates. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. A cover opening needs a specific subject and a large relevant artifact, uncertainty or contrast that reads at phone size in the first two seconds. The next shot may explain it after the pause. Do not pass a mostly static title and blank prop just because a later shot supplies the clue. In the first five seconds flag an unchanged label card with no visible gap, cause or change. Do not reject an intentionally held physical action that is itself the mystery. An unanswered field needs a readable question or visibly empty state and must remain neutral, never green for success. Reject rows of underscores, ellipses used as fake content, or one sentence split into comparison rows. Check each heading against the active input and visible result at that exact frame; a heading about a later case is misleading. Judge decisive labels at phone size, around 360 pixels wide, not just the full render. Check the evidence stays visible during the planned beat before the closing.',
+                                         'story_causality':'Inspect the first cut after a contrast cover. If the completed evidence disappears into a generic unanswered card, flag the lost continuity unless the shot visibly marks a replay. For any trace or explanation, check whether viewers can identify source/input, operation and output in causal order, or a clearly labeled backward investigation. A console list that repeats the answer before showing its source is insufficient. Check the full scene sequence, not just isolated labels.',
                                          'continuity_rule':'A mystery question promises a later answer, not necessarily an immediate visual recovery. If the next beat tests the same unresolved physical state, keeping it low is correct. Never demand a silent recovery that reverses the next test.',
                                          'plan':read(p/'plan.json'),'checks':report},images)
         opening_gap=opening_clue_finding(read(p/'plan.json'))
@@ -1649,6 +1650,7 @@ class Run:
             role+=f"-resume{self.info['visual_retry_id']}"
         request={'request':'Compare every prior finding with the CURRENT Remotion plan first. A shared renderer or timing fix may already have resolved it; return repairs: [] only when the actual plan now shows the correct physical state. Otherwise correct every concrete remaining finding. Return repairs, an array of objects with zero-based shot and only the fields that must change. Choose fields by diagram type: comparison diagrams use labels, after, accents, afterAccents and changeWord; rotor diagrams use flight, afterFlight, lowSide and switchWord for a physical motion defect. For a sensor-to-actor handoff, use labels and labelWord at the actor’s name, then switchWord at its later physical action; afterTitle and titleWord can change the shot heading at the same actor cue. Rows, colors and headings alone do not change a rotor drawing. Optionally use final (last row state) and finalWord for separate comparison events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use only supported claims.',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
+        request['story_causality']='When the opening has already shown a completed contrast, the next shot must carry its evidence or explicitly label a replay; a blank question card cannot silently restart it. In a trace or explanation, make the retrieved source or input legible and connect it to the operation and output. If the narrative deliberately traces backward from an answer, label that direction. Use existing scene data and measured word cues; do not reveal a source version before it is spoken.'
         if (p/'visual-feedback.json').is_file():
             request['instruction']='Do not regress an earlier fix. For comparison cards, audit the full row and color sequence. For physical rotor scenes, repair the aircraft state itself; a heading-only patch cannot fix a wrong diagram. Omit titleWord unless the finding identifies a faulty headline cue. A question and its answer are different events. Preserve the exact existing titleCue frame when revising rows or units.'
         # A reviewer may count punctuation as a token. Supply the authoritative
@@ -2023,6 +2025,29 @@ def recover_before_render(path,notes):
         if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: return
         queue_remake(path,info,notes,automatic=True)
 
+def recover_blocked_opening(path):
+    """Retry one rejected opening with its newest notes, without a stale agent cache."""
+    draft=path/'draft.json'
+    if not draft.is_file() or 'opening' not in read(draft) or (path/'cut1.mp4').is_file(): return False
+    info=read(path/'state.json')
+    if info.get('stage') not in ('writer','feed','critic'): return False
+    source=info.get('source','')
+    if not re.fullmatch(r'[a-f0-9]{32}',source): return False
+    parent=RUNS/source
+    if not (parent/'state.json').is_file(): return False
+    with locked():
+        root=read(parent/'state.json')
+        if root.get('opening_retries',0)>=1 or not automatic_budget_available(root): return False
+        if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:
+            return False
+        successor,code=queue_revision(parent,root,opening=True,notes=read(draft)['opening'],automatic=True)
+        if code!=201 or successor.get('id')==source:return False
+        root['opening_retries']=1
+        write(parent/'state.json',root)
+    state(path,status='quality_blocked',stage='critic',
+          message='A fresh opening revision is queued. This rejected script was not published.')
+    return True
+
 def queue_priority(info):
     if info.get('focus_rank') in (1,2): return -3+info['focus_rank']
     if info.get('automatic_repair') or info.get('presenter_update'): return 0
@@ -2093,6 +2118,8 @@ def loop():
             except Block as e:
                 info=read(path/'state.json')
                 script_issue=isinstance(e,OpeningBlock) or info['stage'] in ('writer','feed','critic','narration','audio')
+                if script_issue and recover_blocked_opening(path):
+                    continue
                 if script_issue and not (path/'draft.json').exists() and not (path/'cut1.mp4').exists() and info.get('script_retry',0)<3:
                     with locked():
                         restart_script(path,info,str(e))

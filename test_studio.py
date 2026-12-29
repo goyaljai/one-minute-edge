@@ -1203,6 +1203,12 @@ class Portal(unittest.TestCase):
         self.assertEqual(response.json['focus_rank'],1)
         self.assertLess(worker.queue_priority(response.json),worker.queue_priority(older))
         self.assertEqual(studio.read(studio.RUNS/older['id']/'state.json')['status'],'queued')
+        path=studio.RUNS/pilot['id']
+        with studio.locked():
+            revision,code=studio.queue_visual(path,studio.read(path/'state.json'),'reel',{})
+        self.assertEqual(code,201)
+        self.assertEqual(revision['focus_rank'],1)
+        self.assertLess(worker.queue_priority(revision),worker.queue_priority(older))
         self.assertEqual(self.client.post('/api/jobs/'+pilot['id']+'/priority',json={'rank':3},headers=self.h).status_code,400)
         cleared=self.client.post('/api/jobs/'+pilot['id']+'/priority',json={'rank':0},headers=self.h)
         self.assertNotIn('focus_rank',cleared.json)
@@ -1591,12 +1597,26 @@ class Portal(unittest.TestCase):
         studio.write(path/'research.json',{'claims':story['claims']})
         studio.state(path,status='needs_visual_review')
         studio.write(path/'critic-measured.json',{'approved':True})
+        packet=studio.read(path/'packet.json')
+        packet['review_notes']='Use the old broad title'
+        studio.write(path/'packet.json',packet)
         opening=self.client.post('/api/jobs/'+path.name+'/opening',headers=self.h,json={'notes':'Show the problem first'})
         self.assertEqual(opening.status_code,201)
         revised=studio.RUNS/opening.json['id']
         self.assertEqual(studio.read(revised/'draft.json')['opening'],'Show the problem first')
+        self.assertEqual(studio.read(revised/'packet.json')['review_notes'],'Show the problem first')
+        self.assertEqual(studio.read(path/'packet.json')['review_notes'],'Use the old broad title')
         self.assertFalse((revised/'critic-measured.json').exists())
         self.assertEqual(studio.read(path/'state.json')['status'],'needs_visual_review')
+        studio.state(revised,status='quality_blocked',stage='critic')
+        with patch.object(worker,'RUNS',studio.RUNS):
+            self.assertTrue(worker.recover_blocked_opening(revised))
+        successor=studio.RUNS/studio.read(path/'state.json')['revision']
+        self.assertNotEqual(successor,revised)
+        self.assertEqual(studio.read(successor/'packet.json')['review_notes'],'Show the problem first')
+        self.assertEqual(studio.read(successor/'state.json')['status'],'queued')
+        with patch.object(worker,'RUNS',studio.RUNS):
+            self.assertFalse(worker.recover_blocked_opening(revised))
     def test_remake_is_idempotent_and_keeps_original(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'example'},headers=self.h)

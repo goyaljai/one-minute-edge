@@ -236,22 +236,10 @@ export function retainPhysicalSubject(input){
   return plan.parse(result);
 }
 export function pacePosterClue(input){
-  const result=plan.parse(input);
-  const first=result.scenes[0];
-  const clue=first?.openingPlate&&first.posterClue;
-  if(!clue||clue.cue<=27)return result;
-  const tokens=text=>(text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]).filter(token=>token.length>1||/\d/.test(token));
-  const title=new Set(tokens(first.title));
-  // A title that already states both halves of the visual contradiction can
-  // show it in the first second. Keep a later spoken cue when the title does
-  // not support the clue; the audience must not see a new claim prematurely.
-  const titleSupports=label=>{
-    const words=tokens(label);
-    return words.length>0&&words.every(word=>title.has(word));
-  };
-  if(clue.kind==='contrast'?titleSupports(clue.after):
-    [clue.before,clue.after].every(titleSupports))clue.cue=27;
-  return plan.parse(result);
+  // The cue is measured from the narration. A headline that previews the
+  // answer does not authorize showing it before the corresponding word.
+  // Retain this adapter for older callers without changing stored plans.
+  return plan.parse(input);
 }
 export function stageConceptCloseup(input){
   const result=plan.parse(input);
