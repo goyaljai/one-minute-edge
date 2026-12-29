@@ -127,10 +127,10 @@ function ListingCode({url,size}){
 function DownloadInvitation({invitation,portrait}){
   const frame=useCurrentFrame();
   const cue=invitation.cue??0;
-  const enter=cue ? .85+.15*ease(frame,cue,cue+7) : ease(frame,0,9);
-  const questionEnter=ease(frame,cue+3,cue+12);
-  const appEnter=ease(frame,cue+10,cue+19);
-  const codeEnter=ease(frame,cue+17,cue+26);
+  const enter=invitation.simple?1:cue ? .85+.15*ease(frame,cue,cue+7) : ease(frame,0,9);
+  const questionEnter=invitation.simple?1:ease(frame,cue+3,cue+12);
+  const appEnter=invitation.simple?1:ease(frame,cue+10,cue+19);
+  const codeEnter=invitation.simple?1:ease(frame,cue+17,cue+26);
   if(invitation.simple)return <div style={{position:'absolute',left:portrait?98:660,top:portrait?310:92,
       width:portrait?804:540,boxSizing:'border-box',display:'grid',justifyItems:'center',gap:portrait?24:16,
       textAlign:'center',padding:portrait?'42px 38px 38px':'22px 24px',borderRadius:portrait?34:24,

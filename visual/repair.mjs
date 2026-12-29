@@ -13,7 +13,7 @@ export function revise(original, repairs) {
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
     allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
-    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','posterClue','clueWord','posterObject','cardStates');
+    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -68,6 +68,13 @@ export function revise(original, repairs) {
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
+    if(fix.pulseWords!==undefined){
+      if(!diagram?.control||!Array.isArray(fix.pulseWords)||fix.pulseWords.length<1||fix.pulseWords.length>3)
+        throw Error('A control needs one to three spoken press cues');
+      const presses=fix.pulseWords.map(at);
+      if(presses.some((frame,i)=>i>0&&frame<=presses[i-1]))throw Error('Press cues must rise in time');
+      diagram.presses=presses;
+    }
     if(fix.cardStates!==undefined){
       if(diagram?.type!=='comparison'||!Array.isArray(fix.cardStates)||
         fix.cardStates.length<2||fix.cardStates.length>5)throw Error('Timed card states need a comparison diagram');
