@@ -1788,6 +1788,23 @@ class Portal(unittest.TestCase):
         packet=studio.read(studio.RUNS/result.json['id']/'packet.json')
         self.assertTrue(packet['silent'])
         self.assertEqual(packet['language'],'hinglish')
+    def test_silent_draft_can_request_visual_improvement_without_audio(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Offline demo','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.write(path/'plan.json',json.loads(Path('visual/presets/drone-plan.json').read_text()))
+        studio.write(path/'visual-review3.json',{'approved':False,
+            'findings':[{'timestamp':'00:12','evidence':'The result appears too late.',
+                         'repair':'Move the visible result to its spoken cue.'}]})
+        studio.state(path,status='quality_blocked',stage='review',winner=3)
+        url='/api/jobs/'+path.name+'/improve'
+        response=self.client.post(url,headers=self.h)
+        self.assertEqual(response.status_code,201)
+        child=studio.RUNS/response.json['id']
+        self.assertTrue(studio.read(child/'packet.json')['silent'])
+        self.assertEqual(studio.read(child/'visual-feedback.json')['findings'][0]['timestamp'],'00:12')
+        self.assertFalse((child/'mix.wav').exists())
+        self.assertEqual(self.client.post(url,headers=self.h).json['id'],child.name)
     def test_english_is_default_even_when_rohit_is_installed(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})

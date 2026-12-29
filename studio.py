@@ -578,10 +578,17 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         previous=read(RUNS/info['revision']/'state.json')
         if previous['status']!='failed' and (not production_version or previous.get('production_version')==production_version): return previous
     if repair:
-        if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
-        if not (p/'review.json').is_file(): abort(409)
-        report=read(p/('comparison.json' if (p/'comparison.json').is_file() else 'review.json'))
-        if (p/'comparison.json').is_file() and not report.get('visual_regressions'):
+        if not (p/'plan.json').is_file(): abort(409)
+        silent_repair=bool(info.get('silent') and not (p/'mix.wav').is_file())
+        if silent_repair:
+            review_file=next((p/f'visual-review{version}.json' for version in (3,2,1)
+                              if (p/f'visual-review{version}.json').is_file()),None)
+            if review_file is None: abort(409)
+            report=read(review_file)
+        else:
+            if not (p/'mix.wav').is_file() or not (p/'review.json').is_file(): abort(409)
+            report=read(p/('comparison.json' if (p/'comparison.json').is_file() else 'review.json'))
+        if not silent_repair and (p/'comparison.json').is_file() and not report.get('visual_regressions'):
             before=read(p/'review.json')
             prior={(d.get('beat'),d.get('quote')) for d in before.get('spoken_defects',[])
                    if isinstance(d,dict)}
@@ -589,7 +596,9 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
                 if isinstance(d,dict) and type(d.get('beat')) is int and
                    (d['beat'],d.get('quote')) not in prior})
             if regressed:report=dict(report,visual_regressions=regressed)
-        if not (report.get('findings') or report.get('soundtrack',{}).get('silences')) or not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified'): abort(409)
+        if not (report.get('findings') or report.get('soundtrack',{}).get('silences')): abort(409)
+        if not silent_repair and (not (p/'speech-check.json').is_file() or
+                                  not read(p/'speech-check.json').get('verified')): abort(409)
     if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     new_id=secrets.token_hex(16)
     target=RUNS/new_id
