@@ -15,7 +15,7 @@ function lines(text,width){
 
 // One approved source remains the same object while the film changes from
 // input to processing to sample output. Every movement uses Remotion frames.
-export function TextArtifact({artifact,v2=false}){
+export function TextArtifact({artifact,expectedRow=null,v2=false}){
   const frame=useCurrentFrame();
   const phase=artifact.phase==='output'&&artifact.revealCue!==undefined&&frame<artifact.revealCue?'processing':artifact.phase;
   const preview=phase==='preview';
@@ -38,6 +38,8 @@ export function TextArtifact({artifact,v2=false}){
     const outputClose=lines(artifact.outputText,26);
     const sourceCompare=lines(artifact.excerpt,35);
     const outputCompare=lines(artifact.outputText,35);
+    const resultCompare=expectedRow?lines(artifact.outputText,34):[];
+    const expectation=expectedRow?lines(expectedRow,34):[];
     const compareSize=rows=>Math.min(52,rows.length>2?40:52,760/Math.max(...rows.map(row=>row.length)));
     const sourceSize=sourceClose.length>5?38:52;
     const sourceStep=sourceClose.length>5?42:60;
@@ -69,6 +71,20 @@ export function TextArtifact({artifact,v2=false}){
             :<text x="62" y="354" fill="#173D35" fontSize="38" fontWeight="900" fontFamily="Nunito, Arial">
               {outputCompare.map((row,i)=><tspan key={i} x="62" y={354+i*43}>{row}</tspan>)}
             </text>}
+        </>:resultClose&&expectedRow?<>
+          <rect x="34" y="17" width="832" height="445" rx="34" fill="#14363D" stroke="#79A39B" strokeWidth="5"/>
+          <text x="75" y="64" fill="#D0E8DC" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
+          <rect x="63" y="83" width="774" height="188" rx="24" fill="#A1E5C8"/>
+          <text x="91" y="124" fill="#173D35" fontSize="23" fontWeight="900" fontFamily="Nunito, Arial">EXAMPLE OUTPUT</text>
+          <text x="91" y={198-(resultCompare.length-1)*16} fill="#173D35" fontSize={Math.min(43,720/Math.max(...resultCompare.map(row=>row.length)))} fontWeight="900" fontFamily="Nunito, Arial">
+            {resultCompare.map((row,i)=><tspan key={i} x="91" dy={i?32:0}>{row}</tspan>)}
+          </text>
+          <rect x="63" y="284" width="774" height="117" rx="22" fill="#FFDC8A"/>
+          <text x="91" y="323" fill="#173D35" fontSize="22" fontWeight="900" fontFamily="Nunito, Arial">COMPARE WITH</text>
+          <text x="91" y={369-(expectation.length-1)*16} fill="#173D35" fontSize={Math.min(39,740/Math.max(...expectation.map(row=>row.length)))} fontWeight="900" fontFamily="Nunito, Arial">
+            {expectation.map((row,i)=><tspan key={i} x="91" dy={i?32:0}>{row}</tspan>)}
+          </text>
+          <text x="450" y="439" textAnchor="middle" fill="#AECFC5" fontSize="21" fontWeight="800" fontFamily="Nunito, Arial">ILLUSTRATIVE OUTPUT · SAME SAVED INPUT</text>
         </>:resultClose?<>
           <rect x="34" y="17" width="832" height="445" rx="34" fill="#14363D" stroke="#79A39B" strokeWidth="5"/>
           <rect x="63" y="82" width="774" height="324" rx="24" fill="#FFF8ED"/>

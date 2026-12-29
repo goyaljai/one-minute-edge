@@ -511,6 +511,9 @@ export const plan=z.object({
 
 export function headingAt(scene,frame){
   if(scene.finalTitle&&frame>=scene.finalTitleCue)return scene.finalTitle;
+  // A close-up heading belongs to the close-up, not to the preparatory state.
+  if(scene.afterTitle&&scene.artifact?.phase==='input'&&Number.isInteger(scene.artifact.revealCue)&&
+     frame<scene.artifact.revealCue&&(scene.titleCue??0)<scene.artifact.revealCue)return scene.title;
   // A motor-correction headline describes a temporary imbalance. Once the
   // measured roll has settled, let the diagram's level state carry the result
   // instead of leaving an obsolete speed claim above it.

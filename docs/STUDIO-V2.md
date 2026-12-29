@@ -54,6 +54,11 @@ For a timed output, the diagram holds the pending state until the spoken reveal;
 the result close-up then yields to a separately timed comparison or failure
 branch. The source excerpt and illustrative output remain distinct in the
 comparison view.
+The source close-up appears without an empty transition frame, its heading
+waits for the evidence cue, and a prior setup condition remains visible as a
+small context label. A result close-up can show the illustrative output beside
+the expected value, so the proof survives the reveal instead of disappearing
+behind a single card.
 
 The audio QA distinguishes a planned result hold from an accidental dropout
 only when the silent interval straddles that hold, stays short, and borders the

@@ -11,6 +11,13 @@ test('timed input keeps prerequisite action visible before the source close-up',
   assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output',revealCue:110}},0),'diagram');
   assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output',revealCue:110}},110),'artifact');
 });
+test('input heading waits for the evidence rather than promising it early',()=>{
+  const scene={frames:150,title:'Prepare the offline test',afterTitle:'Saved text excerpt',titleCue:94,
+    artifact:{phase:'input',revealCue:110}};
+  assert.equal(headingAt(scene,94),'Prepare the offline test');
+  assert.equal(headingAt(scene,109),'Prepare the offline test');
+  assert.equal(headingAt(scene,110),'Saved text excerpt');
+});
 test('output close-up waits for the result and yields to a later failure branch',()=>{
   const scene={diagram:{type:'comparison',states:[{frame:22},{frame:64},{frame:99}]},
     artifact:{phase:'output',revealCue:64}};
