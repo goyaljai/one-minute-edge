@@ -48,6 +48,18 @@ class Contracts(unittest.TestCase):
         plan['scenes'][1]['artifact']['compareCue']=57
         self.assertEqual(text_artifact_findings(plan),[])
 
+    def test_prepress_text_does_not_flash_for_six_frames(self):
+        from visual.quality import transient_prepress_findings
+        scene={'frames':170,'diagram':{'control':'Summarize','presses':[137],
+              'states':[{'frame':30,'rows':['Reader','AVAILABLE']},
+                        {'frame':123,'rows':['Reader','Airplane on • Wi-Fi off']},
+                        {'frame':131,'rows':['Reader','Ready for offline test']},
+                        {'frame':137,'rows':['Reader','Preparing saved article']}]}}
+        plan={'fps':30,'scenes':[scene]}
+        self.assertEqual(len(transient_prepress_findings(plan)),1)
+        scene['diagram']['states'].pop(2)
+        self.assertEqual(transient_prepress_findings(plan),[])
+
     def test_unstaged_core_demonstration_is_sent_back_to_director(self):
         shots=[{'prop':'phone'} for _ in range(8)]
         self.assertEqual(worker.unstaged_core_shots(shots),[3,4,5])

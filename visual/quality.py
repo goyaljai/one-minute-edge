@@ -117,6 +117,29 @@ def visual_preflight_findings(plan):
     findings.extend(numeric_result_cue_findings(plan))
     findings.extend(causal_trace_findings(plan))
     findings.extend(text_artifact_findings(plan))
+    findings.extend(transient_prepress_findings(plan))
+    return findings
+
+
+def transient_prepress_findings(plan):
+    """A new text state should not flash briefly just before a measured press."""
+    findings=[]
+    offset=0
+    for index,scene in enumerate(plan.get('scenes',[])):
+        diagram=scene.get('diagram') or {}
+        states=diagram.get('states') or []
+        if diagram.get('control') and len(states)>=3:
+            for press in diagram.get('presses',[]):
+                prior=[state for state in states if state['frame']<press]
+                if len(prior)<2:continue
+                previous,current=prior[-2:]
+                hold=press-current['frame']
+                if 0<hold<12 and current.get('rows')!=previous.get('rows') and any(
+                        len(row)>12 for row in current.get('rows',[])):
+                    findings.append({'timestamp':f"{(offset+current['frame'])/plan['fps']:.2f}–{(offset+press)/plan['fps']:.2f}",
+                                     'evidence':f'Shot {index} replaces a readable state with {current.get("rows")} only {hold} frames before the {diagram["control"]} press.',
+                                     'repair':f'Remove the fleeting intermediate text state at local frame {current["frame"]}; hold the preceding verified state until the press at local frame {press}.'})
+        offset+=scene['frames']
     return findings
 
 
