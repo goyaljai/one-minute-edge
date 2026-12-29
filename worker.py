@@ -66,6 +66,19 @@ def has_visible_interactive_controls(plan):
     return all(not (scene.get('artifact') and scene.get('diagram',{}).get('control'))
                for scene in plan.get('scenes',[]))
 
+def needs_large_text_views(review):
+    findings=review.get('findings',[])
+    if not isinstance(findings,list): return False
+    report=' '.join(str(item.get(key,'')) for item in findings if isinstance(item,dict)
+                    for key in ('evidence','repair')).lower()
+    return bool(re.search(r'phone.size|too small|tiny|unreadable|hard to read|cannot be read',report) and
+                re.search(r'\b(?:source|input|article|excerpt)\b',report) and
+                re.search(r'\b(?:sample|result|output|bullet)\b',report))
+
+def has_large_text_views(plan):
+    views={scene.get('artifact',{}).get('view') for scene in plan.get('scenes',[])}
+    return {'source','result'}.issubset(views)
+
 def spoken_visual_defects(review,story):
     """Accept only review findings tied to exact words in an existing beat."""
     proposed=review.get('spoken_defects',[])
@@ -1763,6 +1776,9 @@ class Run:
         delay_required=needs_delayed_artifact_result(review)
         if delay_required:
             request['result_timing_proof']='MANDATORY: the sample/result was visible before its spoken cue. On the first output artifact shot set revealCue to the scene-local frame of the measured word in word_cues. Before that frame the artifact must show processing. A title cue or short diagram row does not delay the artifact itself.'
+        large_views_required=needs_large_text_views(review)
+        if large_views_required:
+            request['phone_readability']='MANDATORY: the article and sample were too small at phone size. Use artifact view:"source" for a legible input close-up and view:"result" for a legible full sample close-up. Use view:"compare" where the narration compares their matching condition. Do not leave both as tiny paired cards.'
         if not has_visible_interactive_controls(plan):
             request['control_visibility']='MANDATORY: artifact replaces the diagram lane. On any shot with a live diagram.control or measured press, remove artifact with artifact:null so the control and its status remain visible. Put the artifact on the subsequent transformation shots. Do not hide a press behind the source card.'
         if (p/'visual-feedback.json').is_file():
@@ -1823,8 +1839,9 @@ class Run:
                 # reviewer verify the actual pixels before approving it.
                 if ((proof_required and not has_source_result_proof(plan)) or
                         (delay_required and not has_delayed_artifact_result(plan)) or
+                        (large_views_required and not has_large_text_views(plan)) or
                         not has_visible_interactive_controls(plan)):
-                    warning='The plan still lacks source/result proof, a measured reveal cue, or a visible interactive control.'
+                    warning='The plan still lacks source/result proof, a measured reveal cue, phone-readable close-ups or a visible control.'
                     if attempt==2: raise Block(warning)
                     request['validation_error']=warning
                     continue
@@ -1836,10 +1853,12 @@ class Run:
                 revised=read(p/'plan-repaired.json')
                 if ((not proof_required or has_source_result_proof(revised)) and
                         (not delay_required or has_delayed_artifact_result(revised)) and
+                        (not large_views_required or has_large_text_views(revised)) and
                         has_visible_interactive_controls(revised)): break
-                warning='Keep complete source/result proof with a measured result revealCue, and remove artifact from every shot with a live control. Short card labels cannot substitute for either.'
+                warning='Keep complete source/result proof, a measured result revealCue, readable source/result close-ups, and visible live controls. Short card labels cannot substitute.'
             if attempt==2:
-                if proof_required or delay_required or not has_visible_interactive_controls(revised if not result.returncode else plan): raise Block(warning)
+                if (proof_required or delay_required or large_views_required or
+                        not has_visible_interactive_controls(revised if not result.returncode else plan)): raise Block(warning)
                 accepted,rejected=apply_valid_visual_repairs(p,response['repairs'])
                 write(p/'visual-repair-rejected.json',rejected)
                 if accepted: break

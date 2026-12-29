@@ -22,6 +22,11 @@ class Contracts(unittest.TestCase):
         self.assertTrue(worker.has_delayed_artifact_result({'scenes':[{'artifact':{'phase':'output','revealCue':49}}]}))
         self.assertFalse(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'control':'Send'}}]}))
         self.assertTrue(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'labels':['Input','Output']}}]}))
+        small={'findings':[{'evidence':'The source article and sample result are too small at phone size.'}]}
+        self.assertTrue(worker.needs_large_text_views(small))
+        self.assertFalse(worker.has_large_text_views({'scenes':[{'artifact':{'view':'pair'}}]}))
+        self.assertTrue(worker.has_large_text_views({'scenes':[{'artifact':{'view':'source'}},
+                                                               {'artifact':{'view':'result'}}]}))
 
     def test_unstaged_core_demonstration_is_sent_back_to_director(self):
         shots=[{'prop':'phone'} for _ in range(8)]
