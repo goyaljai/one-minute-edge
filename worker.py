@@ -86,6 +86,13 @@ def opening_plate_enabled(packet):
 def opening_word_count(text):
     return len(re.findall(r"\b\w+(?:['’]\w+)?\b",text))
 
+def requested_duration_window(brief):
+    """Read an explicit seconds range without inferring one from topic numbers."""
+    for match in re.finditer(r'(?<!\d)(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})\s*(?:seconds?|secs?)\b',brief,re.I):
+        low,high=map(int,match.groups())
+        if 10<=low<=high<=60:return low,high
+    return None
+
 def validate_voice_script_budget(story):
     if story.get('voice')!='rohit' or story.get('language')!='hinglish': return
     target=story.get('target_seconds',50)
@@ -1333,7 +1340,15 @@ class Run:
         def summary(beats):
             return [{key:val for key,val in beat.items() if key not in ('words','visemes')} for beat in beats]
         c['writer']['beats']=summary(timed)
-        c['measured']=self.agent('critic-measured',{'duration':read(p/'audio.json')['duration'],'beats':summary(timed),'request':'Verify the measured script before direction. A visual cue issue should be sent to the director as a note. Only block actual script errors. Do not require an exact planned duration if the actual duration is under a minute and the story is complete.'})
+        measured=read(p/'audio.json')['duration']
+        window=requested_duration_window(self.packet['topic'])
+        closing_frames=timed[-1]['end_frame']-timed[-1]['start_frame']
+        final_estimate=measured+(max(0,150-closing_frames)/30 if self.packet.get('visual')=='reel' and self.packet.get('discovery') else 0)
+        if window and not window[0]-.1<=final_estimate<=window[1]+.1:
+            self.stage('critic','Checking the requested video duration')
+            raise Block(f'The video would be {final_estimate:.1f} seconds; the brief requests {window[0]}–{window[1]} seconds. Revise the spoken story and record again. Keep its claims and give the example enough time to breathe.')
+        c['measured']=self.agent('critic-measured',{'duration':measured,'requested_duration':window,
+            'beats':summary(timed),'request':'Verify the measured script before direction. A visual cue issue should be sent to the director as a note. Only block actual script errors. Honor an explicit duration range in the brief; otherwise the target is a guideline under one minute.'})
         if c['measured']['approved'] is not True: raise Block(str(c['measured']['findings'])[:650])
         if 'opening' in c or c.get('reuse_board'):
             shots=[dict(b.get('direction',{}),screen=b['screen'],label=b['label'],prop=b['prop'],

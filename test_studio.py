@@ -5,6 +5,12 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_explicit_video_duration_is_distinct_from_topic_numbers(self):
+        self.assertEqual(worker.requested_duration_window('Create a 45–50 second video about 166 runs'),(45,50))
+        self.assertEqual(worker.requested_duration_window('Make a 30 to 45 sec explainer'),(30,45))
+        self.assertIsNone(worker.requested_duration_window('Compare 40 results across 8 hours'))
+        self.assertIsNone(worker.requested_duration_window('A 75–90 second video exceeds the reel limit'))
+
     def test_automatic_repairs_share_a_two_cut_and_active_time_budget(self):
         with patch('studio.time.time',return_value=1000):
             fresh={'status':'running','production_started':900,'episode_processing_used':120}
