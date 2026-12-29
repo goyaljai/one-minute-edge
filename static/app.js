@@ -280,7 +280,7 @@ function render(j){
       const draft=latest.status==='quality_blocked'||latest.status==='failed'
       const pending=latest.pending_status
       panel='<div class="card player latest-version"><div class="tools"><h2>'+(pending?'Latest playable version':'Latest version')+'</h2><span class="tag">'+esc(statuses[latest.status]||latest.status)+'</span></div>'+
-        (pending?'<p>'+(pending==='failed'?'A newer repair could not render. This is the last playable draft.':'A newer repair is in progress. This version remains available.')+'</p>':draft?'<p>Review this draft before publishing.</p>':'')+
+        (pending?'<p>'+(['failed','quality_blocked'].includes(pending)?'A newer repair could not render. This is the last playable draft.':'A newer repair is in progress. This version remains available.')+'</p>':draft?'<p>Review this draft before publishing.</p>':'')+
         '<video playsinline controls preload="metadata" src="'+esc(file)+'"></video><div class="tools"><a href="'+esc(file)+'?download=1" download>Download this MP4</a><a href="?run='+esc(latest.id)+'">Open version details</a></div></div>'+panel
     }
   }
