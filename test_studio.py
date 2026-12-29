@@ -554,6 +554,45 @@ class Contracts(unittest.TestCase):
         self.assertIn('Repair only the artist blockers',worker.role_prompt(
             'director-artist-repair-1',{'visual':'reel','language':'english'},{}))
 
+    def test_blocked_but_complete_art_repair_gets_independent_artist_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            studio.write(path/'packet.json',{'answers':{},'assumptions':[]})
+            studio.write(path/'state.json',{'history':[]})
+            original=[{'screen':'Opening','prop':'none'}, {'screen':'Result','prop':'steps'}]
+            revised=[original[0],{'screen':'Result','prop':'steps',
+                                  'scene':{'steps':[{'label':'Check output','word':0}]}}]
+            responses=[
+                {'status':'blocked','handoff':{'render_ready':False,'props':['none','steps'],
+                                             'blockers':[{'shot':1,'issue':'Result is hidden','fix':'Show the check'}]}},
+                {'status':'blocked','handoff':{'shots':revised}},
+                {'status':'complete','handoff':{'render_ready':True,'blockers':[],
+                                              'props':['none','steps']}}]
+            responses=[dict(response,questions=[],assumptions=[]) for response in responses]
+            run=worker.Run(path)
+            run.context={'director':{'shots':original}}
+            with patch.object(worker,'invoke',side_effect=responses) as invoked:
+                shots,props=run.prepare_artist(original,[{'words':[]},{'words':[{'text':'Check'}]}])
+            self.assertEqual(shots,revised)
+            self.assertEqual(props,['none','steps'])
+            self.assertEqual(invoked.call_count,3)
+            self.assertIn('hypothetical example',worker.role_prompt(
+                'director-artist-repair-1',{'visual':'reel','language':'english'},{}))
+            self.assertIn('hypothetical teaching example',worker.role_prompt(
+                'artist',{'visual':'reel','language':'english'},{}))
+
+    def test_incomplete_blocked_art_repair_stays_blocked_without_dumping_handoff(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            studio.write(path/'packet.json',{'answers':{},'assumptions':[]})
+            studio.write(path/'state.json',{'history':[]})
+            response={'status':'blocked','questions':[],'assumptions':[],
+                      'handoff':{'shots':[{'screen':'Only one'}]}}
+            with patch.object(worker,'invoke',return_value=response):
+                with self.assertRaisesRegex(worker.Block,'complete shot per approved beat'):
+                    worker.Run(path).agent('director-artist-repair-1',
+                                           {'shots':[{'screen':'One'},{'screen':'Two'}]})
+
     def test_artist_repair_keeps_unflagged_shots_and_evidence_links(self):
         old=[{'screen':'Opening','source_claim_ids':['C1']},
              {'screen':'Result','source_claim_ids':['C2']}]

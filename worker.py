@@ -677,6 +677,7 @@ def role_prompt(role,packet,extra):
         prompt+='\nTimed cards support state_sequence with two to five {word,rows,accents} states, plus title_word for a separate heading cue. Verify the planned sequence against those controls before declaring it unsupported.'
     if role.startswith('director-artist-repair'):
         prompt+='\nRepair only the artist blockers in the supplied shots. Return a complete shots array with one shot per approved beat, retaining every unrelated field, claim link, camera choice and spoken cue. Keep the same prop vocabulary and measured zero-based word indices. Do not rewrite narration. Make the input, pending state and result visible in their causal order with the existing scene controls. The artist will check the revised shots before render.'
+        prompt+=' For a hypothetical example, show a clearly illustrative or conditional result. Do not request real logs or identifiers that the brief never supplied. If no result was observed, leave it visibly unknown and demonstrate the check instead of inventing a measurement.'
         prompt+=' The existing renderer supports cards with scene.state_sequence: 2–5 entries [{word,rows:[row1,row2],accents:[color1,color2]}] at ascending spoken word indices. Keep rows as the initial pair and rows_after with change_word as the final pair for validation. Keep pulse_words for any control press and set disable_after_last_press for a one-shot action. Use scene.title_word to time after_screen separately from change_word. These fields are available now; resolve the supplied blockers without requesting a new component or user input.'
     if core=='writer':
         if packet.get('review_notes'):
@@ -863,13 +864,15 @@ class Run:
                   and handoff['verification'].get('status')=='pending_render_review')
         artist_repair=(role.split('-')[0]=='artist' and response['status']=='blocked'
                        and artist_blockers(handoff) and isinstance(handoff.get('props'),list))
-        artist_candidate=(role.startswith('director-artist-repair') and response['status']=='needs_user_input'
+        artist_candidate=(role.startswith('director-artist-repair') and response['status'] in ('needs_user_input','blocked')
                           and isinstance(handoff.get('shots'),list) and isinstance(task,dict)
                           and isinstance(task.get('shots'),list)
                           and len(handoff['shots'])==len(task['shots'])
                           and all(isinstance(shot,dict) for shot in handoff['shots']))
         if (response['status']!='complete' and not defaulted_handoff(role,response,questions) and
                 not repairable and not candidate and not proposal and not artist_repair and not artist_candidate):
+            if role.startswith('director-artist-repair'):
+                raise Block('Artist repair needs one complete shot per approved beat for validation.')
             raise Block(str(response['handoff'])[:650])
         write(result,response['handoff'])
         state(self.path,assumptions=self.packet['assumptions'])
@@ -879,7 +882,7 @@ class Run:
         c=self.context
         for attempt in range(3):
             role='artist' if attempt==0 else f'artist-after-repair-{attempt}'
-            handoff=self.agent(role,{'request':'Check this complete director shot list against the available rig and props. Return the ordered props and specific fixable blockers, if any. A narrated text transformation needs a recognizable input, action and output with the same identity; a card naming those states without source content is a blocker. Do not demand a rendered film before rendering.','shots':shots,'timed_words':[b['words'] for b in timed]})
+            handoff=self.agent(role,{'request':'Check this complete director shot list against the available rig and props. Return the ordered props and specific fixable blockers, if any. A narrated text transformation needs a recognizable input, action and output with the same identity; a card naming those states without source content is a blocker. In a hypothetical example, a conditional or visibly unknown result is valid; require the same illustrative input across the check, not real runtime logs. Do not demand a rendered film before rendering.','shots':shots,'timed_words':[b['words'] for b in timed]})
             duration=timed[-1]['end_frame']/timed[-1].get('fps',30) if timed and 'end_frame' in timed[-1] else None
             blockers=artist_blockers(handoff,duration)+artifact_scene_blockers(shots)
             if getattr(self,'packet',{}).get('silent'):
