@@ -1493,14 +1493,15 @@ class Run:
                         closing['invitation']=dict(app=story['app'],hook=hook.strip(),language=story['language'])
                         write(p/'plan.json',plan)
             if self.packet['visual']=='reel':
-                from visual.quality import opening_clue_finding
-                opening_gap=opening_clue_finding(read(p/'plan.json'))
-                if opening_gap:
+                from visual.quality import visual_preflight_findings
+                preflight=visual_preflight_findings(read(p/'plan.json'))
+                if preflight:
                     try:
-                        self.revise_visual_plan({'findings':[opening_gap]},'editor-visual-repair-opening')
+                        self.revise_visual_plan({'findings':preflight},'editor-visual-preflight')
                         shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
                     except (Block,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
-                        write(p/'opening-warning.json',{'message':str(error)[:350]})
+                        write(p/'visual-preflight-warning.json',{'message':str(error)[:350],
+                            'findings':preflight})
             write(p/'visual-ready.json',{'approved':'automatic'})
         if not (p/'dialogue.wav').exists():
             shutil.copyfile(p/('master.wav' if (p/'master.wav').exists() else 'mix.wav'),p/'dialogue.wav')

@@ -87,6 +87,17 @@ def causal_trace_findings(plan):
     return findings
 
 
+def visual_preflight_findings(plan):
+    """Find structural defects that can be repaired before encoding a movie."""
+    findings=[]
+    opening=opening_clue_finding(plan)
+    if opening: findings.append(opening)
+    findings.extend(code_example_findings(plan))
+    findings.extend(numeric_result_cue_findings(plan))
+    findings.extend(causal_trace_findings(plan))
+    return findings
+
+
 def silent_intervals(samples):
     """One-second gaps in normalized mono audio at 24 kHz."""
     windows=samples[:len(samples)//480*480].reshape(-1,480)

@@ -14,6 +14,8 @@ test('a contrast poster keeps its meaning while older poster clues remain valid'
   const contrast=revise(input,[{shot:0,posterClue:clue,clueWord:0}]);
   assert.equal(contrast.scenes[0].posterClue.kind,'contrast');
   assert.equal(contrast.scenes[0].posterClue.before,clue.before);
+  const spoken=revise(input,[{shot:0,posterClue:clue,clueWord:3}]);
+  assert.equal(spoken.scenes[0].posterClue.cue,Math.round(input.scenes[0].words[3].start*30));
   const legacy=revise(input,[{shot:0,posterClue:{before:clue.before,after:clue.after},clueWord:0}]);
   assert.equal(legacy.scenes[0].posterClue.kind,undefined);
   assert.throws(()=>revise(input,[{shot:0,posterClue:{...clue,kind:'guess'},clueWord:0}]));

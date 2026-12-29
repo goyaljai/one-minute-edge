@@ -100,6 +100,16 @@ class Contracts(unittest.TestCase):
         plan['scenes'][0]['title']='Backward policy trace'
         self.assertEqual(causal_trace_findings(plan),[])
 
+    def test_visual_preflight_combines_independent_findings(self):
+        from visual.quality import visual_preflight_findings
+        plan={'fps':30,'scenes':[{'frames':150,'title':'Policy trace','words':[
+            {'text':'a','start':4.0},{'text':'14-day','start':4.1}],
+            'diagram':{'type':'flow','surface':'console','steps':[
+                {'label':'Bot: 30 days'},{'label':'Model input: old policy'}],
+                'after':['Bot: 14 days'],'cue':120}}]}
+        findings=visual_preflight_findings(plan)
+        self.assertEqual(len(findings),2)
+
     def test_completed_export_gets_one_bounded_review_continuation(self):
         with tempfile.TemporaryDirectory() as folder, patch('worker.time.time',return_value=1000):
             path=Path(folder)
