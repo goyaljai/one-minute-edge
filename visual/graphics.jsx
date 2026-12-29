@@ -693,7 +693,7 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,t
     </svg>;
   }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
-  if(diagram.type==='flow'&&diagram.steps&&diagram.surface==='console'&&
+  if(diagram.type==='flow'&&diagram.steps?.length>=2&&diagram.surface==='console'&&
       /\b(?:trace back|backtrace|backward trace)\b/i.test(diagram.setup?.label||'')&&
       diagram.steps.some(step=>step.label.includes('←')))
     return <BacktraceDiagram diagram={diagram} evidence={traceEvidence}/>;
