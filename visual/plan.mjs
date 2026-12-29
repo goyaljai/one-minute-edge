@@ -327,6 +327,8 @@ const diagram = z.object({
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
   surface:z.enum(['receipt','document','console','timeline','metrics','device','diagnostic','blueprint']).optional(),
+  surfaceAfter:z.literal('diagnostic').optional(),
+  surfaceCue:z.number().int().nonnegative().optional(),
   flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
   labelCue:z.number().int().nonnegative().optional(),
   actionCue:z.number().int().nonnegative().optional(),
@@ -416,6 +418,13 @@ export const scene=z.object({
     const process=s.diagram.type==='flow'&&s.diagram.steps?.length>=2&&!s.diagram.branch&&
       ['console','document','blueprint'].includes(s.diagram.surface);
     if(!comparison&&!process)ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows or a supported timed process'});
+  }
+  if(s.diagram?.surfaceAfter!==undefined||s.diagram?.surfaceCue!==undefined){
+    const d=s.diagram;
+    if(d?.type!=='comparison'||d.surface!=='device'||d.surfaceAfter!=='diagnostic'||
+      !Number.isInteger(d.surfaceCue)||d.surfaceCue>=s.frames||!d.presses?.length||
+      d.presses?.some(frame=>frame>=d.surfaceCue))
+      ctx.addIssue({code:'custom',message:'A diagnostic view must follow a measured device action inside the scene'});
   }
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});

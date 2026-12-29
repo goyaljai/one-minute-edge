@@ -14,7 +14,7 @@ export function revise(original, repairs) {
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents','relation');
     allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
-    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact','connected','layout');
+    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact','connected','layout','surfaceAfter','surfaceWord');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -230,6 +230,14 @@ export function revise(original, repairs) {
       if(diagram?.type!=='comparison'&&!process)throw Error('Surface needs a comparison or timed process');
       if(diagram.icon&&surface)delete diagram.icon;
       diagram.surface=surface;
+    }
+    if(fix.surfaceAfter!==undefined||fix.surfaceWord!==undefined){
+      if(fix.surfaceAfter!=='diagnostic'||!Number.isInteger(fix.surfaceWord)||
+        diagram?.type!=='comparison'||diagram.surface!=='device'||!diagram.presses?.length||
+        diagram.presses?.some(frame=>frame>=at(fix.surfaceWord)))
+        throw Error('A diagnostic surface must follow the measured device action');
+      diagram.surfaceAfter='diagnostic';
+      diagram.surfaceCue=at(fix.surfaceWord);
     }
     if(fix.stepWords!==undefined){
       if(!diagram?.steps||!Array.isArray(fix.stepWords)||fix.stepWords.length!==diagram.steps.length)

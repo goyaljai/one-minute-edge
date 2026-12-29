@@ -311,7 +311,7 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
     <path d="M407 104H686" stroke="#D7E4DD" strokeWidth="4"/>
     <text x="405" y="86" fill="#326057" fontFamily="Nunito, Arial" fontWeight="900" fontSize="24">VERIFY</text>
     <circle cx="422" cy="209" r="24" fill={surfaces[accents?.[1]]??'#F5A77E'}/>
-    {/\?\s*$/.test(rows[1])?<text x="422" y="219" textAnchor="middle" fill="#173D35" fontFamily="Nunito, Arial"
+    {(!['mint','green'].includes(accents?.[1]))?<text x="422" y="219" textAnchor="middle" fill="#173D35" fontFamily="Nunito, Arial"
       fontWeight="900" fontSize="30">?</text>:<path d="m411 208 8 8 15-18" fill="none" stroke="#173D35"
       strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/>}
     {splitLabel(rows[1],14).map((line,i,all)=><text key={i} x="581" y={219+(i-(all.length-1)/2)*41}
@@ -482,8 +482,12 @@ export function ComparisonBoard({diagram,editorial=false,v2=false}){
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const disabled=controlIsDisabled(diagram,f);
   const active=hits.length>0&&f-hits.at(-1)<7;
-  if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}
-    control={diagram.control} active={active} disabled={disabled} hits={hits} frame={f} v2={v2} layout={diagram.layout}/>;
+  if(diagram.surface){
+    const diagnosing=diagram.surfaceAfter&&f>=diagram.surfaceCue;
+    return <EvidenceBoard surface={diagnosing?diagram.surfaceAfter:diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}
+      control={diagnosing?undefined:diagram.control} active={diagnosing?false:active} disabled={disabled}
+      hits={diagnosing?[]:hits} frame={f} v2={v2} layout={diagram.layout}/>;
+  }
   if(v2&&rows.length===2&&!diagram.route&&diagram.layout!=='pair')return <svg width="100%" height="100%" viewBox="0 0 864 650">
     <defs><linearGradient id="board-depth" x2=".8" y2="1"><stop stopColor="#2A5158"/><stop offset="1" stopColor="#102C38"/></linearGradient></defs>
     <rect x="15" y="24" width="834" height="607" rx="34" fill="#061D29"/>

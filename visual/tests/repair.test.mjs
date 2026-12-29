@@ -20,6 +20,25 @@ test('a visual repair can make one device readable without changing its rows',()
   assert.equal(revise(source,[{shot:0,surface:'diagnostic',layout:'stack'}]).scenes[0].diagram.surface,'device');
 });
 
+test('a measured device action can hand off to an uncertain diagnostic view',()=>{
+  const source=plan.parse({version:1,width:1080,height:1920,fps:30,scenes:[{
+    type:'explanation',frames:120,environment:'workspace',reason:'Test a request',camera:'locked',
+    title:'Check the path',words:[{text:'send',start:.2,end:.5},{text:'wait',start:1,end:1.3},
+      {text:'check',start:2,end:2.3}],
+    diagram:{type:'comparison',labels:['Reply pending','Network off'],surface:'device',layout:'stack',
+      control:'Send',presses:[6],disableAfterLastPress:true,
+      states:[{frame:6,rows:['Reply pending','Network off'],accents:['blue','mint']},
+        {frame:60,rows:['Reply pending','Server call?'],accents:['blue','yellow']}]}
+  }]});
+  const result=revise(source,[{shot:0,surfaceAfter:'diagnostic',surfaceWord:2}]);
+  assert.equal(result.scenes[0].diagram.surface,'device');
+  assert.equal(result.scenes[0].diagram.surfaceAfter,'diagnostic');
+  assert.equal(result.scenes[0].diagram.surfaceCue,60);
+  assert.ok(plan.safeParse(result).success);
+  assert.throws(()=>revise(source,[{shot:0,surfaceAfter:'diagnostic',surfaceWord:0}]));
+  assert.equal(source.scenes[0].diagram.surfaceAfter,undefined);
+});
+
 test('flight can show the gyro label after the gust and motor action before recovery',()=>{
   const base={version:1,width:1080,height:1920,fps:30,mascot:'blender',
     layers:{lighting:true,parallax:true,captions:true},scenes:[
