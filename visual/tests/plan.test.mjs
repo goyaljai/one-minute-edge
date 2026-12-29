@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
 test('poster clues retain measured word cues even when the title previews the answer',()=>{
   const source=structuredClone(demo);
   source.width=1080;source.height=1920;
@@ -387,6 +387,25 @@ test('a preview result remains readable before a visibly marked replay',()=>{
   assert.equal(holdPreviewOutcome(result).scenes[0].titleCue,76);
   input.scenes[0].afterTitle='Continue';
   assert.equal(holdPreviewOutcome(input).scenes[0].titleCue,55);
+});
+test('a late spoken process result earns a hold in its own shot',()=>{
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,reelStyle:'editorial'});
+  input.scenes=input.scenes.slice(0,2);
+  Object.assign(input.scenes[0],{type:'explanation',frames:145,
+    words:[{text:'Result',start:4.2,end:145/30}],
+    diagram:{type:'flow',labels:['Current policy','Bot answer'],
+      setup:{label:'Return window?',frame:5},steps:[
+        {label:'Current policy: 14 days',frame:68},
+        {label:'Bot answer: 30 days',frame:126}]}});
+  Object.assign(input.scenes[1],{type:'comparison',diagram:{type:'comparison',labels:['14 days','30 days']}});
+  const held=holdLateFlowOutcome(input);
+  assert.equal(held.scenes[0].pauseAfterFrames,12);
+  assert.equal(held.scenes[0].frames-held.scenes[0].diagram.steps.at(-1).frame,31);
+  assert.equal(held.scenes[1].frames,input.scenes[1].frames);
+  assert.deepEqual(holdLateFlowOutcome(held),held);
+  input.scenes[1].frames=1650;
+  assert.equal(holdLateFlowOutcome(input).scenes[0].pauseAfterFrames,undefined);
 });
 test('a timed process can show its prior state before the first spoken step',()=>{
   const beat={text:'Check the request, then result',screen:'One request',label:'Request',prop:'steps',

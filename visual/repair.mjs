@@ -1,6 +1,6 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {plan,normalizeWorksheets,pacePosterClue,holdPreviewOutcome,stageConceptCloseup} from './plan.mjs';
+import {plan,normalizeWorksheets,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup} from './plan.mjs';
 
 export function revise(original, repairs) {
   const revised=plan.parse(original);
@@ -287,7 +287,7 @@ export function revise(original, repairs) {
     // Emphasis pulses on a comparison can follow its outcome. Only a control has presses.
     if(diagram.control&&outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
   }
-  const result=holdPreviewOutcome(pacePosterClue(stageConceptCloseup(normalizeWorksheets(revised))));
+  const result=holdLateFlowOutcome(holdPreviewOutcome(pacePosterClue(stageConceptCloseup(normalizeWorksheets(revised)))));
   if(JSON.stringify(plan.parse(original))===JSON.stringify(result))throw Error('No meaningful edits');
   return result;
 }

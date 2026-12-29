@@ -187,6 +187,27 @@ export function holdPreviewOutcome(input,minFrames=42){
   }
   return plan.parse(result);
 }
+export function holdLateFlowOutcome(input,minFrames=30){
+  const result=plan.parse(input);
+  if(result.height!==1920||!result.reelStyle)return result;
+  let budget=Math.min(72,1800-result.scenes.reduce((total,scene)=>total+scene.frames,0));
+  for(let index=0;index<result.scenes.length-1&&budget>=12;index++){
+    const scene=result.scenes[index];
+    const lastStep=scene.diagram?.steps?.at(-1);
+    const lastWord=scene.words.at(-1);
+    if(scene.diagram?.type!=='flow'||!scene.diagram.setup||scene.pauseAfterFrames||
+       !lastStep||!lastWord||scene.frames-Math.ceil(lastWord.end*30)>9||
+       Math.abs(lastStep.frame-Math.round(lastWord.start*30))>3)continue;
+    const missing=minFrames-(scene.frames-lastStep.frame);
+    if(missing<=0)continue;
+    const added=Math.max(12,Math.min(24,missing));
+    if(added>budget)continue;
+    scene.pauseAfterFrames=added;
+    scene.frames+=added;
+    budget-=added;
+  }
+  return plan.parse(result);
+}
 export function diversifyProcessSurfaces(input){
   const result=plan.parse(input);
   if(result.height!==1920||!result.reelStyle)return result;
