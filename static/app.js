@@ -285,6 +285,15 @@ function render(j){
     }
   }
   $('#preview').innerHTML=panel
+  if(j.status==='queued'){
+    const controls=document.createElement('div')
+    controls.className='tools'
+    const priority=document.createElement('button')
+    priority.textContent=j.focus_rank?'Use normal queue order':'Run next'
+    priority.onclick=()=>{priority.disabled=true;action('priority',{rank:j.focus_rank?0:1})}
+    controls.append(priority)
+    $('#preview').append(controls)
+  }
   if($('#remake-form'))$('#remake-form').onsubmit=e=>{
     e.preventDefault()
     e.target.querySelector('button').disabled=true

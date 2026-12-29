@@ -3,6 +3,22 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {revise} from '../repair.mjs';
 
+test('a contrast poster keeps its meaning while older poster clues remain valid',()=>{
+  const input=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  input.width=1080;
+  input.height=1920;
+  input.scenes[0].openingPlate=true;
+  input.scenes[0].posterObject='phone';
+  input.scenes[0].title='Why did the bot say 30 when policy says 14?';
+  const clue={before:'Policy · 14 days',after:'Bot · 30 days',kind:'contrast'};
+  const contrast=revise(input,[{shot:0,posterClue:clue,clueWord:0}]);
+  assert.equal(contrast.scenes[0].posterClue.kind,'contrast');
+  assert.equal(contrast.scenes[0].posterClue.before,clue.before);
+  const legacy=revise(input,[{shot:0,posterClue:{before:clue.before,after:clue.after},clueWord:0}]);
+  assert.equal(legacy.scenes[0].posterClue.kind,undefined);
+  assert.throws(()=>revise(input,[{shot:0,posterClue:{...clue,kind:'guess'},clueWord:0}]));
+});
+
 test('a visual repair moves a control press, pending state and result to the same spoken word',()=>{
   const input=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
   const shot=input.scenes[2];

@@ -69,6 +69,16 @@ class Contracts(unittest.TestCase):
         self.assertEqual(checked['intentional_visual_pauses'],[(8.46,9.56)])
         self.assertEqual(checked['silences'],[(12.0,13.7)])
 
+    def test_code_result_review_flags_raw_values_after_typeof_without_invalidating_old_plans(self):
+        from visual.quality import code_example_findings
+        plan={'fps':30,'scenes':[{'frames':90,'diagram':{'labels':['typeof priceA · "10"','typeof priceB · "5"']}},
+                                 {'frames':90,'diagram':{'labels':['typeof priceA · "string"','priceB = "5"']}}]}
+        before=json.dumps(plan,sort_keys=True)
+        findings=code_example_findings(plan)
+        self.assertEqual(len(findings),2)
+        self.assertIn('typeof priceA',findings[0]['evidence'])
+        self.assertEqual(json.dumps(plan,sort_keys=True),before)
+
     def test_completed_export_gets_one_bounded_review_continuation(self):
         with tempfile.TemporaryDirectory() as folder, patch('worker.time.time',return_value=1000):
             path=Path(folder)
@@ -329,15 +339,15 @@ class Contracts(unittest.TestCase):
     def test_opening_plate_changes_only_opted_in_reel_prompts(self):
         packet={'language':'english','voice':'eric','visual':'reel','discovery':True,'opening_plate':True}
         self.assertTrue(worker.opening_plate_enabled(packet))
-        self.assertIn('title-only opening',worker.role_prompt('writer',packet,{}))
+        self.assertIn('cover opening',worker.role_prompt('writer',packet,{}))
         self.assertIn('explicitly names a subject',worker.role_prompt('writer',packet,{}))
-        self.assertIn('title-only poster',worker.role_prompt('director',packet,{}))
+        self.assertIn('poster opening',worker.role_prompt('director',packet,{}))
         self.assertIn('not underscores or an ellipsis',worker.role_prompt('director',packet,{}))
         review=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{'openingPlate':True}]}})
         self.assertIn('renderer suppresses its retained diagram',review)
         legacy=worker.role_prompt('editor-visual-final',packet,{'plan':{'scenes':[{}]}})
         self.assertNotIn('renderer suppresses its retained diagram',legacy)
-        self.assertIn('beat zero’s screen, prop and diagram are hidden',worker.hook_review_request(packet))
+        self.assertIn('beat zero’s educational diagram and subtitles are hidden',worker.hook_review_request(packet))
         self.assertIn('explicitly named subject or scope',worker.hook_review_request(packet))
         self.assertIn('title can name the skill while the first line asks',worker.hook_review_request(packet))
         self.assertIn('visible title and first spoken line together',worker.role_prompt('editor-hook',packet,{}))
@@ -1183,6 +1193,19 @@ class Portal(unittest.TestCase):
             self.addCleanup(p.stop)
         self.client=studio.app.test_client()
         self.h={'X-Studio':'1'}
+
+    def test_queued_episode_can_run_next_without_deleting_other_jobs(self):
+        self.client.set_cookie('studio','test-token')
+        older=self.client.post('/api/jobs',data={'topic':'Older queued work'},headers=self.h).json
+        pilot=self.client.post('/api/jobs',data={'topic':'Pilot'},headers=self.h).json
+        response=self.client.post('/api/jobs/'+pilot['id']+'/priority',json={'rank':1},headers=self.h)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json['focus_rank'],1)
+        self.assertLess(worker.queue_priority(response.json),worker.queue_priority(older))
+        self.assertEqual(studio.read(studio.RUNS/older['id']/'state.json')['status'],'queued')
+        self.assertEqual(self.client.post('/api/jobs/'+pilot['id']+'/priority',json={'rank':3},headers=self.h).status_code,400)
+        cleared=self.client.post('/api/jobs/'+pilot['id']+'/priority',json={'rank':0},headers=self.h)
+        self.assertNotIn('focus_rank',cleared.json)
 
     def test_terminal_run_freezes_active_time_when_downloaded_later(self):
         self.client.set_cookie('studio','test-token')

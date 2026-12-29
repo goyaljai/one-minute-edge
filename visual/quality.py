@@ -1,10 +1,42 @@
 """Check the decoded movie and collect actual frames for the visual reviewer."""
 import json
+import re
 import subprocess
 from pathlib import Path
 import sys
 import numpy as np
 from PIL import Image
+
+
+_TYPEOF_RESULT=re.compile(r'\btypeof\b[^·→:]{1,60}(?:·|→|:)\s*["\']?([^"\'\s·→:]+)',re.I)
+_JS_TYPES={'undefined','boolean','number','string','bigint','symbol','function','object'}
+
+
+def code_example_findings(plan):
+    """Catch a displayed JavaScript operator result that is actually a raw value.
+
+    This is a review finding, not a schema rejection: historical scene plans
+    remain renderable while a new cut can repair the teaching error.
+    """
+    findings=[]
+    start=0
+    for scene in plan.get('scenes',[]):
+        diagram=scene.get('diagram') or {}
+        rows=[]
+        for key in ('labels','before','after','final'):
+            value=diagram.get(key)
+            rows.extend(value if isinstance(value,list) else [value] if isinstance(value,str) else [])
+        rows.extend(step.get('label') for step in diagram.get('steps',[]))
+        rows.extend(row for state in diagram.get('states',[]) for row in state.get('rows',[]))
+        for row in rows:
+            if not isinstance(row,str): continue
+            match=_TYPEOF_RESULT.search(row)
+            if match and match.group(1).lower() not in _JS_TYPES:
+                findings.append({'timestamp':f'{start/plan["fps"]:.2f}–{(start+scene["frames"])/plan["fps"]:.2f}s',
+                    'evidence':f'The displayed JavaScript typeof result is not a type name: {row}',
+                    'repair':'Show the actual JavaScript type returned by typeof for this value. Put the raw value in a separate row if the viewer needs it. Preserve the demonstrated input and narration.'})
+        start+=scene['frames']
+    return findings
 
 
 def silent_intervals(samples):

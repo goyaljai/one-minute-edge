@@ -245,10 +245,12 @@ export function pacePosterClue(input){
   // A title that already states both halves of the visual contradiction can
   // show it in the first second. Keep a later spoken cue when the title does
   // not support the clue; the audience must not see a new claim prematurely.
-  if([clue.before,clue.after].every(label=>{
+  const titleSupports=label=>{
     const words=tokens(label);
     return words.length>0&&words.every(word=>title.has(word));
-  }))clue.cue=27;
+  };
+  if(clue.kind==='contrast'?titleSupports(clue.after):
+    [clue.before,clue.after].every(titleSupports))clue.cue=27;
   return plan.parse(result);
 }
 export function stageConceptCloseup(input){
@@ -321,7 +323,8 @@ export const scene=z.object({
   discovery:z.boolean().optional(),
   openingPlate:z.boolean().optional(),
   posterObject:z.enum(['quad','phone','chip','folder','book','box','target']).optional(),
-  posterClue:z.object({before:brief.max(18),after:brief.max(18),cue:z.number().int().nonnegative()}).optional(),
+  posterClue:z.object({before:brief.max(18),after:brief.max(18),cue:z.number().int().nonnegative(),
+    kind:z.enum(['contrast','sequence']).optional()}).optional(),
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
   emphasis:z.array(z.number().nonnegative()).max(3).optional(),

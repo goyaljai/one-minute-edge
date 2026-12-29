@@ -32,7 +32,7 @@ export function EnvironmentLayer({environment,backdrop,camera,layers,frames,them
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,backdrop,mascot,diagram,frames,mouth,openingFocus,editorial,discovery,openingPlate,detailFocus=false,continuousCharacter=false}){
+export function MascotCharacter({character,words,environment,backdrop,mascot,diagram,frames,mouth,openingFocus,editorial,discovery,openingPlate,openingEvidence=false,detailFocus=false,continuousCharacter=false}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
@@ -83,14 +83,14 @@ export function MascotCharacter({character,words,environment,backdrop,mascot,dia
     Math.sin(f*.10)*1.2+reaction*side*1.8:
     gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
   const width=mascot==='blender'&&portrait?
-    openingPlate?650:detailFocus?410:character.guide?(diagram?.flight||diagram?.subjectFlight)?450:diagram?.type==='flow'?530:570:lead?500:480:
+    openingPlate?(openingEvidence?420:650):detailFocus?410:character.guide?(diagram?.flight||diagram?.subjectFlight)?450:diagram?.type==='flow'?530:570:lead?500:480:
     openingPlate?580:lead?442:character.guide?(portrait?390:230):portrait?(position==='center'?460:348):position==='center'?390:344;
-  const x=openingPlate?155:detailFocus?95:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
+  const x=openingPlate?(openingEvidence?-25:155):detailFocus?95:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
   // Backdrop artwork has its own tabletop or ground line. Place the exported
   // Bit silhouette on that plane instead of using the storyboard room name.
   const baseline=mascot==='blender'&&portrait?
-    (openingPlate?1650:bitGround[backdrop??environment]??1600):
+    (openingPlate?(openingEvidence?1680:1650):bitGround[backdrop??environment]??1600):
     openingPlate?1650:lead?1660:portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
     {mascot!=='blender'&&portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
@@ -179,6 +179,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const poster=!!(editorial&&portrait&&scene.openingPlate);
+  const openingEvidence=poster&&scene.posterObject==='phone'&&scene.posterClue?.kind==='contrast';
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
@@ -205,7 +206,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     }
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
-    <EnvironmentLayer {...scene} camera={poster?'push':scene.camera} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial} continuityFocus={continuityFocus}/>
+    <EnvironmentLayer {...scene} camera={openingEvidence?'locked':poster?'push':scene.camera} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial} continuityFocus={continuityFocus}/>
     {!scene.discovery&&scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
       textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
       color:theme?'hsl('+theme.color+' 75% 86%)':'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
@@ -221,7 +222,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} character={poster?{...scene.character,position:'left',gesture:'Greet',cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>}
+    {scene.character&&<MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
       ...(portrait?{fontSize:54,verticalPosition:flightDiagram ? .525 : detailFocus ? .535 : depthStyle ? .475 : .545,horizontalCenter:492/1080,safeMargin:120/1080,maxWordsPerLine:5}:{fontSize:49,verticalPosition:.852,maxWordsPerLine:6}),

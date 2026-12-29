@@ -9,6 +9,9 @@ test('a title-supported poster contradiction arrives within the first second',()
   source.scenes[0].title='How could AI code charge $10 for a free order?';
   source.scenes[0].posterClue={before:'FREE ORDER',after:'CHARGE $10?',cue:60};
   assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,27);
+  source.scenes[0].title='Why did the bot charge $10?';
+  source.scenes[0].posterClue={before:'FREE ORDER',after:'CHARGE $10?',kind:'contrast',cue:60};
+  assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,27);
   source.scenes[0].title='How did this checkout fail?';
   assert.equal(pacePosterClue(source).scenes[0].posterClue.cue,60);
   assert.equal(source.scenes[0].posterClue.cue,60);

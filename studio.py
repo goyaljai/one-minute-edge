@@ -569,6 +569,15 @@ def action(id,action):
     p=runpath(id)
     with locked():
         info=read(p/'state.json')
+        if action=='priority':
+            if info['status']!='queued': abort(409)
+            body=request.get_json(silent=True) or {}
+            rank=body.get('rank',1) if isinstance(body,dict) else None
+            if type(rank) is not int or rank not in (0,1,2): abort(400)
+            if rank: info['focus_rank']=rank
+            else: info.pop('focus_rank',None)
+            write(p/'state.json',info)
+            return info
         if action=='recheck' and info.get('visual') and info['status']=='quality_blocked':
             if not all((p/name).is_file() for name in ('story.json','speech-check.json','research.json','narration-review.json')):abort(409)
             if read(p/'speech-check.json').get('verified') is not False or not read(p/'narration-review.json').get('approved'):abort(409)

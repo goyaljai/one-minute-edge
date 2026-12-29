@@ -11,10 +11,67 @@ export function posterObjectForBackdrop(backdrop){
   return objects[backdrop];
 }
 
+// A phone comparison belongs to the objects in the shot. Floating tags make
+// the evidence hard to read at Reel size and leave the phone itself blank.
+function PhoneEvidence({clue,frame}){
+  const split=(value)=>{
+    const parts=value.split('·');
+    return parts.length>1?{label:parts[0].trim(),value:parts.slice(1).join('·').trim()}:
+      {label:'',value};
+  };
+  const source=split(clue.before);
+  const answer=split(clue.after);
+  const reveal=interpolate(frame,[clue.cue,clue.cue+12],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const mismatch=interpolate(frame,[clue.cue+25,clue.cue+34],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const focus=interpolate(frame,[clue.cue+25,clue.cue+33,clue.cue+46],[1,1.07,1.025],
+    {extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const settle=interpolate(frame,[0,18],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const note={fontFamily:'Nunito, Arial, sans-serif',fontWeight:900,letterSpacing:'.08em',fontSize:26};
+  return <div style={{position:'absolute',left:42,top:750,width:996,height:680,pointerEvents:'none'}}>
+    <div style={{position:'absolute',left:45,top:83,width:565,height:448,boxSizing:'border-box',
+      padding:'38px 42px',borderRadius:20,background:'#FFF8EC',color:'#173D35',
+      border:'3px solid #E8DCCA',boxShadow:'0 28px 42px #06152188, inset 0 4px 0 #fff',
+      transform:`perspective(1000px) rotateY(7deg) rotate(-5deg) translateY(${(1-settle)*18}px)`}}>
+      <div style={{...note,color:'#53786D'}}>REFERENCE</div>
+      <div style={{height:3,width:440,margin:'26px 0 32px',background:'#CFDDCF'}}/>
+      {source.label&&<div style={{fontSize:37,fontWeight:800,color:'#53786D',lineHeight:1.1}}>{source.label}</div>}
+      <div style={{fontSize:source.value.length>15?62:86,fontWeight:900,lineHeight:1.02,
+        letterSpacing:'-.05em',overflowWrap:'anywhere'}}>{source.value}</div>
+      <div style={{width:362,height:11,borderRadius:8,marginTop:30,background:'#DAE4D9'}}/>
+      <div style={{width:278,height:11,borderRadius:8,marginTop:17,background:'#E3E8DD'}}/>
+    </div>
+    <div style={{position:'absolute',left:560,top:14,width:390,height:594,boxSizing:'border-box',
+      borderRadius:58,padding:19,background:'linear-gradient(145deg,#6E97A3,#142D3D 20%,#071A2D 82%,#547984)',
+      border:'3px solid #8BA6AB',boxShadow:'-24px 34px 46px #04121c9c, inset 0 0 0 3px #BDD3D0',
+      transform:`perspective(1000px) rotateY(-10deg) rotate(5deg) translateY(${(1-settle)*-14}px) scale(${focus})`}}>
+      <div style={{height:'100%',borderRadius:41,boxSizing:'border-box',padding:'61px 23px 30px',
+        background:'linear-gradient(160deg,#152F3A,#071B2A)',color:'#FFFDF7',overflow:'hidden'}}>
+        <div style={{width:76,height:8,borderRadius:10,background:'#5F7980',position:'absolute',top:36,left:157}}/>
+        <div style={{...note,fontSize:25,color:'#A8D2CA'}}>ON SCREEN</div>
+        <div style={{height:4,width:276,background:'#345965',margin:'22px 0 30px'}}/>
+        <div style={{background:'#193F49',border:'3px solid '+(mismatch>.5?'#F5A77E':'#4E8587'),borderRadius:'27px 27px 7px 27px',
+          padding:'28px 22px',minHeight:228,boxSizing:'border-box',boxShadow:'0 16px 28px #03131C77'}}>
+          {answer.label&&<div style={{fontSize:30,fontWeight:800,color:'#A8D2CA'}}>{answer.label}</div>}
+          <div style={{fontSize:answer.value.length>15?56:78,fontWeight:900,lineHeight:1.05,
+            letterSpacing:'-.045em',overflowWrap:'anywhere',color:'#FFC09A',
+            opacity:reveal,transform:`translateY(${(1-reveal)*13}px)`}}>{answer.value}</div>
+        </div>
+        <div style={{fontSize:40,fontWeight:900,letterSpacing:'.035em',color:'#FFC09A',
+          marginTop:18,opacity:mismatch,transform:`translateY(${(1-mismatch)*10}px)`}}>MISMATCH</div>
+      </div>
+    </div>
+    <div style={{position:'absolute',left:506,top:298,width:126,height:126,borderRadius:'50%',
+      display:'grid',placeItems:'center',background:'#173D35',border:'4px solid #F5A77E',
+      color:'#F5A77E',fontSize:112,fontWeight:900,lineHeight:1,boxShadow:'0 12px 30px #06152199',
+      opacity:mismatch,transform:`scale(${.75+.25*mismatch})`}}>≠</div>
+  </div>;
+}
+
 export function PosterArtifact({backdrop,object:requestedObject,clue}){
   const object=requestedObject||posterObjectForBackdrop(backdrop);
   const frame=useCurrentFrame();
   if(!object)return null;
+  if(object==='phone'&&clue?.kind==='contrast')return <PhoneEvidence clue={clue} frame={frame}/>;
   const arrival=interpolate(frame,[0,24],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   const turn=object==='quad'?frame*.28:2.5*Math.sin(frame*.045);
   const flying=object==='quad';

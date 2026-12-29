@@ -33,8 +33,10 @@ export function revise(original, repairs) {
       scene.posterObject=fix.posterObject;
     }
     if(fix.posterClue!==undefined||fix.clueWord!==undefined){
+      const clueKeys=Object.keys(fix.posterClue??{}).sort().join(',');
       if(fix.shot!==0||!scene.openingPlate||!fix.posterClue||!Number.isInteger(fix.clueWord)||
-        Object.keys(fix.posterClue).sort().join(',')!=='after,before')
+        !['after,before','after,before,kind'].includes(clueKeys)||
+        (fix.posterClue.kind!==undefined&&!['contrast','sequence'].includes(fix.posterClue.kind)))
         throw Error('A poster clue needs two short states and one spoken opening word');
       if([fix.posterClue.before,fix.posterClue.after].some(value=>typeof value!=='string'||/[\r\n]/.test(value)))
         throw Error('Poster clue states must be separate single-line labels');
