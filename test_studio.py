@@ -48,6 +48,29 @@ class Contracts(unittest.TestCase):
             self.assertEqual(shifted['captions'][1]['start'],1.0)
             self.assertIn('00:00:01,000', (root/'subtitles.srt').read_text())
 
+    def test_second_cut_pause_uses_original_mix_once(self):
+        import wave
+        from visual.pacing import prepare_revision_audio
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            revised=root/'visual-revision'
+            revised.mkdir()
+            with wave.open(str(root/'mix.wav'),'wb') as audio:
+                audio.setparams((1,2,300,0,'NONE','not compressed'))
+                audio.writeframes(bytes([7,0])*300)
+            (root/'dialogue.wav').write_bytes(b'prior paused take')
+            plan={'scenes':[{'frames':27,'pauseAfterFrames':12},{'frames':15}]}
+            def captions(path,story):
+                (path/'timing.json').write_text(json.dumps({'captions':[],'speech':[]}))
+            with patch('media.write_captions',side_effect=captions):
+                self.assertTrue(prepare_revision_audio(root,revised,plan,{}))
+            with wave.open(str(revised/'dialogue.wav'),'rb') as audio:
+                self.assertEqual(audio.getnframes(),420)
+            plain=root/'plain-revision'
+            plain.mkdir()
+            self.assertFalse(prepare_revision_audio(root,plain,{'scenes':[{'frames':15}]},{}))
+            self.assertEqual((plain/'dialogue.wav').read_bytes(),b'prior paused take')
+
     def test_failed_visual_repair_can_keep_a_checked_source_cut(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)

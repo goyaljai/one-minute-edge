@@ -1766,7 +1766,8 @@ class Run:
         revised=p/'visual-revision'
         revised.mkdir(exist_ok=True)
         shutil.copyfile(p/'plan-repaired.json',revised/'plan.json')
-        shutil.copyfile(p/'dialogue.wav',revised/'dialogue.wav')
+        from visual.pacing import prepare_revision_audio
+        prepare_revision_audio(p,revised,read(p/'plan-repaired.json'),read(p/'story.json'))
         self.stage('render','Rendering the corrected scene states')
         if not (revised/'final.mp4').exists():
             subprocess.run(['node',ROOT/'visual/render.mjs',revised,'final'],cwd=ROOT,check=True,timeout=min(900,self.deadline-time.monotonic()))

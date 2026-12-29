@@ -1,6 +1,7 @@
 """Insert a short visual result pause without changing the recorded words."""
 
 import json
+import shutil
 import wave
 from pathlib import Path
 
@@ -90,3 +91,16 @@ def prepare_pause(folder, plan, story):
     (folder / 'timing.json').write_text(json.dumps(timing, ensure_ascii=False, indent=2))
     (folder / 'subtitles.srt').write_text(_srt(timing['captions']))
     return True
+
+
+def prepare_revision_audio(folder, revised, plan, story):
+    """Build a second cut from the unshifted mix when its plan has pauses."""
+    folder, revised = Path(folder), Path(revised)
+    if not pause_events(plan):
+        shutil.copyfile(folder / 'dialogue.wav', revised / 'dialogue.wav')
+        return False
+    source = folder / ('master.wav' if (folder / 'master.wav').is_file() else 'mix.wav')
+    if not source.is_file():
+        raise ValueError('Missing original audio for revised visual pause')
+    shutil.copyfile(source, revised / source.name)
+    return prepare_pause(revised, plan, story)

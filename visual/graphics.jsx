@@ -702,6 +702,8 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,t
       diagram.steps.some(step=>step.label.includes('←')))
     return <BacktraceDiagram diagram={diagram} evidence={traceEvidence}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents} purpose={diagram.purpose} setup={diagram.setup}/>;
+  if(diagram.type==='flow'&&diagram.labels.length===2)return <ProcessDiagram
+    steps={diagram.labels.map(name=>({label:name,frame:0}))} accents={diagram.accents}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;
