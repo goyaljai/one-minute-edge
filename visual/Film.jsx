@@ -7,6 +7,7 @@ import {Diagram} from './graphics';
 import {PosterArtifact,posterObjectForBackdrop} from './PosterArtifact';
 import {TextArtifact,TypedSourceArtifact} from './TextArtifact';
 import {typedSourceSteps} from './typed-source.mjs';
+import {repeatsPriorOutcome} from './carry.mjs';
 import {ProcessStage} from './ProcessStage';
 import {v2Tokens,sceneDirection,presenterAt,canStageProcess} from './direction.mjs';
 import {BlenderBit} from './blender/BlenderBit';
@@ -243,7 +244,8 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const priorStep=priorScene?.diagram?.steps?.at(-1);
   const priorHold=priorStep&&priorScene.frames-priorStep.frame;
   const outcomeCarry=Boolean(editorial&&portrait&&scene.type==='comparison'&&priorScene?.diagram?.type==='flow'&&
-    priorScene.diagram.setup&&priorStep?.label&&!priorStep.label.includes('←')&&priorHold>0&&priorHold<36);
+    priorScene.diagram.setup&&priorStep?.label&&!priorStep.label.includes('←')&&priorHold>0&&priorHold<36&&
+    !repeatsPriorOutcome(priorScene,scene));
   const outcomeFrames=outcomeCarry?Math.min(30,36-priorHold):0;
   const stageResult=v2?sceneDirection(scene).result:resultCue;
   const resultEmphasis=depthStyle&&Number.isInteger(stageResult)?ease(f,stageResult,stageResult+10):0;
