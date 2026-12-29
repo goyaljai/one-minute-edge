@@ -341,7 +341,9 @@ def role_prompt(role,packet,extra):
     if core=='writer' and opening_plate_enabled(packet):
         prompt+='\nThe first beat renders as a cover opening with Bit, a subject-relevant environment and a large story artifact. It shows no subtitle box or educational diagram. Make that beat one complete, specific question of at most nine spoken words that names the topic. If the brief explicitly names a subject, setting or audience, retain that scope in the visible title while focusing on one teachable mechanism. If the full scope is too broad, make the limited mechanism clear rather than presenting a generic substitute. If the brief contains a concrete contradiction or decision, put that tension in the question or in the first immediately following spoken line, inside five seconds. Avoid broad category questions that delay the actual surprise. Show a large, subject-relevant artifact or a legible evidence contrast in the opening prop while the question is spoken. Beat two can explain it after a short pause. Do not put unique evidence only in the hidden first-beat diagram or use tiny labels beside a blank object.'
     if core=='writer' and packet.get('voice')=='rohit':
-        prompt+='\nAim for 115–125 spoken words, including the invitation. Leave room for pauses and technical terms. Cut repeated setup before cutting the demonstration.'
+        prompt+='\nBudget roughly two spoken words per target second; for a 50-second episode aim for 95–105 words including the invitation. Rohit needs room for pauses and technical terms. Cut repeated setup before cutting the demonstration, and do not speed up the recording to rescue an overlong script.'
+    if core=='critic' and packet.get('voice')=='rohit':
+        prompt+='\nCheck the total spoken-word budget before recording. For a 50-second Rohit episode, more than about 105 words is likely to crowd the pauses or exceed the Reel limit. Ask the writer to remove repeated setup or secondary details while preserving the question, demonstration, factual conditions and invitation.'
     if packet.get('language')=='hinglish':
         prompt+='\n'+(PROMPTS/'hinglish.v1.txt').read_text()
         if core in ('writer','audio'):
@@ -1143,7 +1145,8 @@ class Run:
         """Give a disputed wording change one more pass before recording."""
         original={item['beat']:item for item in changes}
         if not original: return verdict
-        proposal=self.agent('audio-recheck-'+revision,{'changed_lines':changes,'feedback':verdict['findings'],
+        proposal=self.agent('audio-recheck-'+revision,{'request':'Repair only the cited factual wording. If a worked example lacks a measured live result, preserve the condition in speech rather than asserting success or requesting an unavailable measurement. Do not invent device, model or service output. Return only supported replacements.',
+            'changed_lines':changes,'feedback':verdict['findings'],
             'claims':story['claims'],'language':story['language']})
         replacements=proposal.get('replacements',[])
         if not replacements:return verdict
