@@ -1803,7 +1803,8 @@ class Portal(unittest.TestCase):
                          'repair':'Move the visible result to its spoken cue.'}]})
         studio.write(path/'checks3.json',{'duration':54})
         (path/'cut3.mp4').write_bytes(b'silent video')
-        studio.state(path,status='quality_blocked',stage='review',winner=3)
+        studio.state(path,status='quality_blocked',stage='review',winner=3,
+                     auto_repair_count=2,episode_processing_used=3000)
         detail=self.client.get('/api/jobs/'+path.name,headers=self.h)
         self.assertEqual(detail.status_code,200)
         self.assertEqual(detail.json['visual_review']['findings'][0]['timestamp'],'00:12')
@@ -1813,9 +1814,13 @@ class Portal(unittest.TestCase):
         self.assertEqual(response.status_code,201)
         child=studio.RUNS/response.json['id']
         self.assertTrue(studio.read(child/'packet.json')['silent'])
+        self.assertEqual(response.json['episode_processing_used'],0)
+        self.assertEqual(response.json['auto_repair_count'],0)
         self.assertEqual(studio.read(child/'visual-feedback.json')['findings'][0]['timestamp'],'00:12')
         self.assertFalse((child/'mix.wav').exists())
+        studio.state(child,episode_processing_used=3000,auto_repair_count=3)
         self.assertEqual(self.client.post(url,headers=self.h).json['id'],child.name)
+        self.assertEqual(studio.read(child/'state.json')['episode_processing_used'],0)
     def test_english_is_default_even_when_rohit_is_installed(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})

@@ -571,12 +571,16 @@ def queue_remake(p,info,notes,automatic=False,language=None):
         shutil.rmtree(target)
         raise
 
-def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False,refresh_mascot=False,opening_plate=False,production_version=None):
+def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False,refresh_mascot=False,opening_plate=False,production_version=None,operator_requested=False):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
     if (repair or notes or refresh_theme or refresh_mascot or opening_plate or production_version) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
         previous=read(RUNS/info['revision']/'state.json')
-        if previous['status']!='failed' and (not production_version or previous.get('production_version')==production_version): return previous
+        if previous['status']!='failed' and (not production_version or previous.get('production_version')==production_version):
+            if operator_requested and previous['status']=='queued' and previous.get('episode_processing_used',0)>0:
+                previous.update(episode_processing_used=0,auto_repair_count=0,updated=time.time())
+                write(RUNS/previous['id']/'state.json',previous)
+            return previous
     if repair:
         if not (p/'plan.json').is_file(): abort(409)
         silent_repair=bool(info.get('silent') and not (p/'mix.wav').is_file())
@@ -647,8 +651,8 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             result.update(restage=True,message='Directing the demonstration from the recorded dialogue')
         if repair:
             result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,
-                          auto_repair_count=info.get('auto_repair_count',0)+1,
-                          episode_processing_used=processing_used(info),
+                          auto_repair_count=0 if operator_requested else info.get('auto_repair_count',0)+1,
+                          episode_processing_used=0 if operator_requested else processing_used(info),
                           message='Fixing the scenes flagged in review')
         if notes:
             result.update(presenter_update=True,message='Refining the visuals from viewer feedback')
@@ -738,7 +742,7 @@ def action(id,action):
             return queue_revision(p,info,audio_review={'approved':False,'defects':[dict(beat=index,evidence=notes.strip(),
                 repair='Correct the documented error in this line and record it again. Preserve the supported lesson, voice and all other lines.')]})
         if action=='improve' and info.get('visual') and info['status']=='quality_blocked':
-            return queue_visual(p,info,info['visual'],{},repair=True)
+            return queue_visual(p,info,info['visual'],{},repair=True,operator_requested=True)
         if action=='visual':
             if info['status'] not in TERMINAL or not (p/'storyboard.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
             body=request.get_json(silent=True) or {}
