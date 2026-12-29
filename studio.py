@@ -883,6 +883,12 @@ def detail(id):
         info['message']=f'{name} · {completed} of {len(lines)} lines recorded' if completed<len(lines) else 'Checking speech and timing'
     for label,name in [('story','story.json'),('research','research-repair.json' if (p/'research-repair.json').exists() else 'research.json'),('plan','audience.json'),('review','review.json'),('comparison','comparison.json'),('checks','checks1.json'),('speech','speech-check.json'),('editor','editor.json')]:
         if (p/name).exists(): info[label]=read(p/name)
+    if info.get('silent'):
+        for version in (3,2,1):
+            review=p/f'visual-review{version}.json'
+            if review.is_file():
+                info['visual_review']=read(review)
+                break
     if info.get('winner')==2 and (p/'checks2.json').is_file():
         info['checks']=read(p/'checks2.json')
     for label,name in [('spoken_answer','narration-review.json'),('listening','listening-review.json')]:

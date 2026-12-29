@@ -350,11 +350,11 @@ def repetitive_silent_shots(shots):
     def staged(shot):
         scene=shot.get('scene') or {}
         if scene.get('artifact') or scene.get('flight') or scene.get('route'):return True
-        if len(scene.get('steps') or [])>=2:return True
         # Timed label swaps on a document, terminal or verification panel
         # still look like the same card. They need an actual evidence action.
         if scene.get('surface') in ('document','console','diagnostic'):
             return False
+        if len(scene.get('steps') or [])>=2:return True
         if scene.get('mode')=='cards' and (scene.get('control') or scene.get('state_sequence') or
                 scene.get('rows_after')!=scene.get('rows') and scene.get('change_word') is not None):return True
         return False

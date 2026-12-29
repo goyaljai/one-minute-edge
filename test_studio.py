@@ -162,6 +162,11 @@ class Contracts(unittest.TestCase):
               for surface in ('document','diagnostic','document')],
             {'prop':'none','scene':{}}]
         self.assertEqual(worker.repetitive_silent_shots(shots),[4])
+        text_only=[{'prop':'none','scene':{}}]+[
+            {'prop':'book','scene':{'surface':'document','steps':[
+                {'label':'Preparing','word':0},{'label':'Prepared','word':2}]}}
+            for _ in range(4)]+[{'prop':'none','scene':{}}]
+        self.assertEqual(worker.repetitive_silent_shots(text_only),[2,3])
 
     def test_explicit_video_duration_is_distinct_from_topic_numbers(self):
         self.assertEqual(worker.requested_duration_window('Create a 45–50 second video about 166 runs'),(45,50))
@@ -1797,6 +1802,8 @@ class Portal(unittest.TestCase):
             'findings':[{'timestamp':'00:12','evidence':'The result appears too late.',
                          'repair':'Move the visible result to its spoken cue.'}]})
         studio.state(path,status='quality_blocked',stage='review',winner=3)
+        detail=self.client.get('/api/jobs/'+path.name,headers=self.h)
+        self.assertEqual(detail.json['visual_review']['findings'][0]['timestamp'],'00:12')
         url='/api/jobs/'+path.name+'/improve'
         response=self.client.post(url,headers=self.h)
         self.assertEqual(response.status_code,201)

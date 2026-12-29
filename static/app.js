@@ -123,7 +123,7 @@ function agents(j){
   return '<div class="card agent-view"><div class="agent-heading"><h2>Production team</h2><strong>'+percent+'%</strong></div><progress max="100" value="'+percent+'" aria-label="Completed production stages"></progress><div class="agent-info"><span>'+esc(active)+'</span><span>'+completed+' of '+steps.length+' stages</span></div><details class="activity"><summary>View production team</summary><div class="agents">'+work+'</div></details></div>'
 }
 function draftWarning(j){
-  const review=j.comparison||j.review
+  const review=j.visual_review||j.comparison||j.review
   if(j.status!=='quality_blocked'||!j.files['cut'+(j.winner||1)+'.mp4']) return esc(j.message)
   const critical=f=>/^(blocker|block|blocking|major|critical)$/i.test(f.severity)
   const speech=(j.speech?.findings||[]).filter(critical)
@@ -335,8 +335,9 @@ function render(j){
   if(j.status==='quality_blocked'&&hasCut&&j.visual&&!followup){
     const improve=document.createElement('button')
     improve.className='primary'
-    const report=j.comparison||j.review
-    const retry=j.speech?.verified&&(report?.findings?.length||report?.soundtrack?.silences?.length)&&!j.automatic_repair
+    const report=j.visual_review||j.comparison||j.review
+    const retry=j.silent?!!report?.findings?.length:
+      !!(j.speech?.verified&&(report?.findings?.length||report?.soundtrack?.silences?.length)&&!j.automatic_repair)
     improve.textContent=retry?'Fix flagged scenes':'Remake from the brief'
     improve.onclick=()=>{improve.disabled=true;action(retry?'improve':'remake')}
     $('#preview').prepend(improve)
