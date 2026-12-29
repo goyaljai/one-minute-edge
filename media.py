@@ -127,7 +127,7 @@ def valid_closing_line(story,text):
     if story.get('cta_policy')=='more_content_v2':
         return text==closing_invitation(story['app'],story['language'])['text']
     if story.get('discovery') and story['language']=='english':
-        return text=='Download the app from Play Store.'
+        return text in ('Download the app from Play Store.',closing_invitation(story['app'],story['language'])['text'])
     return story['app'].lower() in text.lower()
 
 def validate(story):

@@ -270,6 +270,10 @@ class Contracts(unittest.TestCase):
             'app':'Level up with Jai','language':'english'},'Download the app from Play Store.'))
         self.assertTrue(media.valid_closing_line({'discovery':True,'app':'Level up with Jai',
             'language':'english'},'Download the app from Play Store.'))
+        self.assertTrue(media.valid_closing_line({'discovery':True,'app':'Level up with Jai',
+            'language':'english'},english['text']))
+        self.assertFalse(media.valid_closing_line({'discovery':True,'app':'Level up with Jai',
+            'language':'english'},'Download another app on Google Play.'))
 
     def test_normalized_closing_is_the_same_in_writer_context_and_story(self):
         writer={'cta_line':'Download the app from Play Store.'}
