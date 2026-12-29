@@ -272,6 +272,30 @@ function ComparisonText({row,icon,dark=false}){
 
 function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,active,disabled,hits=[],frame=0,v2=false,layout}){
   const metrics=surface==='metrics'&&measurementRows(rows);
+  if(surface==='metrics'&&layout==='pair')return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <rect x="10" y="12" width="740" height="396" rx="30" fill="#102E35"/>
+    {rows.map((row,i)=>{
+      const x=i?392:34;
+      const parts=row.split(/\s+[·•]\s+/u);
+      const name=metrics?.[i]?.name??(parts.length>1?parts[0]:'');
+      const value=metrics?.[i]?.display??(parts.length>1?parts.slice(1).join(' · '):row);
+      const lines=splitLabel(value,19);
+      const size=Math.min(43,282/(.57*Math.max(...lines.map(line=>line.length))),105/lines.length);
+      const color=surfaces[accents?.[i]]??surfaces.neutral;
+      return <g key={i}>
+        <rect x={x+5} y="47" width="330" height="326" rx="25" fill="#061D23" opacity=".55"/>
+        <rect x={x} y="39" width="330" height="326" rx="25" fill="#FFFDF7"/>
+        <rect x={x+18} y="55" width="294" height="7" rx="4" fill={color}/>
+        {name&&<text x={x+165} y="112" textAnchor="middle" fill="#326057" fontFamily="Nunito, Arial"
+          fontWeight="900" fontSize={Math.min(32,278/(.56*name.length))}>{name}</text>}
+        <rect x={x+20} y="143" width="290" height="173" rx="19" fill={color}/>
+        {lines.map((line,j)=><text key={j} x={x+165} y={230+size*(j-(lines.length-1)/2)*1.1+size*.34}
+          textAnchor="middle" fill="#173D35" fontFamily="Nunito, Arial" fontWeight="900" fontSize={size}>{line}</text>)}
+        {metrics?.[i]&&<g><rect x={x+35} y="333" width="260" height="14" rx="7" fill="#DDE8E2"/>
+          <rect x={x+35} y="333" width={260*metrics[i].ratio} height="14" rx="7" fill={color}/></g>}
+      </g>;
+    })}
+  </svg>;
   if(metrics)return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
     {metrics.map((metric,i)=>{
@@ -347,11 +371,16 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
           fill="#173D35" fontFamily="Nunito, Arial" fontWeight="900" fontSize={size} textAnchor="middle">{line}</text>)}
       </g>;
     })}
-    {control&&<g>
-      <rect x="172" y="326" width="416" height="64" rx="18" fill={disabled?'#BAC9CC':active?'#F5A77E':'#1B6252'}/>
-      <text x="380" y="368" fill={disabled?'#354655':active?'#173D35':'#FFFDF7'} fontFamily="Nunito, Arial"
-        fontWeight="900" fontSize={Math.min(30,620/control.length)} textAnchor="middle">{control}</text>
-    </g>}
+    {control&&(()=>{
+      const lines=splitLabel(control,26);
+      const size=Math.min(38,70/lines.length,500/(.58*Math.max(...lines.map(line=>line.length))));
+      return <g>
+        <rect x="86" y="319" width="578" height="78" rx="20" fill={disabled?'#BAC9CC':active?'#F5A77E':'#1B6252'}/>
+        {lines.map((line,i)=><text key={i} x="380" y={356+size*(i-(lines.length-1)/2)*1.03+size*.34}
+          fill={disabled?'#354655':active?'#173D35':'#FFFDF7'} fontFamily="Nunito, Arial"
+          fontWeight="900" fontSize={size} textAnchor="middle">{line}</text>)}
+      </g>;
+    })()}
   </svg>;
   if(surface==='device')return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <defs><linearGradient id="device-well" x2="0" y2="1"><stop stopColor="#E7EFEB"/><stop offset="1" stopColor="#C9D9D2"/></linearGradient></defs>
