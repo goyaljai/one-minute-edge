@@ -144,7 +144,7 @@ export function diversifyEvidenceSurfaces(input){
     if(index-lastStyled<2)continue;
     if(d.control){
       const words=new Set((shot.title+' '+d.labels.join(' ')+' '+d.control).toLowerCase().match(/[a-z]+/g)??[]);
-      if(['app','task','tracker','browser','phone','screen','mobile','checkout','order','list'].some(word=>words.has(word))){
+      if(['app','tracker','browser','phone','screen','mobile','checkout','order','orders'].some(word=>words.has(word))){
         d.surface='device';delete d.icon;lastStyled=index;
       }
       continue;

@@ -364,6 +364,9 @@ test('repeated controlled app comparisons gain a device surface without changing
   assert.equal(result.scenes[2].diagram.control,'Restart & reload');
   assert.equal(input.scenes[0].diagram.surface,undefined);
   assert.equal(diversifyEvidenceSurfaces({...input,reelStyle:undefined}).scenes[0].diagram.surface,undefined);
+  input.scenes[0].title='Sort a list';
+  input.scenes[0].diagram={type:'comparison',labels:['List A','List B'],control:'Sort',presses:[12]};
+  assert.equal(diversifyEvidenceSurfaces(input).scenes[0].diagram.surface,undefined);
 });
 test('a timed process can show its prior state before the first spoken step',()=>{
   const beat={text:'Check the request, then result',screen:'One request',label:'Request',prop:'steps',
