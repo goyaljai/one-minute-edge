@@ -240,7 +240,7 @@ def required_shot_text(shot,approved_beat):
     return (shot.get('screen') or approved_beat['screen'],
             shot.get('label') or approved_beat['label'])
 
-def artist_blockers(handoff):
+def artist_blockers(handoff,runtime_seconds=None):
     """Turn a pre-render asset objection into a bounded scene repair."""
     blockers=handoff.get('blockers',[])
     if not isinstance(blockers,list): return ['The artist returned an invalid blocker list.']
@@ -249,10 +249,20 @@ def artist_blockers(handoff):
         if isinstance(item,str) and item.strip():result.append(item.strip()[:600])
         elif isinstance(item,dict):
             shot=item.get('shot')
+            if not isinstance(shot,int) and isinstance(item.get('beat'),int):
+                shot=item['beat']-1  # Artist briefs number beats from one; plans number shots from zero.
             issue=item.get('issue')
             fix=item.get('fix')
             if isinstance(shot,int) and isinstance(issue,str) and issue.strip():
                 result.append(f"Shot {shot}: {issue.strip()}. Repair: {fix.strip() if isinstance(fix,str) else ''}"[:600])
+            elif isinstance(issue,str) and issue.strip():
+                # Runtime is a creative target. A complete short film under a
+                # minute need not discard copy just to hit the target exactly.
+                if (runtime_seconds is not None and runtime_seconds<60 and
+                        re.search(r'\b(?:duration|runtime|frame|second)\b',issue,re.I) and
+                        re.search(r'\btarget\b',issue,re.I)):
+                    continue
+                result.append(f"Visual plan: {issue.strip()}. Repair: {fix.strip() if isinstance(fix,str) else ''}"[:600])
     if not result and handoff.get('render_ready') is False:
         return ['Artist did not confirm that the shot list is ready to render.']
     return result
@@ -569,7 +579,7 @@ def role_prompt(role,packet,extra):
         prompt+='\nUse the night workshop. Macro and insert are voiceovers. Spell out illustrative numbers and keep card rows free of digits.'
     if packet.get('visual') in ('reel','editorial') and core=='director':
         if packet.get('silent'):
-            prompt+='\nThis is a silent picture for the viewer to narrate. The supplied word times are estimates, so use them as editorial cues rather than claiming measured audio sync. The same plain two-row flow panel across teaching beats is a production defect. Direct distinct evidence compositions: a device with a timed control or state change for app behavior, a source/result text artifact for written transformations, timed causal steps for an actual process, a physical state for mechanisms, and a side-by-side comparison only when the story really compares cases. Use scene.surface to select device, document, console, timeline, metrics, receipt or blueprint for two-row cards; timed process surfaces may be document, console or blueprint. Choose the surface for meaning, not decorative variety. At least two core beats must show observable action or result changes. Never invent values or claim an unobserved model output.'
+            prompt+='\nThis is a silent picture for the viewer to narrate. The supplied word times are estimates, so use them as editorial cues rather than claiming measured audio sync. The same plain two-row flow panel across teaching beats is a production defect. Direct distinct evidence compositions: a device with a timed control or state change for app behavior, a source/result text artifact for written transformations, timed causal steps for an actual process, a physical state for mechanisms, and a side-by-side comparison only when the story really compares cases. Use scene.surface to select device, document, console, timeline, metrics, receipt, diagnostic or blueprint for two-row cards; timed process surfaces may be document, console or blueprint. A macro device shot renders as one large phone; a wide two-case comparison renders as two phones. Diagnostic shows one device beside a separate verification panel, where the first row is the device state and the second is the current check. Choose the surface for meaning, not decorative variety. At least two core beats must show observable action or result changes. Never invent values or claim an unobserved model output.'
         prompt+='\nFor a quad, scene.low_side may be left or right, controlling the gust, controller and roll phases with matching motor highlights. A large yellow nose marker and fixed reference mark are present for overhead phases. For a rotor speed test use scene.flight=slow to show slower clockwise rotation and reduced counterclockwise yaw. Keep the same physical model through the demonstration.'
         prompt+='\nIn card rows and diagram steps, show the spoken quantities as digits with units. Keep illustrated examples distinct from measurements. Preserve code literals and operators.'
         prompt+='\nWhen an interaction is disabled, use scene.control_disabled=true and omit pulse_words. A disabled control cannot register a press. Keep the visible cause of a background action separate from any user input.'
@@ -815,7 +825,8 @@ class Run:
         for attempt in range(3):
             role='artist' if attempt==0 else f'artist-after-repair-{attempt}'
             handoff=self.agent(role,{'request':'Check this complete director shot list against the available rig and props. Return the ordered props and specific fixable blockers, if any. A narrated text transformation needs a recognizable input, action and output with the same identity; a card naming those states without source content is a blocker. Do not demand a rendered film before rendering.','shots':shots,'timed_words':[b['words'] for b in timed]})
-            blockers=artist_blockers(handoff)+artifact_scene_blockers(shots)
+            duration=timed[-1]['end_frame']/timed[-1].get('fps',30) if timed and 'end_frame' in timed[-1] else None
+            blockers=artist_blockers(handoff,duration)+artifact_scene_blockers(shots)
             if getattr(self,'packet',{}).get('silent'):
                 blockers.extend(
                     f'Shot {index}: This teaching beat would render as another static label card. '
@@ -1517,7 +1528,7 @@ class Run:
         story=read(p/'story.json')
         board=read(p/'storyboard.json')
         (p/'recording-guide.txt').write_text(recording_guide(story,board))
-        for version in (1,2):
+        for version in (1,2,3):
             cut=p/f'cut{version}.mp4'
             if not cut.is_file():
                 if not (p/'silent.mp4').is_file():
@@ -1537,10 +1548,11 @@ class Run:
                                'no audio; judge only the visual story. Inspect the opening, every scene, action/result timing, '
                                'readability, Bit, continuity and closing. A run of nearly identical static two-row cards is '
                                'a defect even if the text changes. Ask whether the scene shows the taught action, not merely '
-                               'names it. Reject only concrete viewer-facing defects that can be fixed with the supported '
+                               'names it. Reject visual assertions that the approved script and claim ledger do not support. '
+                               'A matching result alone does not prove a local inference path. Reject only concrete viewer-facing defects that can be fixed with the supported '
                                'visual plan. Return approved and findings with shot/time, visible evidence and a specific fix.'),
                     'brief':self.packet['topic'],'script':[b['text'] for b in board],
-                    'plan':read(p/'plan.json'),'checks':report},
+                    'claims':story['claims'],'plan':read(p/'plan.json'),'checks':report},
                     [image for image in (p/'opening.jpg',p/'contact.jpg',p/'boundaries.jpg',p/'focus.jpg') if image.is_file()])
             except (Block,ProductionLimit,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
                 write(p/f'visual-review{version}-error.json',{'error':str(error)[:500]})
@@ -1552,10 +1564,10 @@ class Run:
                 state(p,status='needs_visual_review',stage='review',winner=version,
                       message='Silent video passed visual review. Record your voice to the captions; audio has not been reviewed.')
                 return
-            if version==1 and review.get('findings'):
+            if version<3 and review.get('findings'):
                 try:
                     before=read(p/'plan.json')
-                    self.revise_visual_plan(review,'editor-visual-silent-repair')
+                    self.revise_visual_plan(review,f'editor-visual-silent-repair-{version}')
                     repaired=read(p/'plan-repaired.json')
                     require(repaired!=before,'Visual repair made no visible plan change')
                     shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
@@ -2103,6 +2115,7 @@ class Run:
             role+=f"-resume{self.info['visual_retry_id']}"
         request={'request':'Compare every prior finding with the CURRENT Remotion plan first. A shared renderer or timing fix may already have resolved it; return repairs: [] only when the actual plan now shows the correct physical state. Otherwise correct every concrete remaining finding. Return repairs, an array of objects with zero-based shot and only the fields that must change. Choose fields by diagram type: comparison diagrams use labels, after, accents, afterAccents and changeWord; rotor diagrams use flight, afterFlight, lowSide and switchWord for a physical motion defect. For a sensor-to-actor handoff, use labels and labelWord at the actor’s name, then switchWord at its later physical action; afterTitle and titleWord can change the shot heading at the same actor cue. Rows, colors and headings alone do not change a rotor drawing. Optionally use final (last row state) and finalWord for separate comparison events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use only supported claims.',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
+        request['device_composition']='For a two-row device comparison, layout:"stack" shows one large phone screen with two readable states; layout:"pair" shows two separate phones. Use stack for one phone changing over time and pair only for two genuinely distinct devices or cases. Keep surface:"device" when repairing small phone text. surface:"diagnostic" shows the first row on one phone beside the second row in a separate verification panel; use it for a device status plus a check. Do not swap to an unrelated console merely to change the look. A matching reply does not prove that a local model ran; show a code path only if the approved narration or cited evidence supports it.'
         if plan.get('productionVersion')==2:
             request['v2_direction']='Use connected:true only on a genuine forward causal flow with measured steps. Never connect a comparison or contradiction as cause and effect. Keep the established source and result identity, and preserve approved narration. The renderer handles presenter gestures, depth and caption zones; do not invent new animation controls. If a process action is late, move its stepWord to the recorded action verb and use a separate titleWord for its actor. If a physical result has no readable hold, use finalTitle at the recorded result word and preserve the scene pause. Change only the shots named by the review.'
             if plan.get('scenes') and plan['scenes'][0].get('openingPlate') and plan['scenes'][0].get('posterObject')=='quad':

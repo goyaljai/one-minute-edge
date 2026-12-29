@@ -4,6 +4,20 @@ import {readFileSync} from 'node:fs';
 import {revise} from '../repair.mjs';
 import {plan} from '../plan.mjs';
 
+test('a visual repair can make one device readable without changing its rows',()=>{
+  const source=plan.parse({version:1,width:1080,height:1920,fps:30,scenes:[{
+    type:'explanation',frames:90,environment:'workspace',reason:'Phone test',camera:'locked',
+    title:'Check the phone',words:[{text:'check',start:.1,end:.4}],
+    diagram:{type:'comparison',labels:['Airplane mode on','Wi-Fi on'],surface:'device',layout:'pair'}
+  }]});
+  const repaired=revise(source,[{shot:0,layout:'stack'}]);
+  assert.equal(repaired.scenes[0].diagram.layout,'stack');
+  assert.deepEqual(repaired.scenes[0].diagram.labels,source.scenes[0].diagram.labels);
+  assert.equal(source.scenes[0].diagram.layout,'pair');
+  const diagnostic=revise(source,[{shot:0,surface:'diagnostic'}]);
+  assert.equal(diagnostic.scenes[0].diagram.surface,'diagnostic');
+});
+
 test('flight can show the gyro label after the gust and motor action before recovery',()=>{
   const base={version:1,width:1080,height:1920,fps:30,mascot:'blender',
     layers:{lighting:true,parallax:true,captions:true},scenes:[

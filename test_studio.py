@@ -520,6 +520,12 @@ class Contracts(unittest.TestCase):
                  'blockers':[{'shot':5,'issue':'The result is hidden','fix':'Reveal it at word 8'}]}
         self.assertEqual(worker.artist_blockers(handoff),
                          ['Shot 5: The result is hidden. Repair: Reveal it at word 8'])
+        numbered={'props':['phone'],'blockers':[
+            {'beat':7,'issue':'The phone result is hidden','fix':'Show the saved result'},
+            {'issue':'The 56-second runtime exceeds the 50-second target','fix':'Shorten the film'}]}
+        self.assertEqual(worker.artist_blockers(numbered,56),
+                         ['Shot 6: The phone result is hidden. Repair: Show the saved result'])
+        self.assertEqual(len(worker.artist_blockers(numbered,61)),2)
         self.assertIn('ready to render',worker.artist_blockers({'render_ready':False,'blockers':[]} )[0])
 
     def test_artist_preflight_repairs_invalid_artifact_without_changing_other_shots(self):

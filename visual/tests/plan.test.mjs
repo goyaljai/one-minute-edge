@@ -59,15 +59,20 @@ test('directed evidence surfaces survive the storyboard adapter',()=>{
   const base={text:'Open the app',screen:'Offline test',label:'Phone',prop:'phone',
     start_frame:0,end_frame:120,fps:30,camera_mode:'wide',
     words:['Open','the','app','now'].map((text,i)=>({text,start:i*.7,end:i*.7+.45}))};
-  const phone=fromStoryboard([{...base,scene:{mode:'cards',rows:['Network off','Result pending'],
-    surface:'device'}}]).scenes[0];
+  const phone=fromStoryboard([{...base,camera_mode:'macro',scene:{mode:'cards',rows:['Network off','Result pending'],
+    surface:'device',icon:'phone'}}]).scenes[0];
   assert.equal(phone.diagram.type,'comparison');
   assert.equal(phone.diagram.surface,'device');
+  assert.equal(phone.diagram.layout,'stack');
+  assert.equal(phone.diagram.icon,undefined);
   const document=fromStoryboard([{...base,scene:{steps:[{label:'Source note',word:0},
     {label:'Saved result',word:2}],surface:'document'}}]).scenes[0];
   assert.equal(document.diagram.type,'flow');
   assert.equal(document.diagram.surface,'document');
   assert.equal(document.diagram.steps.length,2);
+  const diagnostic=fromStoryboard([{...base,camera_mode:'insert',scene:{mode:'cards',
+    rows:['Request pending','Model installed?'],surface:'diagnostic'}}]).scenes[0];
+  assert.equal(diagnostic.diagram.surface,'diagnostic');
 });
 test('a transient roll correction headline clears when the drone levels',()=>{
   const shot={title:'Drone tips right',afterTitle:'Right motors faster',titleCue:10,frames:100,

@@ -14,7 +14,7 @@ export function revise(original, repairs) {
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents','relation');
     allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
-    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact','connected');
+    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact','connected','layout');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -73,6 +73,11 @@ export function revise(original, repairs) {
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
+    if(fix.layout!==undefined){
+      if(diagram?.type!=='comparison'||!['pair','stack'].includes(fix.layout))
+        throw Error('A comparison layout must be pair or stack');
+      diagram.layout=fix.layout;
+    }
     if(fix.connected!==undefined){
       if(!diagram||typeof fix.connected!=='boolean')throw Error('Connected presentation needs a diagram and a boolean');
       diagram.connected=fix.connected;

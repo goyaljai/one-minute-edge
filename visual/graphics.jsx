@@ -270,7 +270,7 @@ function ComparisonText({row,icon,dark=false}){
   </g>;
 }
 
-function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,active,disabled,hits=[],frame=0,v2=false}){
+function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,active,disabled,hits=[],frame=0,v2=false,layout}){
   const metrics=surface==='metrics'&&measurementRows(rows);
   if(metrics)return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
@@ -286,6 +286,72 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
         <path d="M46 19V91" stroke={ink} strokeWidth="4"/>
       </g>;
     })}
+  </svg>;
+  if(surface==='diagnostic')return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <defs>
+      <linearGradient id="diagnostic-paper" x2="0" y2="1"><stop stopColor="#FFFDF7"/><stop offset="1" stopColor="#E6EEE8"/></linearGradient>
+      <linearGradient id="diagnostic-shell" x2="1" y2="1"><stop stopColor="#315E58"/><stop offset=".52" stopColor="#173D35"/><stop offset="1" stopColor="#0D292C"/></linearGradient>
+    </defs>
+    <ellipse cx="380" cy="405" rx="355" ry="14" fill="#03191D" opacity=".35"/>
+    <rect x="8" y="12" width="752" height="408" rx="28" fill="#061D23" opacity=".8"/>
+    <rect width="760" height="408" rx="28" fill="url(#diagnostic-shell)" stroke="#7EA79A" strokeWidth="2"/>
+    <path d="M31 21H729" stroke="#8EBCAC" strokeWidth="3" opacity=".5"/>
+    <rect x="49" y="43" width="305" height="350" rx="37" fill="#061B23" opacity=".65"/>
+    <rect x="42" y="35" width="305" height="350" rx="37" fill="#092A2B" stroke="#79A89B" strokeWidth="3"/>
+    <rect x="57" y="49" width="275" height="323" rx="25" fill="url(#diagnostic-paper)"/>
+    <rect x="146" y="56" width="98" height="10" rx="5" fill="#173D35"/>
+    <text x="84" y="107" fill="#326057" fontFamily="Nunito, Arial" fontWeight="900" fontSize="22">DEVICE</text>
+    <rect x="77" y="131" width="235" height="204" rx="20" fill={surfaces[accents?.[0]]??'#AFD8F6'}/>
+    {splitLabel(rows[0],14).map((line,i,all)=><text key={i} x="195" y={234+(i-(all.length-1)/2)*42}
+      textAnchor="middle" fill="#173D35" fontFamily="Nunito, Arial" fontWeight="900"
+      fontSize={Math.min(32,205/(.57*Math.max(...all.map(text=>text.length))))}>{line}</text>)}
+    <rect x="383" y="49" width="341" height="345" rx="25" fill="#061B23" opacity=".48"/>
+    <rect x="375" y="40" width="341" height="345" rx="25" fill="#FFFDF7"/>
+    <path d="M397 50H694" stroke="#FFFFFF" strokeWidth="4" opacity=".8" strokeLinecap="round"/>
+    <path d="M407 104H686" stroke="#D7E4DD" strokeWidth="4"/>
+    <text x="405" y="86" fill="#326057" fontFamily="Nunito, Arial" fontWeight="900" fontSize="24">VERIFY</text>
+    <circle cx="422" cy="209" r="24" fill={surfaces[accents?.[1]]??'#F5A77E'}/>
+    {/\?\s*$/.test(rows[1])?<text x="422" y="219" textAnchor="middle" fill="#173D35" fontFamily="Nunito, Arial"
+      fontWeight="900" fontSize="30">?</text>:<path d="m411 208 8 8 15-18" fill="none" stroke="#173D35"
+      strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/>}
+    {splitLabel(rows[1],14).map((line,i,all)=><text key={i} x="581" y={219+(i-(all.length-1)/2)*41}
+      textAnchor="middle" fill="#173D35" fontFamily="Nunito, Arial" fontWeight="900"
+      fontSize={Math.min(32,220/(.57*Math.max(...all.map(text=>text.length))))}>{line}</text>)}
+    <path d="M406 301H681" stroke="#D7E4DD" strokeWidth="3"/>
+    <path d="M406 326H615" stroke="#E6EEE8" strokeWidth="3"/>
+  </svg>;
+  if(surface==='device'&&layout==='stack')return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <defs>
+      <linearGradient id="device-focus-paper" x2="0" y2="1"><stop stopColor="#FFFDF7"/><stop offset="1" stopColor="#E9F0EA"/></linearGradient>
+      <linearGradient id="device-focus-shell" x2="1" y2="1"><stop stopColor="#2A5552"/><stop offset=".48" stopColor="#12393C"/><stop offset="1" stopColor="#09272E"/></linearGradient>
+    </defs>
+    <ellipse cx="380" cy="405" rx="328" ry="20" fill="#061923" opacity=".3"/>
+    <rect x="50" y="-28" width="676" height="484" rx="59" fill="#061A21" opacity=".6"/>
+    <rect x="42" y="-38" width="676" height="484" rx="59" fill="url(#device-focus-shell)" stroke="#7EA7A0" strokeWidth="4"/>
+    <path d="M72 16V360" stroke="#B6DED2" strokeWidth="4" opacity=".32" strokeLinecap="round"/>
+    <rect x="61" y="-16" width="638" height="456" rx="43" fill="url(#device-focus-paper)"/>
+    <rect x="290" y="12" width="180" height="15" rx="8" fill="#173D35"/>
+    <text x="100" y="68" fill="#326057" fontFamily="Nunito, Arial" fontWeight="900" fontSize="23">PHONE</text>
+    {rows.map((row,i)=>{
+      const y=control?82+i*113:83+i*139;
+      const h=control?101:124;
+      const color=incompleteComparisonLabel(row)?surfaces.neutral:(surfaces[accents?.[i]]??
+        (editorial?surfaces[comparisonFallbackAccent(row,initialRows[i],true)]:(i?'#A1E5C8':'#AFD8F6')));
+      const lines=row.split('\n').flatMap(line=>splitLabel(line,27));
+      const size=Math.min(40,500/(.58*Math.max(...lines.map(line=>line.length))),82/lines.length);
+      return <g key={i}>
+        <rect x="91" y={y+5} width="578" height={h} rx="19" fill="#0B303344"/>
+        <rect x="86" y={y} width="578" height={h} rx="19" fill={color}/>
+        <circle cx="121" cy={y+h/2} r="13" fill="#173D35"/>
+        {lines.map((line,j)=><text key={j} x="413" y={y+h/2+size*(j-(lines.length-1)/2)*1.09+size*.32}
+          fill="#173D35" fontFamily="Nunito, Arial" fontWeight="900" fontSize={size} textAnchor="middle">{line}</text>)}
+      </g>;
+    })}
+    {control&&<g>
+      <rect x="172" y="326" width="416" height="64" rx="18" fill={disabled?'#BAC9CC':active?'#F5A77E':'#1B6252'}/>
+      <text x="380" y="368" fill={disabled?'#354655':active?'#173D35':'#FFFDF7'} fontFamily="Nunito, Arial"
+        fontWeight="900" fontSize={Math.min(30,620/control.length)} textAnchor="middle">{control}</text>
+    </g>}
   </svg>;
   if(surface==='device')return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <defs><linearGradient id="device-well" x2="0" y2="1"><stop stopColor="#E7EFEB"/><stop offset="1" stopColor="#C9D9D2"/></linearGradient></defs>
@@ -417,7 +483,7 @@ export function ComparisonBoard({diagram,editorial=false,v2=false}){
   const disabled=controlIsDisabled(diagram,f);
   const active=hits.length>0&&f-hits.at(-1)<7;
   if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}
-    control={diagram.control} active={active} disabled={disabled} hits={hits} frame={f} v2={v2}/>;
+    control={diagram.control} active={active} disabled={disabled} hits={hits} frame={f} v2={v2} layout={diagram.layout}/>;
   if(v2&&rows.length===2&&!diagram.route&&diagram.layout!=='pair')return <svg width="100%" height="100%" viewBox="0 0 864 650">
     <defs><linearGradient id="board-depth" x2=".8" y2="1"><stop stopColor="#2A5158"/><stop offset="1" stopColor="#102C38"/></linearGradient></defs>
     <rect x="15" y="24" width="834" height="607" rx="34" fill="#061D29"/>

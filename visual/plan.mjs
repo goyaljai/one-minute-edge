@@ -159,6 +159,7 @@ export function diversifyEvidenceSurfaces(input){
     timeline:['retry','retrying','twice','before','after','first','second','again','sequence','reload','reloading','refresh'],
     console:['log','logs','code','exception','stack','terminal','trace'],
     device:['phone','app','mobile','tap','screen','checkout','browser'],
+    diagnostic:['check','verify','diagnose','inspect','debug','troubleshoot','installed'],
     blueprint:['model','architecture','network','layer','layers','database','constraint','server','motor','mechanism']
   };
   let lastStyled=-2;
@@ -172,7 +173,9 @@ export function diversifyEvidenceSurfaces(input){
     if(d.control){
       const words=new Set((shot.title+' '+d.labels.join(' ')+' '+d.control).toLowerCase().match(/[a-z]+/g)??[]);
       if(['app','tracker','browser','phone','screen','mobile','checkout','order','orders'].some(word=>words.has(word))){
-        d.surface='device';delete d.icon;lastStyled=index;
+        d.surface='device';delete d.icon;
+        if(shot.camera==='push')d.layout='stack';
+        lastStyled=index;
       }
       continue;
     }
@@ -189,7 +192,11 @@ export function diversifyEvidenceSurfaces(input){
       (name==='receipt'&&['order','orders','purchase','payment','transaction','receipt'].some(tag=>labelWords.has(tag))?2:0)}))
       .sort((a,b)=>b.score-a.score);
     const selected=ranked[0].score?ranked[0].name:iconSurface;
-    if(selected){d.surface=selected;delete d.icon;lastStyled=index;}
+    if(selected){
+      d.surface=selected;delete d.icon;
+      if(selected==='device'&&shot.camera==='push')d.layout='stack';
+      lastStyled=index;
+    }
   }
   return plan.parse(result);
 }
@@ -319,7 +326,7 @@ const diagram = z.object({
   accents,beforeAccents:accents,afterAccents:accents,finalAccents:accents,
   identifiers:accents,afterIdentifiers:accents,finalIdentifiers:accents,
   layout:z.enum(['stack','pair']).optional(),
-  surface:z.enum(['receipt','document','console','timeline','metrics','device','blueprint']).optional(),
+  surface:z.enum(['receipt','document','console','timeline','metrics','device','diagnostic','blueprint']).optional(),
   flight:flight.optional(),afterFlight:flight.optional(),lowSide:z.enum(['left','right']).optional(),
   labelCue:z.number().int().nonnegative().optional(),
   actionCue:z.number().int().nonnegative().optional(),
@@ -835,12 +842,13 @@ export function fromStoryboard(beats,title){
     const records=b.scene?.mode==='cards'||(b.scene?.mode==='single'&&b.scene.rows?.length===2&&!b.scene.steps?.length);
     const diagram=position==='center'?undefined:{type:b.prop==='quad'?(b.scene?.flight==='balanced'?'balance':b.scene?.flight==='lift'?'lift':'rotors'):records?'comparison':'flow',labels};
     const surface=b.scene?.surface;
-    if(diagram?.type==='comparison'&&['receipt','document','console','timeline','metrics','device','blueprint'].includes(surface)&&
-       labels.length===2&&!b.scene?.route&&!b.scene?.icon&&(!b.scene?.control||surface==='device'))
+    if(diagram?.type==='comparison'&&['receipt','document','console','timeline','metrics','device','diagnostic','blueprint'].includes(surface)&&
+       labels.length===2&&!b.scene?.route&&(!b.scene?.control||surface==='device'))
       diagram.surface=surface;
     if(diagram?.type==='comparison'){
       diagram.after=b.scene.rows_after;
       diagram.layout=!b.scene.control&&labels.length===2&&(i===0||['wide','reverse','macro'].includes(b.camera_mode))?'pair':'stack';
+      if(diagram.surface==='device'&&b.camera_mode==='macro')diagram.layout='stack';
       diagram.accents=b.scene.accents;
       diagram.afterAccents=b.scene.accents_after;
       diagram.identifiers=b.scene.identifiers;
@@ -859,7 +867,7 @@ export function fromStoryboard(beats,title){
           if(replyStart>send&&replyStart<reply)diagram.route.replyStart=replyStart;
         }
       }
-      diagram.icon=b.scene.icon;
+      diagram.icon=diagram.surface?undefined:b.scene.icon;
       diagram.cue=cue(b.scene.change_word);
       diagram.presses=diagram.controlDisabled?[]:(b.scene.pulse_words??[]).map(cue).filter(n=>n!==undefined);
       const sequence=b.scene.state_sequence;
