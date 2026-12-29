@@ -593,6 +593,21 @@ class Contracts(unittest.TestCase):
                     worker.Run(path).agent('director-artist-repair-1',
                                            {'shots':[{'screen':'One'},{'screen':'Two'}]})
 
+    def test_complete_art_repair_survives_worker_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            studio.write(path/'packet.json',{'answers':{},'assumptions':[]})
+            studio.write(path/'state.json',{'history':[]})
+            prior=path/'agents'/'director-artist-repair-1'
+            prior.mkdir(parents=True)
+            shots=[{'screen':'One'},{'screen':'Two'}]
+            studio.write(prior/'1-response.json',{'status':'blocked','handoff':{'shots':shots}})
+            with patch.object(worker,'invoke') as invoked:
+                handoff=worker.Run(path).agent('director-artist-repair-1',{'shots':shots})
+            self.assertEqual(handoff['shots'],shots)
+            invoked.assert_not_called()
+            self.assertEqual(studio.read(path/'director-artist-repair-1.json'),handoff)
+
     def test_artist_repair_keeps_unflagged_shots_and_evidence_links(self):
         old=[{'screen':'Opening','source_claim_ids':['C1']},
              {'screen':'Result','source_claim_ids':['C2']}]

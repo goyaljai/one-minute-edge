@@ -824,6 +824,17 @@ class Run:
                 if response.get('status')=='blocked' and artist_blockers(handoff) and isinstance(handoff.get('props'),list):
                     write(result,handoff)
                     return handoff
+        if role.startswith('director-artist-repair') and isinstance(task,dict):
+            prior=sorted((self.path/'agents'/role).glob('*-response.json'))
+            if prior:
+                response=read(prior[-1])
+                handoff=response.get('handoff',{})
+                shots=handoff.get('shots')
+                if (response.get('status') in ('blocked','needs_user_input') and
+                        isinstance(shots,list) and isinstance(task.get('shots'),list) and
+                        len(shots)==len(task['shots']) and all(isinstance(shot,dict) for shot in shots)):
+                    write(result,handoff)
+                    return handoff
         if role.startswith('critic-speech'):
             # A completed negative assessment is an input to repair, including
             # when a worker was interrupted before publishing its handoff.
