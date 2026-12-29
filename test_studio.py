@@ -1616,6 +1616,10 @@ class Portal(unittest.TestCase):
         self.assertEqual((child/'beat0.wav').read_bytes(),b'cached take')
         self.assertEqual(studio.read(path/'story.json'),story)
         studio.state(child,status='quality_blocked')
+        repeated=self.client.post(url,json={'beat':1,'notes':'Still unclear'},headers=self.h)
+        self.assertEqual(repeated.status_code,201)
+        self.assertNotEqual(repeated.json['id'],child.name)
+        self.assertEqual(self.client.post(url,json={'beat':1,'notes':'Still unclear'},headers=self.h).json['id'],repeated.json['id'])
         studio.write(child/'story.json',story)
         studio.write(child/'speech-check.json',{'verified':False})
         retry='/api/jobs/'+child.name+'/pickup'

@@ -939,8 +939,8 @@ class Run:
             index=change['beat']
             require(type(index)==int and 0<=index<len(s['beats']),'Invalid pickup index')
             beat=s['beats'][index]
-            if index==len(s['beats'])-1 and not valid_closing_line(s,change['text']):
-                continue
+            if index==len(s['beats'])-1:
+                require(valid_closing_line(s,change['text']),'Invalid pickup closing line')
             require(.88<=change['speed']<=1.08,'Invalid speed')
             updated.append(dict(beat=index,before=beat['text'],after=change['text'],ids=beat['ids'],
                                 before_speech=beat.get('speech'),after_speech=change.get('speech')))

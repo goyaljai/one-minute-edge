@@ -342,7 +342,9 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
     link='remake' if remake else 'revision'
     if info.get(link) and (RUNS/info[link]/'state.json').is_file():
         previous=read(RUNS/info[link]/'state.json')
-        if previous['status']!='failed': return previous
+        retry_blocked_voice=(audio_review is not None and previous['status']=='quality_blocked' and
+            (RUNS/info[link]/'draft.json').is_file() and read(RUNS/info[link]/'draft.json').get('audio_retry'))
+        if previous['status']!='failed' and not retry_blocked_voice: return previous
     if automatic and not automatic_budget_available(info):
         info.update(status='quality_blocked',stage='review',
                     message='Automatic repair budget reached. The last checked cut remains a draft.')
