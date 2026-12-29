@@ -124,10 +124,15 @@ def closing_invitation(app,language):
     return {'text':f'Want more content like this? Download {app} from Google Play.'}
 
 def valid_closing_line(story,text):
+    if not story.get('discovery') and story.get('cta_policy')!='more_content_v2':
+        return story['app'].lower() in text.lower()
+    current=closing_invitation(story['app'],story['language'])['text']
+    legacy=(f"Want more content like this? Download {story['app']} on Google Play."
+            if story['language']=='english' else current)
     if story.get('cta_policy')=='more_content_v2':
-        return text==closing_invitation(story['app'],story['language'])['text']
+        return text in (current,legacy)
     if story.get('discovery') and story['language']=='english':
-        return text in ('Download the app from Play Store.',closing_invitation(story['app'],story['language'])['text'])
+        return text in ('Download the app from Play Store.',current,legacy)
     return story['app'].lower() in text.lower()
 
 def validate(story):

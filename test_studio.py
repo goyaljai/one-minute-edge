@@ -320,6 +320,9 @@ class Contracts(unittest.TestCase):
         self.assertNotIn(english['text'],revised)
         self.assertTrue(media.valid_closing_line({'cta_policy':'more_content_v2',
             'app':'Level up with Jai','language':'english'},english['text']))
+        self.assertTrue(media.valid_closing_line({'cta_policy':'more_content_v2',
+            'app':'Level up with Jai','language':'english'},
+            'Want more content like this? Download Level up with Jai on Google Play.'))
         self.assertFalse(media.valid_closing_line({'cta_policy':'more_content_v2',
             'app':'Level up with Jai','language':'english'},'Download the app from Play Store.'))
         self.assertTrue(media.valid_closing_line({'discovery':True,'app':'Level up with Jai',
