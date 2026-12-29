@@ -88,6 +88,18 @@ class Contracts(unittest.TestCase):
         plan['scenes'][0]['diagram']['cue']=143
         self.assertEqual(numeric_result_cue_findings(plan),[])
 
+    def test_unmarked_answer_first_trace_requires_causal_path(self):
+        from visual.quality import causal_trace_findings
+        plan={'fps':30,'scenes':[{'frames':150,'title':'Policy trace','diagram':{
+            'type':'flow','surface':'console','steps':[{'label':'Bot: 30 days'},
+                                                    {'label':'Model input: old policy'}]}}]}
+        self.assertEqual(len(causal_trace_findings(plan)),1)
+        plan['scenes'][0]['diagram']['steps'].reverse()
+        self.assertEqual(causal_trace_findings(plan),[])
+        plan['scenes'][0]['diagram']['steps'].reverse()
+        plan['scenes'][0]['title']='Backward policy trace'
+        self.assertEqual(causal_trace_findings(plan),[])
+
     def test_completed_export_gets_one_bounded_review_continuation(self):
         with tempfile.TemporaryDirectory() as folder, patch('worker.time.time',return_value=1000):
             path=Path(folder)

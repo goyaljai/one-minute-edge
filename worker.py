@@ -1521,7 +1521,7 @@ class Run:
                 lines.append(f"{b['start_frame']/b['fps']:.2f}s{cue}\n{b['text']}")
             (p/'recording-guide.txt').write_text('\n\n'.join(lines)+'\n')
         self.stage('review','Checking the rendered scenes and soundtrack')
-        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings
+        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings
         report=inspect(p)
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
@@ -1545,6 +1545,11 @@ class Run:
             review['approved']=False
             if not isinstance(review.get('findings'),list): review['findings']=[]
             review['findings'].extend(timing_gaps)
+        trace_gaps=causal_trace_findings(read(p/'plan.json'))
+        if trace_gaps:
+            review['approved']=False
+            if not isinstance(review.get('findings'),list): review['findings']=[]
+            review['findings'].extend(trace_gaps)
         spoken_defects=spoken_visual_defects(review,read(p/'story.json'))
         audio=report['soundtrack']
         approved=(review.get('approved') is True and not spoken_defects and read(p/'speech-check.json').get('verified') is True
@@ -1734,7 +1739,7 @@ class Run:
         self.stage('render','Rendering the corrected scene states')
         if not (revised/'final.mp4').exists():
             subprocess.run(['node',ROOT/'visual/render.mjs',revised,'final'],cwd=ROOT,check=True,timeout=min(900,self.deadline-time.monotonic()))
-        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings
+        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings
         checks=inspect(revised)
         shutil.copyfile(revised/'final.mp4',p/'cut2.mp4')
         write(p/'checks2.json',checks)
@@ -1757,6 +1762,11 @@ class Run:
             verdict['approved']=False
             if not isinstance(verdict.get('findings'),list): verdict['findings']=[]
             verdict['findings'].extend(timing_gaps)
+        trace_gaps=causal_trace_findings(read(revised/'plan.json'))
+        if trace_gaps:
+            verdict['approved']=False
+            if not isinstance(verdict.get('findings'),list): verdict['findings']=[]
+            verdict['findings'].extend(trace_gaps)
         audio=checks['soundtrack']
         spoken_defects=spoken_visual_defects(verdict,read(p/'story.json'))
         original_spoken={(d['beat'],d['quote']) for d in spoken_visual_defects(review,read(p/'story.json'))}

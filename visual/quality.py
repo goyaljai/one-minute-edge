@@ -66,6 +66,27 @@ def numeric_result_cue_findings(plan):
     return findings
 
 
+def causal_trace_findings(plan):
+    """Catch a source investigation presented as disconnected output-first rows."""
+    findings=[]
+    offset=0
+    for scene in plan.get('scenes',[]):
+        diagram=scene.get('diagram') or {}
+        steps=diagram.get('steps') or []
+        title=str(scene.get('title','')).lower()
+        if (len(steps)>=2 and diagram.get('type')=='flow' and diagram.get('surface')=='console' and
+                re.search(r'\b(?:trace|debug|investigat\w*)\b',title) and
+                not re.search(r'\b(?:reverse|backtrace|backward)\b',title) and
+                re.match(r'\s*(?:bot|answer|output|response|result)\b',steps[0].get('label',''),re.I) and
+                any(re.search(r'\b(?:input|source|policy|retrieved|request)\b',step.get('label',''),re.I)
+                    for step in steps[1:])):
+            findings.append({'timestamp':f'{offset/plan["fps"]:.2f}–{(offset+scene["frames"])/plan["fps"]:.2f}s',
+                'evidence':'The trace reveals the output before the source or input, without showing a backward investigation. The rows do not explain what produced the result.',
+                'repair':'Show source or input, operation, and output as a connected causal path. If the story deliberately starts at the output, label it as a backward trace and show the connection. Keep every reveal on its spoken cue.'})
+        offset+=scene['frames']
+    return findings
+
+
 def silent_intervals(samples):
     """One-second gaps in normalized mono audio at 24 kHz."""
     windows=samples[:len(samples)//480*480].reshape(-1,480)
