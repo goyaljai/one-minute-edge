@@ -63,7 +63,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
     const outputClose=lines(artifact.outputText,26);
     const sourceCompare=lines(artifact.excerpt,35);
     const outputCompare=lines(artifact.outputText,35);
-    const resultCompare=expectedRow?lines(artifact.outputText,34):[];
+    const resultCompare=expectedRow?lines(artifact.outputText,26):[];
     const expectation=expectedRow?lines(expectedRow,34):[];
     const compareSize=rows=>Math.min(52,rows.length>2?40:52,760/Math.max(...rows.map(row=>row.length)));
     const sourceSize=sourceClose.length>5?38:52;
@@ -101,8 +101,10 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
           <text x="75" y="64" fill="#D0E8DC" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
           <rect x="63" y="83" width="774" height="188" rx="24" fill="#A1E5C8"/>
           <text x="91" y="124" fill="#173D35" fontSize="23" fontWeight="900" fontFamily="Nunito, Arial">EXAMPLE OUTPUT</text>
-          <text x="91" y={198-(resultCompare.length-1)*16} fill="#173D35" fontSize={Math.min(43,720/Math.max(...resultCompare.map(row=>row.length)))} fontWeight="900" fontFamily="Nunito, Arial">
-            {resultCompare.map((row,i)=><tspan key={i} x="91" dy={i?32:0}>{row}</tspan>)}
+          <text x="91" y={resultCompare.length<=3?198-(resultCompare.length-1)*22:resultCompare.length<=4?154:142}
+            fill="#173D35" fontSize={Math.min(resultCompare.length>4?28:resultCompare.length>3?34:50,
+              720/(.56*Math.max(...resultCompare.map(row=>row.length))))} fontWeight="900" fontFamily="Nunito, Arial">
+            {resultCompare.map((row,i)=><tspan key={i} x="91" dy={i?(resultCompare.length>4?31:resultCompare.length>3?35:44):0}>{row}</tspan>)}
           </text>
           <rect x="63" y="284" width="774" height="117" rx="22" fill="#FFDC8A"/>
           <text x="91" y="323" fill="#173D35" fontSize="22" fontWeight="900" fontFamily="Nunito, Arial">COMPARE WITH</text>

@@ -542,8 +542,8 @@ export function visualEvidenceLayer(scene,frame){
     // The verified output gets its own close-up. A later, explicitly timed
     // comparison or failure branch takes the board back for the last beat.
     if(scene.artifact.phase==='output'){
-      const last=scene.diagram.states?.at(-1)?.frame??scene.diagram.finalCue;
-      if(Number.isInteger(last)&&last>cue&&frame>=last)return 'diagram';
+      const next=scene.diagram.states?.find(state=>state.frame>cue)?.frame??scene.diagram.finalCue;
+      if(Number.isInteger(next)&&next>cue&&frame>=next)return 'diagram';
     }
   }
   return 'artifact';

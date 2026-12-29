@@ -216,7 +216,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const showDiagram=evidenceLayer==='diagram';
   const contextRow=stagedInput&&showArtifact&&scene.diagram?.type==='comparison'?
     scene.diagram.states?.filter(item=>item.frame<=inputCue).at(-1)?.rows?.[0]:null;
-  const expectedRow=scene.artifact?.phase==='output'&&scene.diagram?.type==='comparison'?
+  const expectedRow=scene.artifact?.phase==='output'&&scene.artifact.outputText.length<=70&&scene.diagram?.type==='comparison'?
     scene.diagram.states?.filter(item=>item.frame<=scene.artifact.revealCue).at(-1)?.rows?.[1]:null;
   const portrait=useVideoConfig().height===1920;
   const v2=productionVersion===2&&portrait;

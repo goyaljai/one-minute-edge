@@ -26,6 +26,10 @@ test('output close-up waits for the result and yields to a later failure branch'
   assert.equal(visualEvidenceLayer(scene,64),'artifact');
   assert.equal(visualEvidenceLayer(scene,98),'artifact');
   assert.equal(visualEvidenceLayer(scene,99),'diagram');
+  const branching={...scene,diagram:{...scene.diagram,states:[...scene.diagram.states.slice(0,2),
+    {frame:81},{frame:99}]}};
+  assert.equal(visualEvidenceLayer(branching,80),'artifact');
+  assert.equal(visualEvidenceLayer(branching,81),'diagram');
   assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output'}},0),'artifact');
 });
 test('poster clues retain measured word cues even when the title previews the answer',()=>{
