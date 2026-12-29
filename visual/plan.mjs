@@ -559,7 +559,7 @@ export function visualEvidenceLayer(scene,frame){
 }
 
 export function hypotheticalSampleAt(artifact,frame){
-  return artifact?.phase==='processing'&&artifact.view==='pair'&&
+  return artifact?.phase==='processing'&&['pair','source'].includes(artifact.view)&&
     Number.isInteger(artifact.compareCue)&&frame>=artifact.compareCue;
 }
 

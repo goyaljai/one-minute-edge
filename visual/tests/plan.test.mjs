@@ -25,7 +25,8 @@ test('a possible reply appears only after its cue and remains illustrative',()=>
   const artifact={phase:'processing',view:'pair',compareCue:90,outputText:'Sample reply'};
   assert.equal(hypotheticalSampleAt(artifact,89),false);
   assert.equal(hypotheticalSampleAt(artifact,90),true);
-  assert.equal(hypotheticalSampleAt({...artifact,view:'source'},90),false);
+  assert.equal(hypotheticalSampleAt({...artifact,view:'source'},89),false);
+  assert.equal(hypotheticalSampleAt({...artifact,view:'source'},90),true);
   assert.equal(hypotheticalSampleAt({...artifact,phase:'input'},90),false);
 });
 test('input heading waits for the evidence rather than promising it early',()=>{

@@ -77,7 +77,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
     const outputStep=outputClose.length>4?46:60;
     const compare=view==='compare'&&result;
     const conditionVisible=artifact.compareCue===undefined||frame>=artifact.compareCue;
-    const resultClose=view==='result'&&result;
+    const resultClose=view==='result'&&result||view==='source'&&possible;
     return <svg viewBox="0 0 900 500" width="100%" height="100%" aria-label={`${artifact.id} ${result?'sample result':'saved source'}`}>
       <defs>
         <linearGradient id="artifact-wide-paper" x2="1" y2="1"><stop stopColor="#FFFDF7"/><stop offset="1" stopColor="#E9F1EA"/></linearGradient>
@@ -120,9 +120,9 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
         </>:resultClose?<>
           <rect x="34" y="17" width="832" height="445" rx="34" fill="#14363D" stroke="#79A39B" strokeWidth="5"/>
           <rect x="63" y="82" width="774" height="324" rx="24" fill="#FFF8ED"/>
-          <text x="75" y="63" fill="#D0E8DC" fontSize={Math.min(25,730/(.56*(artifact.id.length+16)))} fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
+          <text x="75" y="63" fill="#D0E8DC" fontSize={Math.min(25,730/(.56*(artifact.id.length+18)))} fontWeight="900" fontFamily="Nunito, Arial">{possible?'POSSIBLE REPLY':'SAMPLE RESULT'} · {artifact.id.toUpperCase()}</text>
           <text x="99" y="156" fill="#173D35" fontSize={outputSize} fontWeight="900" fontFamily="Nunito, Arial">
-            {outputClose.map((row,i)=><tspan key={i} x="99" y={156+i*outputStep}>{row}</tspan>)}
+            {outputClose.map((row,i)=><tspan key={i} x="99" y={outputClose.length<=3?225+(i-(outputClose.length-1)/2)*outputStep:156+i*outputStep}>{row}</tspan>)}
           </text>
           {artifact.highlight&&outputClose.length<=3&&<g>
             <rect x="96" y="332" width="696" height="58" rx="14" fill="#F5A77E"/>
@@ -140,8 +140,8 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
             {sourceClose.map((row,i)=><tspan key={i} x="63" y={166+i*sourceStep}>{row}</tspan>)}
           </text>
           {artifact.highlight&&sourceClose.length<=3&&<g>
-            <rect x="59" y="376" width="777" height="51" rx="12" fill="#F5D3B9"/>
-            <text x="448" y="411" textAnchor="middle" fill="#173D35"
+            <rect x="59" y="347" width="777" height="52" rx="12" fill="#F5D3B9"/>
+            <text x="448" y="383" textAnchor="middle" fill="#173D35"
               fontSize={Math.min(32,690/(.56*artifact.highlight.length))} fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
           </g>}
           <text x="63" y="438" fill="#52736B" fontSize="23" fontWeight="800" fontFamily="Nunito, Arial">{v2?'EXCERPT FROM THE SAVED SOURCE':`EXCERPT · FULL TEXT ${artifact.sourceText.length} CHARS`}</text>
