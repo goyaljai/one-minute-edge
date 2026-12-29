@@ -299,7 +299,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     </div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<div>
-      <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter} v2Scene={v2?scene:null}/>
+      <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence&&scene.posterClue?'PointRight':'Greet',cue:scene.posterClue?.cue??0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter} v2Scene={v2?scene:null}/>
     </div>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,

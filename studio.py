@@ -138,18 +138,7 @@ def setup_parler():
 
 @app.post('/api/voice')
 def setup_voice(provider='voice'):
-    token=request.form.get('token','').strip()
-    if not re.fullmatch('hf_[A-Za-z0-9]{20,160}',token): abort(400)
-    with locked():
-        if voice_status(provider)['status'] in ('loading','ready'): abort(409)
-        write(DATA/(provider+'-status.json'),{'status':'loading'})
-        args=[ROOT/'parler-venv/bin/python',ROOT/'parler.py','setup'] if provider=='parler' else [ROOT/'indic-venv/bin/python',ROOT/'voice_setup.py']
-        proc=subprocess.Popen(args,
-            stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-            cwd=ROOT,start_new_session=True)
-        proc.stdin.write(token.encode())
-        proc.stdin.close()
-    return {'status':'loading'},202
+    abort(410,description='Generated speech setup has been retired. Studio exports silent videos for your narration.')
 
 @app.get('/api/parler/sample')
 def parler_sample():
@@ -269,6 +258,9 @@ def create():
     topic=clean('topic',4000).replace('\r\n','\n').replace('\r','\n')
     if not topic: abort(400)
     requested=long_output_request_seconds(topic)
+    # New productions are voice-over ready. Keep old voice metadata only to
+    # interpret earlier runs; new requests never invoke a TTS provider.
+    silent=True
     requested_voice=clean('voice',20)
     language=clean('language',20,'hinglish' if requested_voice in ('rohit','indic','male','omega') else 'english')
     if language not in ('english','hinglish'): abort(400)
@@ -277,9 +269,9 @@ def create():
         default_voice='rohit' if parler_status()['status']=='ready' else 'indic'
     voice=requested_voice or default_voice
     if (language,voice) not in (('english','eric'),('hinglish','indic'),('hinglish','male'),('hinglish','omega'),('hinglish','rohit')): abort(400)
-    if voice=='indic' and voice_status()['status']!='ready': abort(409)
-    if voice=='rohit' and parler_status()['status']!='ready': abort(409)
-    if voice in ('male','omega'):
+    if not silent and voice=='indic' and voice_status()['status']!='ready': abort(409)
+    if not silent and voice=='rohit' and parler_status()['status']!='ready': abort(409)
+    if not silent and voice in ('male','omega'):
         name='hm_psi.bin' if voice=='male' else 'hm_omega.bin'
         if not (ROOT/'models/mixed'/name).is_file(): abort(409)
     packet=dict(topic=topic,language=language,voice=voice,audience=clean('audience',140,'Infer from topic'),goal=clean('goal',500),
@@ -287,7 +279,7 @@ def create():
         lane=clean('lane',30,'Auto'),app=clean('app',40,store_defaults()['app']),
         offer=clean('offer',180,'curated learning, practical AI projects and interview preparation'),
         sources=clean('sources',12000),references=clean('references',2000),target_seconds=50,
-        answers={},documents=[],assumptions=[],version=1)
+        answers={},documents=[],assumptions=[],version=1,silent=silent)
     if requested and requested>=60:
         packet['long_output_seconds']=requested
         packet['scope_notice']='This brief asks for a longer video. Studio will make one complete short episode and show a series plan.'
@@ -299,7 +291,7 @@ def create():
         packet['visual']=visual
         packet['presenter']='mixed'
     production=clean('voice_production',16)
-    if production:
+    if production and not silent:
         if production!='master' or voice not in ('rohit','indic'): abort(400)
         dictionary={}
         for line in clean('pronunciation',1200).splitlines():
@@ -326,7 +318,7 @@ def create():
         create_run_dir(path)
         packet['run_id']=id
         write(path/'packet.json',packet)
-        info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[])
+        info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[],silent=silent)
         if packet.get('scope_notice'):info['scope_notice']=packet['scope_notice']
         if visual: info['visual']=visual
         write(path/'state.json',info)
@@ -640,7 +632,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if presenter: packet['presenter']=presenter
         write(target/'packet.json',packet)
         write(target/'visual-overrides.json',overrides)
-        result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
+        result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode,silent=packet.get('silent',False))
         if production_version==2:
             result.update(production_version=2,message='Preparing Studio v2 presentation')
         if presenter:
@@ -671,11 +663,41 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         shutil.rmtree(target)
         raise
 
+def queue_silent(p,info):
+    """Reuse an approved picture and script without starting any voice service."""
+    if not (p/'story.json').is_file() or not (p/'plan.json').is_file(): abort(409)
+    if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
+    cut=next((name for name in (f"cut{info.get('winner',1)}.mp4",'cut2.mp4','cut1.mp4') if (p/name).is_file()),None)
+    new_id=secrets.token_hex(16)
+    target=RUNS/new_id
+    create_run_dir(target)
+    try:
+        for name in ('story.json','plan.json','storyboard.json','timing.json','subtitles.srt','contact.jpg','opening.jpg'):
+            if (p/name).is_file(): shutil.copyfile(p/name,target/name)
+        packet=dict(read(p/'packet.json'),run_id=new_id,silent=True)
+        packet.pop('voice_production',None)
+        write(target/'packet.json',packet)
+        write(target/'silent-export.json',{'source':p.name,'cut':cut})
+        result=dict(id=new_id,topic=info['topic'],language=info['language'],voice='your voice',
+            created=time.time(),updated=time.time(),status='queued',stage='render',
+            message='Preparing a slower silent video for your narration',history=[],questions=[],
+            assumptions=[],source=p.name,visual=info.get('visual','reel'),silent=True)
+        write(target/'state.json',result)
+        finalize_run_owner(target)
+        info['revision']=new_id
+        write(p/'state.json',info)
+        return result,201
+    except Exception:
+        shutil.rmtree(target)
+        raise
+
 @app.post('/api/jobs/<id>/<action>')
 def action(id,action):
     p=runpath(id)
     with locked():
         info=read(p/'state.json')
+        if action=='silent':
+            return queue_silent(p,info)
         if action=='priority':
             if info['status']!='queued': abort(409)
             body=request.get_json(silent=True) or {}

@@ -282,22 +282,26 @@ def process_focus_frames(plan):
     return []
 
 
-def inspect(folder, filename='final.mp4'):
+def inspect(folder, filename='final.mp4', silent=False):
     p=Path(folder)
     plan=json.loads((p/'plan.json').read_text())
     movie=p/filename
     streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',movie]))['streams']
     video=next(s for s in streams if s['codec_type']=='video')
-    audio=next(s for s in streams if s['codec_type']=='audio')
+    audio=next((s for s in streams if s['codec_type']=='audio'),None)
     width,height=plan['width'],plan['height']
     count=sum(s['frames'] for s in plan['scenes'])
-    if (video['width'],video['height'])!=(width,height) or video['codec_name']!='h264' or audio['codec_name']!='aac':
+    if (video['width'],video['height'])!=(width,height) or video['codec_name']!='h264':
         raise ValueError('Unexpected format')
-    if int(audio['sample_rate'])!=48000 or audio['channels']!=2:
+    if silent and audio is not None:
+        raise ValueError('Silent export contains audio')
+    if not silent and (audio is None or audio['codec_name']!='aac'):
+        raise ValueError('Expected AAC narration')
+    if not silent and (int(audio['sample_rate'])!=48000 or audio['channels']!=2):
         raise ValueError('Expected stereo audio at 48 kHz')
     if width<height and (count<3*plan['fps'] or int(video['bit_rate'])>25000000 or movie.stat().st_size>1000000000):
         raise ValueError('Invalid Reel duration, video bitrate or file size')
-    if any(abs(float(stream['duration'])-count/plan['fps'])>1/plan['fps'] for stream in (video,audio)):
+    if any(abs(float(stream['duration'])-count/plan['fps'])>1/plan['fps'] for stream in ([video] if silent else [video,audio])):
         raise ValueError('Audio/video duration mismatch')
     samples=[]
     boundaries=set()
@@ -364,7 +368,7 @@ def inspect(folder, filename='final.mp4'):
                 '-frames:v','1','-vf','scale=480:854','-c:v','png','-f','image2pipe','-'])
             focus.paste(Image.open(io.BytesIO(shot)).convert('RGB'),((index%2)*480,(index//2)*854))
         focus.save(p/'focus.jpg',quality=94)
-    audio_check=classify_visual_pauses(soundtrack(movie),plan)
+    audio_check={'mode':'viewer narration pending','silences':[],'clipped_samples':0} if silent else classify_visual_pauses(soundtrack(movie),plan)
     closing=plan['scenes'][-1]
     if closing.get('invitation',{}).get('simple') and closing.get('words'):
         final_start=(count-closing['frames'])/plan['fps']
@@ -372,7 +376,7 @@ def inspect(folder, filename='final.mp4'):
         if held:
             audio_check['intentional_closing_hold']=held
             audio_check['silences']=[gap for gap in audio_check['silences'] if gap not in held]
-    report={'frames':frames,'blank_frames':blank,'width':width,'height':height,'duration':count/plan['fps'],'audio_duration':float(audio['duration']),'samples':samples,'soundtrack':audio_check}
+    report={'frames':frames,'blank_frames':blank,'width':width,'height':height,'duration':count/plan['fps'],'audio_duration':None if silent else float(audio['duration']),'samples':samples,'soundtrack':audio_check}
     listing=plan['scenes'][-1].get('invitation',{}).get('url')
     if listing:
         import io, zxingcpp

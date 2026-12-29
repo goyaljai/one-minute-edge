@@ -804,6 +804,8 @@ class Run:
     def execute(self):
         p=self.path
         c=self.context
+        if (p/'silent-export.json').is_file():
+            return self.export_silent()
         if (p/'production-retry.json').is_file():
             s=read(p/'story.json')
             c.update(writer=s,research=read(p/'research.json'),audio=read(p/'audio-direction.json'))
@@ -933,7 +935,7 @@ class Run:
                 from media import spell_example_numbers
                 for beat in s['beats']: spell_example_numbers(beat)
                 validate(s)
-                validate_voice_script_budget(s)
+                if not self.packet.get('silent'): validate_voice_script_budget(s)
                 validate_opening_plate(s,self.packet)
             except ValueError as error:
                 if attempt==4: raise Block(str(error))
@@ -972,6 +974,8 @@ class Run:
         else:
             s=read(p/'story.json')
             c['writer'].update(hook=s['hook'],cta_line=s['cta_line'],beats=s['beats'])
+        if self.packet.get('silent'):
+            return self.produce_silent(s)
         c['audio']=self.agent('audio')
         if suffix: write(p/'audio-direction.json',c['audio'])
         speeds=c['audio']['speeds']
@@ -1414,6 +1418,68 @@ class Run:
                 return self.render_draft('Draft ready. The voice repair failed review. The previous recording is available.')
         raise Block(str(verdict['findings'])[:650])
 
+    def produce_silent(self,s):
+        """Make a readable picture timeline without TTS, ASR, or audio agents."""
+        from silent_video import estimate_timing
+        from media import write_captions
+        p=self.path
+        self.stage('director','Giving each line room for your narration')
+        timed=estimate_timing(s)
+        s['beats']=timed
+        write(p/'story.json',s)
+        write(p/'storyboard.json',timed)
+        write_captions(p,s)
+        write(p/'visual-overrides.json',{})
+        return self.render_silent()
+
+    def render_silent(self):
+        from silent_video import recording_guide
+        from visual.quality import inspect
+        p=self.path
+        if not (p/'plan.json').is_file() or not (p/'visual-ready.json').is_file():
+            self.stage('artist','Composing the silent visual plan')
+            overrides=(p/'visual-overrides.json').read_bytes() if (p/'visual-overrides.json').is_file() else b'{}'
+            subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet.get('visual','reel')],
+                input=overrides,cwd=ROOT,check=True,timeout=30)
+            if self.packet.get('visual')=='reel':
+                self.direct_opening()
+            write(p/'visual-ready.json',{'approved':'automatic','audio':'viewer narration pending'})
+        if not (p/'silent.mp4').is_file():
+            self.stage('render','Rendering the silent video')
+            subprocess.run(['node',ROOT/'visual/render.mjs',p,'silent'],cwd=ROOT,check=True,timeout=1200)
+        self.stage('review','Checking every frame and the closing QR')
+        report=inspect(p,'silent.mp4',silent=True)
+        write(p/'checks1.json',report)
+        (p/'silent.mp4').replace(p/'cut1.mp4')
+        story=read(p/'story.json')
+        board=read(p/'storyboard.json')
+        (p/'recording-guide.txt').write_text(recording_guide(story,board))
+        state(p,status='needs_visual_review',stage='review',winner=1,
+              message='Silent video ready. Record your voice to the captions; audio has not been reviewed.')
+
+    def export_silent(self):
+        """Slow an existing visual cut with captions burned in, without TTS."""
+        from silent_video import export,recording_guide
+        p=self.path
+        request=read(p/'silent-export.json')
+        source=RUNS/request['source']
+        if request['cut']:
+            picture=source/request['cut']
+        else:
+            picture=p/'silent.mp4'
+            if not picture.is_file():
+                self.stage('render','Rendering the recovered silent visual plan')
+                subprocess.run(['node',ROOT/'visual/render.mjs',p,'silent'],cwd=ROOT,
+                               check=True,timeout=1200)
+        self.stage('render','Slowing the picture and captions for a human read')
+        report=export(picture,p/'cut1.mp4')
+        write(p/'checks1.json',report)
+        if (p/'storyboard.json').is_file():
+            (p/'recording-guide.txt').write_text(recording_guide(
+                read(p/'story.json'),read(p/'storyboard.json'),report['pace_factor']))
+        state(p,status='needs_visual_review',stage='review',winner=1,
+              message='Slower silent cut ready. Record your voice to the captions; audio has not been reviewed.')
+
     def produce(self,s):
         p=self.path
         c=self.context
@@ -1694,6 +1760,8 @@ class Run:
         self.finish(film,s)
     def render_editorial(self):
         """Opt-in Remotion composition using the recorded narration and timed storyboard."""
+        if self.packet.get('silent'):
+            return self.render_silent()
         p=self.path
         # A remake has a source link but starts from a new script, unlike a visual revision.
         fresh=fresh_visual_plan(self.info,self.packet,p)

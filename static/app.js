@@ -156,10 +156,11 @@ $('#brief').onsubmit=async e=>{
     location.assign('?run='+run.id)
   }catch(e){fail(e);submit.disabled=false}
 }
+$('#script-language').onchange=e=>setLanguage(e.target.value==='hinglish'?'rohit':'english')
 async function action(name,body={}){
   try{
     const result=await request('api/jobs/'+id+'/'+name,JSON.stringify(body))
-    if(['improve','opening','remake','visual'].includes(name)) return location.assign('?run='+result.id)
+    if(['improve','opening','remake','visual','silent'].includes(name)) return location.assign('?run='+result.id)
     if(name==='delete') location.assign('./')
     else location.reload()
   }catch(e){fail(e)}
@@ -269,6 +270,7 @@ function render(j){
     const choices=cuts.length>1?'<div class="tools">'+cuts.map(n=>'<button data-cut="'+n+'" class="'+(n===chosen?'selected':'')+'">Cut '+n+(n===j.winner&&j.status!=='quality_blocked'?' · Best':'')+'</button>').join('')+'</div>':''
     panel+='<div class="card player">'+choices+'<video playsinline controls preload="metadata" src="'+esc(files[cut])+'"></video><div class="tools">'+download(cut,j.status==='quality_blocked'||chosen!==j.winner?'Download cut '+chosen:'Download MP4')+source+(j.story?.store_url?' <a href="'+esc(j.story.store_url)+'" target="_blank" rel="noopener">Google Play listing</a>':'')+'</div>'
     panel+='</div>'
+    if(j.silent&&files['recording-guide.txt'])panel+='<div class="card"><h3>Record your voice</h3><p>Read the captions at a natural pace. The scene timings in this guide are approximate.</p>'+download('recording-guide.txt','Download recording guide')+'</div>'
   }else{
     panel+=agents(j)
   }
@@ -284,6 +286,7 @@ function render(j){
     panel+='<details class="card"><summary>Voice production · '+esc(voice.narrator.name)+'</summary><p>Mastered narration</p><audio controls preload="none" src="'+esc(files['master.wav'])+'"></audio>'+lines+'</details>'
   }
   if(j.visual_plan){
+    if(!j.silent&&j.story)panel+='<button id="silent-export" class="primary">Create slower silent version</button>'
     const plans=j.visual_plan.scenes.map((scene,index)=>{
       const options=Object.entries({studio:'Editorial studio',lab:'Engineering lab',workspace:'Developer workspace',stage:'Presentation stage'})
         .map(([key,label])=>'<option value="'+key+'" '+(scene.environment===key?'selected':'')+'>'+label+'</option>').join('')
@@ -332,6 +335,10 @@ function render(j){
   }
   if($('#editorial'))$('#editorial').onclick=()=>action('visual')
   if($('#reel'))$('#reel').onclick=()=>action('visual',{format:'reel'})
+  if($('#silent-export'))$('#silent-export').onclick=()=>{
+    $('#silent-export').disabled=true
+    action('silent')
+  }
   if($('#refresh-theme'))$('#refresh-theme').onclick=()=>{
     $('#refresh-theme').disabled=true
     action('visual',{refresh_theme:true})
@@ -499,12 +506,7 @@ async function init(){
   await storeReady
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
   setLanguage('english')
-  await voiceStatus()
-  await parlerStatus()
-  if(!$('#rohit').hidden&&url.searchParams.get('voice')==='rohit')setLanguage('rohit')
-  if(url.searchParams.has('parler'))$('#parler-dialog').showModal()
-  if(url.searchParams.has('voice')&&url.searchParams.get('voice')!=='rohit')$('#voice-dialog').showModal()
-  $('#voice-production').disabled=$('#rohit').hidden&&voiceState?.status!=='ready'
+  $('#voice-production').disabled=true
   $('#health').textContent=health.ready?'Studio online':'Worker offline'
   $('.status').classList.toggle('online',health.ready)
   $('#count').textContent=jobs.length||''

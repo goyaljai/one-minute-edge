@@ -19,9 +19,10 @@ if(mode==='stills'){
   }
 } else {
   const preview=mode==='preview';
+  const silent=mode==='silent';
   const video=resolve(folder,mode+'-video.mp4');
   const audio=resolve(folder,'dialogue.wav');
-  if(!existsSync(audio))throw Error('Missing narration');
+  if(!silent&&!existsSync(audio))throw Error('Missing narration');
   const progress=resolve(folder,'render-progress.json');
   let last=-1;
   await renderMedia({...config,composition,codec:'h264',outputLocation:video,muted:true,concurrency:1,
@@ -34,6 +35,10 @@ if(mode==='stills'){
       writeFileSync(progress+'.tmp',JSON.stringify({mode,renderedFrames,total}));
       renameSync(progress+'.tmp',progress);
     }});
+  if(silent){
+    renameSync(video,resolve(folder,mode+'.mp4'));
+    process.exit(0);
+  }
   const encoded=resolve(folder,mode+'.pending.mp4');
   execFileSync('ffmpeg',['-loglevel','error','-y','-i',video,'-i',audio,'-map','0:v','-map','1:a','-af','apad',
     '-c:v','copy','-c:a','aac','-ar','48000','-ac','2','-b:a','128k','-movflags','+faststart','-t',String(composition.durationInFrames/composition.fps),

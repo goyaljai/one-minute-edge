@@ -1728,18 +1728,18 @@ class Portal(unittest.TestCase):
         prompt=worker.role_prompt('writer',dict(language='english',voice='eric'),{})
         self.assertIn('American English',prompt)
         self.assertIn('unless the brief specifies',prompt)
-    def test_voice_preferences_are_scoped_to_one_project(self):
+    def test_new_projects_ignore_retired_voice_production_settings(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})
         data={'topic':'Demo','language':'hinglish','voice':'rohit','voice_production':'master',
               'pronunciation':'Android = ऐंड्रॉइड','voice_profile':'gentle'}
         result=self.client.post('/api/jobs',data=data,headers=self.h)
         self.assertEqual(result.status_code,201)
-        settings=studio.read(studio.RUNS/result.json['id']/'packet.json')['voice_production']
-        self.assertEqual(settings['dictionary'],{'Android':'ऐंड्रॉइड'})
-        self.assertFalse(settings['profile']['compress'])
-        bad=self.client.post('/api/jobs',data=dict(data,pronunciation='Android=unspoken'),headers=self.h)
-        self.assertEqual(bad.status_code,400)
+        settings=studio.read(studio.RUNS/result.json['id']/'packet.json')
+        self.assertTrue(settings['silent'])
+        self.assertNotIn('voice_production',settings)
+        other=self.client.post('/api/jobs',data=dict(data,pronunciation='Android=unspoken'),headers=self.h)
+        self.assertEqual(other.status_code,201)
     def test_reel_remake_starts_from_original_brief(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})
@@ -2154,8 +2154,10 @@ class Portal(unittest.TestCase):
     def test_parler_setup(self):
         self.assertEqual(self.client.get('/api/parler').status_code,401)
         self.client.set_cookie('studio','test-token')
-        self.assertEqual(self.client.post('/api/parler',data={'token':'bad'},headers=self.h).status_code,400)
-        self.assertEqual(self.client.post('/api/jobs',data={'topic':'demo','voice':'rohit','language':'hinglish'},headers=self.h).status_code,409)
+        self.assertEqual(self.client.post('/api/parler',data={'token':'bad'},headers=self.h).status_code,410)
+        result=self.client.post('/api/jobs',data={'topic':'demo','voice':'rohit','language':'hinglish'},headers=self.h)
+        self.assertEqual(result.status_code,201)
+        self.assertTrue(studio.read(studio.RUNS/result.json['id']/'packet.json')['silent'])
         self.assertEqual(self.client.get('/api/parler/sample').status_code,404)
     def test_private(self):
         self.assertEqual(self.client.get('/api/jobs').status_code,401)

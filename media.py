@@ -163,7 +163,7 @@ def validate(story):
             require(any('quarter' in c['claim'].lower() for c in story['claims'] if c['id'] in b['ids']),'Unverified four-to-one diagram')
     spoken=beats[-1]['text']
     valid=valid_closing_line(story,spoken)
-    if story.get('cta_policy')=='more_content_v2' and story['language']=='hinglish':
+    if story.get('cta_policy')=='more_content_v2' and story['language']=='hinglish' and not story.get('silent'):
         valid=valid and beats[-1].get('speech')==closing_invitation(story['app'],story['language'])['speech']
     require(valid and story['app'].lower() in beats[-1]['screen'].lower(),'CTA name mismatch')
     for beat in beats:
