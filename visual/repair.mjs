@@ -229,12 +229,19 @@ export function revise(original, repairs) {
       diagram.accents=fix.stepAccents.slice(1);
     }
     if(fix.surface!==undefined){
-      const surface=diagram?.control&&fix.surface!=='device'?'device':fix.surface;
-      const process=diagram?.type==='flow'&&diagram.steps?.length>=2&&!diagram.branch&&
-        ['console','document','blueprint'].includes(surface);
-      if(diagram?.type!=='comparison'&&!process)throw Error('Surface needs a comparison or timed process');
-      if(diagram.icon&&surface)delete diagram.icon;
-      diagram.surface=surface;
+      if(fix.surface===null){
+        if(diagram?.control)throw Error('Remove the control before replacing its device surface');
+        delete diagram.surface;
+        delete diagram.surfaceAfter;
+        delete diagram.surfaceCue;
+      }else{
+        const surface=diagram?.control&&fix.surface!=='device'?'device':fix.surface;
+        const process=diagram?.type==='flow'&&diagram.steps?.length>=2&&!diagram.branch&&
+          ['console','document','blueprint'].includes(surface);
+        if(diagram?.type!=='comparison'&&!process)throw Error('Surface needs a comparison or timed process');
+        if(diagram.icon&&surface)delete diagram.icon;
+        diagram.surface=surface;
+      }
     }
     if(fix.surfaceAfter!==undefined||fix.surfaceWord!==undefined){
       if(fix.surfaceAfter!=='diagnostic'||!Number.isInteger(fix.surfaceWord)||

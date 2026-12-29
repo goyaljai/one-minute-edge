@@ -554,6 +554,19 @@ class Contracts(unittest.TestCase):
         self.assertIn('Repair only the artist blockers',worker.role_prompt(
             'director-artist-repair-1',{'visual':'reel','language':'english'},{}))
 
+    def test_card_heavy_story_is_flagged_before_encoding(self):
+        from visual.quality import card_dominance_finding
+        card={'diagram':{'type':'comparison','surface':'device','labels':['Input','Result']}}
+        scenes=[{'type':'establishing'}]+[copy.deepcopy(card) for _ in range(5)]+[
+            {'diagram':{'type':'flow','steps':[{'label':'Input'},{'label':'Result'}]}},
+            {'type':'conclusion'}]
+        plan={'fps':30,'scenes':scenes}
+        finding=card_dominance_finding(plan)
+        self.assertIn('5 of 6',finding['evidence'])
+        self.assertIn('route',finding['repair'])
+        scenes[2]['diagram']['route']={'from':'App','to':'Model','send':8}
+        self.assertIsNone(card_dominance_finding(plan))
+
     def test_blocked_but_complete_art_repair_gets_independent_artist_check(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)

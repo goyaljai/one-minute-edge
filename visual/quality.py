@@ -116,9 +116,28 @@ def visual_preflight_findings(plan):
     findings.extend(code_example_findings(plan))
     findings.extend(numeric_result_cue_findings(plan))
     findings.extend(causal_trace_findings(plan))
+    dominant_cards=card_dominance_finding(plan)
+    if dominant_cards: findings.append(dominant_cards)
     findings.extend(text_artifact_findings(plan))
     findings.extend(transient_prepress_findings(plan))
     return findings
+
+
+def card_dominance_finding(plan):
+    """Flag a lesson told mostly by changing labels on similar boards."""
+    scenes=plan.get('scenes') or []
+    interior=scenes[1:-1]
+    if len(interior)<4:return None
+    cards=[]
+    for index,scene in enumerate(interior,1):
+        diagram=scene.get('diagram') or {}
+        if (diagram.get('type')=='comparison' and diagram.get('surface')!='metrics' and
+                not diagram.get('route') and not scene.get('artifact')):
+            cards.append(index)
+    if len(cards)<4 or len(cards)*10<len(interior)*7:return None
+    return {'timestamp':'middle scenes',
+            'evidence':f'{len(cards)} of {len(interior)} teaching scenes use comparison cards without an animated relationship or artifact. Changing labels alone will make the lesson look static.',
+            'repair':'Give at least one of these scenes a supported, story-relevant route between named endpoints, timed process, readable text artifact or physical state. Keep the approved narration and exact word cues; never invent an observed outcome.'}
 
 
 def transient_prepress_findings(plan):

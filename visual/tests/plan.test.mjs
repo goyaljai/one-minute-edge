@@ -550,6 +550,22 @@ test('a replaced pending state does not become a connected causal flow',()=>{
   const forward=fromStoryboard([beat]).scenes[0].diagram;
   assert.equal(forward.connected,true);
 });
+test('a visual repair can trade a static diagnostic surface for a measured route',()=>{
+  const beat={text:'Match the app request to the local log',screen:'Check both records',label:'Request',
+    prop:'phone',start_frame:0,end_frame:120,fps:30,camera_mode:'insert',
+    words:['Match','the','app','request','to','the','local','log'].map((text,i)=>
+      ({text,start:i*.4,end:i*.4+.2})),
+    scene:{mode:'cards',surface:'diagnostic',rows:['App request ID?','Log request ID?']}};
+  const original=fromStoryboard([beat]);
+  const directed=revise(original,[{shot:0,surface:null,route:{from:'App record',to:'Local log',sendWord:3}}]);
+  assert.equal(directed.scenes[0].diagram.surface,undefined);
+  assert.equal(directed.scenes[0].diagram.route.from,'App record');
+  assert.equal(directed.scenes[0].diagram.route.to,'Local log');
+  assert.equal(directed.scenes[0].diagram.route.send,36);
+  assert.equal(directed.scenes[0].diagram.route.reply,undefined);
+  const withControl=fromStoryboard([{...beat,scene:{...beat.scene,control:'Check'}}]);
+  assert.throws(()=>revise(withControl,[{shot:0,surface:null}]),/Remove the control/);
+});
 test('a plain flow can become a timed process when every new step has a spoken cue',()=>{
   const input=structuredClone(demo);
   const shot=input.scenes[0];
