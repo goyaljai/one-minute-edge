@@ -1035,6 +1035,17 @@ class Contracts(unittest.TestCase):
             run.check_feed(story)
             self.assertTrue(agent.call_args.args[1]['title_from_brief'])
 
+    def test_feed_only_reviews_renderable_question_covers(self):
+        run=object.__new__(worker.Run)
+        run.packet={'topic':'A phone model project','discovery':True,'visual':'reel','opening_plate':True}
+        valid='Can you prove the model ran on your phone?'
+        too_long='Portfolio mein on-device AI aur SLM kaise verify karein?'
+        story={'title':valid,'titles':[valid,too_long,'A statement'],
+               'beats':[{'text':valid,'screen':'Phone model'}, {'text':'Show a local trace.','screen':'Trace'}]}
+        with patch.object(run,'agent',return_value={'approved':True}) as agent:
+            run.check_feed(story)
+        self.assertEqual(agent.call_args.args[1]['question_options'],[valid])
+
     def test_episode_title_replaces_default_branding(self):
         def headings(title='',series=''):
             calls=[]
@@ -1058,6 +1069,11 @@ class Contracts(unittest.TestCase):
         self.assertEqual(story['title'],'Why did the screen go dark?')
         story=dict(title='A statement',titles=['A statement','Another statement','One more'])
         with self.assertRaisesRegex(ValueError,'question title'):worker.validate_title(story,question=True)
+        selected='Portfolio mein on-device AI aur SLM kaise verify karein?'
+        story=dict(title=selected,titles=[selected,'Interview mein offline AI?','SLM offline?'])
+        with self.assertRaisesRegex(ValueError,'Selected question title does not fit'):
+            worker.validate_title(story,question=True)
+        self.assertEqual(story['title'],selected)
 
     def test_selected_cut_includes_shared_and_unscoped_defects(self):
         issues=[{'version':1},{'versions':[1,2]},{'version':2},{'severity':'major'}]

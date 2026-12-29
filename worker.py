@@ -377,6 +377,17 @@ def validate_title(story, question=False):
     if question:
         candidates=[t for t in candidates if isinstance(t,str) and t.strip().endswith('?')]
         require(candidates,'Write a viewer-facing question title ending with a question mark. Retry with three questions grounded in the episode.')
+        if title.strip().endswith('?'):
+            # A selected question is an editorial promise. Silently replacing
+            # an overlong one with another option can change the subject after
+            # the writer and reviewers agreed on it.
+            require(len(title.strip())<=55 and '\n' not in title,
+                    'Selected question title does not fit. Shorten this question while keeping its subject and viewer promise.')
+            try:
+                aligned(draw,title,(30,36,690,126),39,minimum=30)
+            except ValueError as error:
+                raise ValueError('Selected question title does not fit. Shorten this question while keeping its subject and viewer promise.') from error
+            return
     for candidate in candidates:
         if not isinstance(candidate,str) or not 0<len(candidate.strip())<=55 or '\n' in candidate: continue
         try:
@@ -992,6 +1003,8 @@ class Run:
                     repair_request+=' Count whitespace-separated spoken words across every beat, including the fixed closing line. Cut to at most 100 words, leaving a real margin under the validation limit; remove secondary detail instead of shaving only one word.'
                 if 'opening narration must ask' in str(error):
                     repair_request+=' Put the question in beats[0].text itself, with a literal question mark. A question only in title or hook is not spoken. Preserve the opening setup in a later beat if it is needed for the explanation.'
+                if 'Selected question title does not fit' in str(error):
+                    repair_request+=' Shorten the selected question to at most 55 characters while keeping the named subject and promise. Do not switch to another title option or a generic subtopic. Make the revised selected title one of the three options.'
                 c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':repair_request})
                 continue
             feed=self.check_feed(s)
@@ -1105,7 +1118,17 @@ class Run:
         brief_headline=self.packet['topic'].splitlines()[0].strip()
         if len(brief_headline)<=90:preview['brief_headline']=brief_headline
         if self.packet.get('discovery'):
-            preview['question_options']=[t for t in story.get('titles',[]) if t.strip().endswith('?')]
+            # Review only cover options that can actually be rendered. Otherwise
+            # the reviewer can select an overlong alternative after validation.
+            options=[]
+            for title in story.get('titles',[]):
+                if not isinstance(title,str) or not title.strip().endswith('?'):
+                    continue
+                candidate={'title':title,'titles':[title,title,title]}
+                try: validate_title(candidate,question=True)
+                except ValueError: continue
+                options.append(title)
+            preview['question_options']=options
         if poster:
             preview['opening_visual']='Title-only poster over topic environment, with Bit; no diagram or captions'
             if len(story['beats'])>1:
