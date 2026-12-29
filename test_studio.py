@@ -151,6 +151,15 @@ class Contracts(unittest.TestCase):
                            'rows_after':['Offline','Saved'],'change_word':2}
         shots[4]['scene']={'artifact':{'id':'note','phase':'output'}}
         self.assertEqual(worker.repetitive_silent_shots(shots),[])
+        shots=[{'prop':'none','scene':{}}]+[
+            {'prop':'phone','scene':{'mode':'cards','surface':'device','rows':['Prompt','Pending'],
+                                     'state_sequence':[{'word':1,'rows':['Prompt','Result']}] }},
+            {'prop':'path','scene':{'mode':'single','steps':[{'label':'Input'},{'label':'Result'}]}},
+            *[{'prop':'book','scene':{'mode':'cards','surface':surface,'rows':['Field','Check'],
+                                     'state_sequence':[{'word':2,'rows':['Field','Result']}]}}
+              for surface in ('document','diagnostic','document')],
+            {'prop':'none','scene':{}}]
+        self.assertEqual(worker.repetitive_silent_shots(shots),[4])
 
     def test_explicit_video_duration_is_distinct_from_topic_numbers(self):
         self.assertEqual(worker.requested_duration_window('Create a 45–50 second video about 166 runs'),(45,50))

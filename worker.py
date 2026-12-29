@@ -349,6 +349,10 @@ def repetitive_silent_shots(shots):
         scene=shot.get('scene') or {}
         if scene.get('artifact') or scene.get('flight') or scene.get('route'):return True
         if len(scene.get('steps') or [])>=2:return True
+        # Timed label swaps on a document, terminal or verification panel
+        # still look like the same card. They need an actual evidence action.
+        if scene.get('surface') in ('document','console','diagnostic'):
+            return False
         if scene.get('mode')=='cards' and (scene.get('control') or scene.get('state_sequence') or
                 scene.get('rows_after')!=scene.get('rows') and scene.get('change_word') is not None):return True
         return False
@@ -1523,7 +1527,9 @@ class Run:
             'request':('Direct the complete visual story using the estimated word cues. The viewer will record their own voice; '
                        'there is no generated speech or sound to review. Keep the approved narration, title, facts and closing. '
                        'Use the actual supported scene fields, not camera prose. Show a real input, action and changed result. '
-                       'A plain two-row flow card is unsuitable for a demonstration. Across the core beats, vary the evidence '
+                       'A plain two-row flow card is unsuitable for a demonstration. Changing only the words inside two '
+                       'document, console or diagnostic rows is also not an action. Give those beats a timed evidence '
+                       'path, an artifact with an input and output, or a different meaningful view. Across the core beats, vary the evidence '
                        'composition: a device state, text artifact, timed process, physical model, or true comparison as the '
                        'subject warrants. Do not invent an outcome or force a comparison where there is none. Preserve one '
                        'object identity across its setup, action and result, and hold the result for reading.')})
