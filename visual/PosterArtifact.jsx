@@ -13,7 +13,7 @@ export function posterObjectForBackdrop(backdrop){
 
 // A phone comparison belongs to the objects in the shot. Floating tags make
 // the evidence hard to read at Reel size and leave the phone itself blank.
-function PhoneEvidence({clue,frame}){
+function PhoneEvidence({clue,frame,sourceOnly=false}){
   const split=(value)=>{
     const parts=value.split('·');
     return parts.length>1?{label:parts[0].trim(),value:parts.slice(1).join('·').trim()}:
@@ -40,7 +40,7 @@ function PhoneEvidence({clue,frame}){
       <div style={{width:362,height:11,borderRadius:8,marginTop:30,background:'#DAE4D9'}}/>
       <div style={{width:278,height:11,borderRadius:8,marginTop:17,background:'#E3E8DD'}}/>
     </div>
-    <div style={{position:'absolute',left:560,top:14,width:390,height:594,boxSizing:'border-box',
+    {!sourceOnly&&<div style={{position:'absolute',left:560,top:14,width:390,height:594,boxSizing:'border-box',
       borderRadius:58,padding:19,background:'linear-gradient(145deg,#6E97A3,#142D3D 20%,#071A2D 82%,#547984)',
       border:'3px solid #8BA6AB',boxShadow:'-24px 34px 46px #04121c9c, inset 0 0 0 3px #BDD3D0',
       transform:`perspective(1000px) rotateY(-10deg) rotate(5deg) translateY(${(1-settle)*-14}px) scale(${focus})`}}>
@@ -59,20 +59,20 @@ function PhoneEvidence({clue,frame}){
         <div style={{fontSize:40,fontWeight:900,letterSpacing:'.035em',color:'#FFC09A',
           marginTop:18,opacity:mismatch,transform:`translateY(${(1-mismatch)*10}px)`}}>MISMATCH</div>
       </div>
-    </div>
-    <div style={{position:'absolute',left:506,top:298,width:126,height:126,borderRadius:'50%',
+    </div>}
+    {!sourceOnly&&<div style={{position:'absolute',left:506,top:298,width:126,height:126,borderRadius:'50%',
       display:'grid',placeItems:'center',background:'#173D35',border:'4px solid #F5A77E',
       color:'#F5A77E',fontSize:112,fontWeight:900,lineHeight:1,boxShadow:'0 12px 30px #06152199',
-      opacity:mismatch,transform:`scale(${.75+.25*mismatch})`}}>≠</div>
+      opacity:mismatch,transform:`scale(${.75+.25*mismatch})`}}>≠</div>}
   </div>;
 }
 
-export function PosterArtifact({backdrop,object:requestedObject,clue,holdFrame}){
+export function PosterArtifact({backdrop,object:requestedObject,clue,holdFrame,sourceOnly=false}){
   const object=requestedObject||posterObjectForBackdrop(backdrop);
   const currentFrame=useCurrentFrame();
   const frame=Number.isInteger(holdFrame)?holdFrame:currentFrame;
   if(!object)return null;
-  if(object==='phone'&&clue?.kind==='contrast')return <PhoneEvidence clue={clue} frame={frame}/>;
+  if(object==='phone'&&clue?.kind==='contrast')return <PhoneEvidence clue={clue} frame={frame} sourceOnly={sourceOnly}/>;
   const arrival=interpolate(frame,[0,24],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   const turn=object==='quad'?frame*.28:2.5*Math.sin(frame*.045);
   const flying=object==='quad';

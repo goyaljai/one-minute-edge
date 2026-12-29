@@ -180,12 +180,11 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const portrait=useVideoConfig().height===1920;
   const poster=!!(editorial&&portrait&&scene.openingPlate);
   const openingEvidence=poster&&scene.posterObject==='phone'&&scene.posterClue?.kind==='contrast';
-  const carry=Boolean(editorial&&portrait&&carryPoster?.posterClue?.kind==='contrast'&&carryPoster.posterObject==='phone');
+  const carry=Boolean(editorial&&portrait&&carryPoster?.posterClue?.kind==='contrast'&&carryPoster.posterObject==='phone'&&
+    scene.diagram?.type==='flow'&&scene.diagram?.steps?.length>=2&&scene.diagram?.setup);
   const firstStep=scene.diagram?.steps?.[0]?.frame;
   const carryEnd=carry?(Number.isInteger(firstStep)?Math.min(scene.frames-10,Math.max(18,firstStep)):Math.min(40,scene.frames-10)):0;
-  const carryPull=carry?ease(f,0,13):0;
   const carryLeave=carry?(f>=carryEnd?1:0):1;
-  const diagramEntrance=carry?(f>=carryEnd?1:0):1;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
@@ -224,16 +223,16 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}
       object={scene.posterObject||posterObjectForBackdrop(scene.environment)} clue={scene.posterClue}/>}
     {carry&&<div style={{position:'absolute',inset:0,pointerEvents:'none',opacity:1-carryLeave,
-      transform:`translateY(${-60*carryPull}px) scale(${1-.4*carryPull})`,transformOrigin:'top left'}}>
+      transform:'translate(400px, 30px) scale(.33)',transformOrigin:'top left'}}>
       <PosterArtifact backdrop={carryPoster.backdrop||carryPoster.environment} object={carryPoster.posterObject}
-        clue={carryPoster.posterClue} holdFrame={carryPoster.frames-1}/>
+        clue={carryPoster.posterClue} holdFrame={carryPoster.frames-1} sourceOnly/>
     </div>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?depthStyle?190:245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>=28?52:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textWrap:'balance',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter*diagramEntrance,
+    {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial} traceEvidence={traceEvidence}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<div style={{opacity:carry?ease(f,carryEnd,carryEnd+8):1}}>
+    {scene.character&&<div>
       <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>
     </div>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
