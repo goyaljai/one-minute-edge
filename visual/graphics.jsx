@@ -301,15 +301,16 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
       const detail=splitLabel(details.join(' ').trim(),18);
       const mainSize=Math.min(52,230/(.57*Math.max(...main.map(line=>line.length))),88/main.length);
       const detailSize=Math.min(30,230/(.56*Math.max(...detail.map(line=>line.length))),60/detail.length);
+      const phoneHeight=control?315:373;
       return <g key={i}>
-        <rect x={x+4} y="23" width="288" height="315" rx="37" fill="#183E43" opacity=".18"/>
-        <rect x={x} y="18" width="288" height="315" rx="37" fill="#173D35"/>
-        <rect x={x+11} y="29" width="266" height="293" rx="27" fill="#FFFDF7"/>
+        <rect x={x+4} y="23" width="288" height={phoneHeight} rx="37" fill="#183E43" opacity=".18"/>
+        <rect x={x} y="18" width="288" height={phoneHeight} rx="37" fill="#173D35"/>
+        <rect x={x+11} y="29" width="266" height={control?293:349} rx="27" fill="#FFFDF7"/>
         <rect x={x+98} y="39" width="92" height="10" rx="5" fill="#173D35"/>
         <circle cx={x+32} cy="72" r="7" fill={color}/>
         <path d={`M${x+52} 72h150`} stroke="#B7CBC2" strokeWidth="5" strokeLinecap="round"/>
-        <rect x={x+30} y="126" width="228" height="158" rx="20" fill={color} opacity=".58"/>
-        <path d={`M${x+30} 299h228`} stroke="#C5D5CF" strokeWidth="4"/>
+        <rect x={x+30} y={control?126:112} width="228" height={control?158:184} rx="20" fill={color} opacity=".58"/>
+        <path d={`M${x+30} ${control?299:316}h228`} stroke="#C5D5CF" strokeWidth="4"/>
         {identified?<>
           <text {...label} x={x+144} y="109" fontSize="30" fill="#326057">{identified[1]}</text>
           {main.map((line,k)=><text key={'value-'+k} {...label} x={x+144} y={216+mainSize*(k-(main.length-1)/2)*1.12} fontSize={mainSize}>{line}</text>)}
@@ -320,7 +321,7 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
           {context&&<text {...label} x={x+144} y="154" fontSize={Math.min(30,390/context.length)} fill="#326057">{context}</text>}
           {lines.map((line,k)=><text key={k} {...label} x={x+144} y={(context?226:204)+size*(k-(lines.length-1)/2)*1.17} fontSize={size}>{line}</text>)}
         </>}
-        <rect x={x+75} y="306" width="138" height="8" rx="4" fill={color}/>
+        <rect x={x+75} y={control?306:338} width="138" height={control?8:17} rx="8" fill={color}/>
       </g>;
     })}
     {control&&<g>
