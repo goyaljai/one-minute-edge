@@ -911,6 +911,11 @@ test('a post-line pause gives a physical result time to move and hold',()=>{
   assert.equal(rollMotion(fixed.diagram,166,fixed.frames).level,true);
   assert.throws(()=>revise(source,[{shot:0,afterFlight:'roll',pauseFrames:12,
     switchAfterWord:1,levelDelayFrames:12}]),/readable level hold/);
+  const continuation=structuredClone(source);
+  continuation.scenes[1].diagram={type:'rotors',labels:['Test','At the dip'],
+    flight:'tilt',lowSide:'right',cue:0};
+  assert.throws(()=>revise(continuation,[{shot:0,afterFlight:'roll',pauseFrames:21,
+    switchAfterWord:1,levelDelayFrames:10}]),/same dipped-state test/);
 });
 
 test('motor action precedes the visible body rise without early acceleration',()=>{

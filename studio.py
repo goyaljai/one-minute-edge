@@ -21,7 +21,11 @@ EPISODE_ACTIVE_SECONDS = 2700
 def processing_used(info):
     """Cumulative active production time; queue wait does not consume budget."""
     started=info.get('production_started')
-    current=max(0,time.time()-started) if isinstance(started,(int,float)) else 0
+    if isinstance(started,(int,float)):
+        ended=time.time() if info.get('status')=='running' else info.get('production_finished',info.get('updated',started))
+        current=max(0,ended-started)
+    else:
+        current=0
     return info.get('episode_processing_used',0)+current
 
 def remaining_episode_seconds(info):
@@ -62,7 +66,10 @@ def locked():
 def state(path,**fields):
     with locked():
         data = read(path/'state.json')
-        data.update(fields,updated=time.time())
+        now=time.time()
+        if data.get('status')=='running' and fields.get('status',data['status'])!='running':
+            data['production_finished']=now
+        data.update(fields,updated=now)
         write(path/'state.json',data)
         return data
 

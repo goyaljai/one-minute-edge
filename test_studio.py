@@ -7,12 +7,15 @@ import cinema, render, mix, listening
 class Contracts(unittest.TestCase):
     def test_automatic_repairs_share_a_two_cut_and_active_time_budget(self):
         with patch('studio.time.time',return_value=1000):
-            fresh={'production_started':900,'episode_processing_used':120}
+            fresh={'status':'running','production_started':900,'episode_processing_used':120}
             self.assertEqual(studio.processing_used(fresh),220)
             self.assertEqual(studio.remaining_episode_seconds(fresh),2480)
             self.assertTrue(studio.automatic_budget_available(fresh))
             self.assertFalse(studio.automatic_budget_available({**fresh,'auto_repair_count':2}))
             self.assertFalse(studio.automatic_budget_available({**fresh,'episode_processing_used':2700}))
+            finished={**fresh,'status':'quality_blocked','production_finished':920,'updated':999}
+            self.assertEqual(studio.processing_used(finished),140)
+            self.assertEqual(studio.processing_used({**finished,'updated':1200}),140)
 
     def test_visual_pause_shifts_audio_and_subtitles_without_changing_source(self):
         import wave
@@ -1151,6 +1154,16 @@ class Portal(unittest.TestCase):
             self.addCleanup(p.stop)
         self.client=studio.app.test_client()
         self.h={'X-Studio':'1'}
+
+    def test_terminal_run_freezes_active_time_when_downloaded_later(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Budget example'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='running',production_started=time.time()-2)
+        studio.state(path,status='needs_visual_review')
+        used=studio.processing_used(studio.read(path/'state.json'))
+        studio.state(path,expires=time.time()+86400)
+        self.assertAlmostEqual(studio.processing_used(studio.read(path/'state.json')),used,delta=.01)
     def test_episode_view_groups_revisions_and_preserves_independent_briefs(self):
         self.client.set_cookie('studio','test-token')
         def create():

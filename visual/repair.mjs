@@ -117,6 +117,11 @@ export function revise(original, repairs) {
       if(scene.frames-diagram.levelCue<9)
         throw Error('No readable level hold after the delayed roll');
     }
+    if(fix.pauseFrames&&diagram?.afterFlight==='roll'){
+      const next=revised.scenes[fix.shot+1]?.diagram;
+      if(next?.flight==='tilt'&&next.lowSide===diagram.lowSide&&(next.cue??0)===0)
+        throw Error('Do not recover during a pause when the next shot continues the same dipped-state test');
+    }
     if(fix.levelAfterWord!==undefined){
       if(diagram?.afterFlight!=='roll'||!Number.isInteger(fix.levelAfterWord)||!scene.words[fix.levelAfterWord])
         throw Error('A completed-word level cue needs a roll shot and a spoken word');
