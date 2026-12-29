@@ -523,9 +523,11 @@ def finish_timing(folder,story):
     for beat in beats:
         scene=beat.get('scene',{})
         if scene.get('control'):
-            events=[dict(type='tap',word=i) for i in scene['pulse_words']]
-            beat['effects']=events
-            changed=True
+            pulses=[] if scene.get('control_disabled') else scene.get('pulse_words',[])
+            events=[dict(type='tap',word=i) for i in pulses]
+            if beat.get('effects')!=events:
+                beat['effects']=events
+                changed=True
             continue
         cues=[scene[k] for k in ('switch_word','change_word','reveal_word') if k in scene]
         if len(cues)==1 and len(beat.get('effects',[]))==1:

@@ -1100,6 +1100,16 @@ class Contracts(unittest.TestCase):
             self.assertEqual(report['mix']['clipped_samples'],0)
             self.assertEqual([event['at'] for event in report['effects']],[.04,.18])
 
+    def test_passive_control_has_no_tap_and_does_not_require_pulse_words(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            media.save(path/'audio.json',{'duration':1})
+            media.save(path/'mix-check.json',{'mix':{}})
+            for scene in ({'control':'Wait'}, {'control':'Wait','control_disabled':True}):
+                beats=[{'scene':scene,'effects':[]},{'scene':{}}]
+                media.finish_timing(path,{'beats':beats})
+                self.assertEqual(beats[0]['effects'],[])
+
     def test_reel_hold_never_creates_a_multi_second_silent_gap(self):
         import numpy as np
         with tempfile.TemporaryDirectory() as folder:
