@@ -440,6 +440,16 @@ class Contracts(unittest.TestCase):
         self.assertEqual(repairs[0]['posterObject'],'chat')
         self.assertEqual(worker.normalize_visual_repairs([{'shot':0,'posterClue':['one']}])[0]['posterClue'],['one'])
 
+    def test_opening_polish_keeps_a_directed_surface(self):
+        plan={'scenes':[{'diagram':{'surface':'diagnostic'}},{'diagram':{}}]}
+        changes=[{'shot':0,'surface':'console'},
+                 {'shot':0,'surface':'console','posterClue':{'before':'A','after':'B'}},
+                 {'shot':1,'surface':'device'}]
+        self.assertEqual(worker.preserve_directed_surfaces(plan,changes),[
+            {'shot':0,'posterClue':{'before':'A','after':'B'}},
+            {'shot':1,'surface':'device'}])
+        self.assertEqual(plan['scenes'][0]['diagram']['surface'],'diagnostic')
+
     def test_invalid_visual_surface_does_not_discard_a_valid_scene_repair(self):
         source=Path('visual/presets/drone-plan.json')
         with tempfile.TemporaryDirectory() as folder:

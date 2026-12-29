@@ -43,6 +43,21 @@ def normalize_visual_repairs(repairs,plan=None,large_views=False):
         result.append(item)
     return result
 
+def preserve_directed_surfaces(plan,repairs):
+    """Opening polish may fill missing artwork; rendered review can replace it."""
+    kept=[]
+    scenes=plan.get('scenes',[])
+    for repair in repairs:
+        if not isinstance(repair,dict):
+            kept.append(repair)
+            continue
+        shot=repair.get('shot')
+        if type(shot)==int and 0<=shot<len(scenes) and (scenes[shot].get('diagram') or {}).get('surface'):
+            repair={key:value for key,value in repair.items() if key!='surface'}
+        if set(repair)-{'shot'}:
+            kept.append(repair)
+    return kept
+
 def needs_source_result_proof(review):
     """A reviewer asking for a complete input and result cannot be satisfied by short labels."""
     findings=review.get('findings',[])
@@ -2069,7 +2084,7 @@ class Run:
                             'posterClue':s.get('posterClue'),'diagram':s.get('diagram')}
                            for s in plan['scenes']],
                  'opening_words':[[index,word['text']] for index,word in enumerate(plan['scenes'][0]['words'])],
-                 'request':'Return repairs [{shot, openingFocus, surface, environment}] with only relevant fields. Shot 0 must have openingFocus, a natural, specific question or action of up to 34 characters, in Roman script. Show the transferable skill that the example demonstrates. Use a verb and an object. Do not repeat the headline, invent a fact, use a generic category or reveal the answer. It appears above the headline from frame zero. For a comparison with exactly two rows and no control, icon or route, optionally choose a surface: document for a written claim, receipt for a transaction, timeline for successive events, console for code or logs, metrics for measured values, device for app behavior, blueprint for a mechanism or architecture. Choose only where meaningful. The environment can be studio, workspace, lab or stage. Avoid the busy lab for text-heavy shots. Preserve the original story and do not add new scenes.'}
+                 'request':'Return repairs [{shot, openingFocus, surface, environment}] with only relevant fields. Shot 0 must have openingFocus, a natural, specific question or action of up to 34 characters, in Roman script. Show the transferable skill that the example demonstrates. Use a verb and an object. Do not repeat the headline, invent a fact, use a generic category or reveal the answer. It appears above the headline from frame zero. For a comparison with exactly two rows and no control, icon or route, optionally choose a surface only where none is already directed: document for a written claim, receipt for a transaction, timeline for successive events, console for code or logs, diagnostic for a verification decision, metrics for measured values, device for app behavior, blueprint for a mechanism or architecture. The environment can be studio, workspace, lab or stage. Avoid the busy lab for text-heavy shots. Preserve the original story and do not add new scenes.'}
         if self.packet.get('discovery'):
             request['request']=('Choose topic-specific props, surfaces and settings. Return repairs with only relevant '
                 'fields from {shot,surface,environment,posterObject,posterClue,clueWord}. posterObject must be '
@@ -2085,14 +2100,15 @@ class Run:
                 'conflict without showing its solution. A poster clue is neither a subtitle nor a diagram. '
                 'Never invent a number. An empty repair list is valid only when a relevant hero and a concrete '
                 'clue are already present, or the story has no concrete conflict to foreshadow. '
+                'Preserve an explicit directed surface; only choose a surface when the plan has none. '
                 'For eligible two-row comparisons without a route or control, use document for written evidence, '
                 'receipt for a transaction, timeline for event order, console for code or logs, metrics for measured '
-                'values, device for app behavior, or blueprint for a mechanism. Vary a surface or setting when '
+                'values, diagnostic for a verification decision, device for app behavior, or blueprint for a mechanism. Vary a surface or setting when '
                 'three consecutive shots otherwise repeat one card; keep one continuous interaction in one room. '
                 'Keep actions large and legible.')
         for attempt in range(2):
             result=self.agent('editor-purpose'+('-retry' if attempt else ''),request)
-            changes=normalize_visual_repairs(result.get('repairs',[]))
+            changes=preserve_directed_surfaces(plan,normalize_visual_repairs(result.get('repairs',[])))
             if self.packet.get('discovery') and changes==[]: return
             if not changes or not all(isinstance(c,dict) and set(c)<= {'shot','openingFocus','surface','environment','posterObject','posterClue','clueWord'} for c in changes) or (not self.packet.get('discovery') and not any(c.get('shot')==0 and c.get('openingFocus') for c in changes)):
                 request['validation_error']='Use only the permitted keys. Include openingFocus on shot 0.'
