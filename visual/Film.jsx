@@ -181,15 +181,15 @@ function ContrastCarry({clue,opacity}){
     return parts.length?{name:name.trim(),value:parts.join('·').trim()}:{name:'',value};
   };
   const pair=[label(clue.before),label(clue.after)];
-  return <div style={{position:'absolute',left:92,top:266,width:896,height:82,
+  return <div style={{position:'absolute',left:92,top:262,width:896,height:70,
     display:'grid',gridTemplateColumns:'1fr 68px 1fr',alignItems:'center',gap:7,
     opacity,pointerEvents:'none'}}>
-    {pair.map((item,i)=><div key={i} style={{gridColumn:i?3:1,gridRow:1,height:78,boxSizing:'border-box',display:'flex',
+    {pair.map((item,i)=><div key={i} style={{gridColumn:i?3:1,gridRow:1,height:66,boxSizing:'border-box',display:'flex',
       flexDirection:'column',alignItems:'center',justifyContent:'center',padding:'8px 12px',
       borderRadius:18,background:i?'#F5A77E':'#FFFDF7',color:'#173D35',
       boxShadow:'0 12px 24px #06152177',textAlign:'center',overflow:'hidden'}}>
-      {item.name&&<div style={{fontSize:20,lineHeight:1.05,textTransform:'uppercase'}}>{item.name}</div>}
-      <div style={{fontSize:Math.min(42,720/item.value.length),lineHeight:1.06,fontWeight:900}}>{item.value}</div>
+      {item.name&&<div style={{fontSize:18,lineHeight:1.05,textTransform:'uppercase'}}>{item.name}</div>}
+      <div style={{fontSize:Math.min(39,700/item.value.length),lineHeight:1.06,fontWeight:900}}>{item.value}</div>
     </div>)}
     <div style={{gridColumn:2,gridRow:1,textAlign:'center',fontSize:55,color:'#F5A77E',
       textShadow:'0 3px 8px #071a28',fontWeight:900}}>≠</div>
