@@ -919,9 +919,9 @@ def detail(id):
         if (p/'review3.json').exists():
             info['comparison']=read(p/'review3.json')
         if info.get('winner')==3:
-            info['story']=read(p/'story3.json')
-            info['speech']=read(p/'speech-check3.json')
-            info['editor']=read(revision/'editor-repair.json')
+            if (p/'story3.json').is_file(): info['story']=read(p/'story3.json')
+            if (p/'speech-check3.json').is_file(): info['speech']=read(p/'speech-check3.json')
+            if (revision/'editor-repair.json').is_file(): info['editor']=read(revision/'editor-repair.json')
             info.pop('latest_editor',None)
     if info['status'] in ('running','queued'):
         # Only expose a cut once the encoder has closed it and QA has decoded it.

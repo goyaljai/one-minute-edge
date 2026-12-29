@@ -1801,9 +1801,13 @@ class Portal(unittest.TestCase):
         studio.write(path/'visual-review3.json',{'approved':False,
             'findings':[{'timestamp':'00:12','evidence':'The result appears too late.',
                          'repair':'Move the visible result to its spoken cue.'}]})
+        studio.write(path/'checks3.json',{'duration':54})
+        (path/'cut3.mp4').write_bytes(b'silent video')
         studio.state(path,status='quality_blocked',stage='review',winner=3)
         detail=self.client.get('/api/jobs/'+path.name,headers=self.h)
+        self.assertEqual(detail.status_code,200)
         self.assertEqual(detail.json['visual_review']['findings'][0]['timestamp'],'00:12')
+        self.assertIn('cut3.mp4',detail.json['files'])
         url='/api/jobs/'+path.name+'/improve'
         response=self.client.post(url,headers=self.h)
         self.assertEqual(response.status_code,201)
