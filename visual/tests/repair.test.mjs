@@ -12,9 +12,12 @@ test('one text source can carry a preview, process and sample result',()=>{
   const base={id:'Article A',sourceText:text,excerpt:'A saved article explains that local summaries need a ready feature before an offline request.',
     outputText:'Offline summaries work when the feature is ready.',highlight:'ready feature',minimumCharacters:401};
   const repaired=revise(source,[{shot:0,artifact:{...base,phase:'preview'}},
-    {shot:1,artifact:{...base,phase:'processing'}},{shot:2,artifact:{...base,phase:'output'}}]);
+    {shot:1,artifact:{...base,phase:'processing',view:'source',statusStates:[{frame:12,text:'Sending input'}]}},
+    {shot:2,artifact:{...base,phase:'output',view:'result',revealCue:20}}]);
   assert.equal(repaired.scenes[0].artifact.phase,'preview');
   assert.equal(repaired.scenes[2].artifact.id,'Article A');
+  assert.equal(repaired.scenes[2].artifact.revealCue,20);
+  assert.throws(()=>revise(source,[{shot:2,artifact:{...base,phase:'output',revealCue:999}}]));
   assert.throws(()=>revise(source,[{shot:0,artifact:{...base,phase:'preview',sourceText:'Too short'}}]));
   assert.throws(()=>revise(source,[{shot:0,artifact:{...base,phase:'preview'}},
     {shot:1,artifact:{...base,phase:'processing',sourceText:'Another '+text}}]));

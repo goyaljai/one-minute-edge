@@ -48,6 +48,24 @@ def has_source_result_proof(plan):
     return any('output' in phases and phases.intersection({'preview','input','processing'})
                for phases in ids.values())
 
+def needs_delayed_artifact_result(review):
+    findings=review.get('findings',[])
+    if not isinstance(findings,list): return False
+    report=' '.join(str(item.get(key,'')) for item in findings if isinstance(item,dict)
+                    for key in ('evidence','repair')).lower()
+    return ('already visible' in report or 'appears early' in report) and 'before' in report and bool(
+        re.search(r'\b(?:sample|result|bullet|output)\b',report))
+
+def has_delayed_artifact_result(plan):
+    return any(scene.get('artifact',{}).get('phase')=='output' and
+               isinstance(scene['artifact'].get('revealCue'),int) and scene['artifact']['revealCue']>0
+               for scene in plan.get('scenes',[]))
+
+def has_visible_interactive_controls(plan):
+    """The artifact occupies the diagram lane; a control there would be hidden."""
+    return all(not (scene.get('artifact') and scene.get('diagram',{}).get('control'))
+               for scene in plan.get('scenes',[]))
+
 def spoken_visual_defects(review,story):
     """Accept only review findings tied to exact words in an existing beat."""
     proposed=review.get('spoken_defects',[])
@@ -1738,10 +1756,15 @@ class Run:
         request={'request':'Compare every prior finding with the CURRENT Remotion plan first. A shared renderer or timing fix may already have resolved it; return repairs: [] only when the actual plan now shows the correct physical state. Otherwise correct every concrete remaining finding. Return repairs, an array of objects with zero-based shot and only the fields that must change. Choose fields by diagram type: comparison diagrams use labels, after, accents, afterAccents and changeWord; rotor diagrams use flight, afterFlight, lowSide and switchWord for a physical motion defect. For a sensor-to-actor handoff, use labels and labelWord at the actor’s name, then switchWord at its later physical action; afterTitle and titleWord can change the shot heading at the same actor cue. Rows, colors and headings alone do not change a rotor drawing. Optionally use final (last row state) and finalWord for separate comparison events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use only supported claims.',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
         request['story_causality']='When the opening has already shown a completed contrast, the next shot must carry its evidence or explicitly label a replay; a blank question card cannot silently restart it. In a trace or explanation, make the retrieved source or input legible and connect it to the operation and output. For a promised transformation, show the approved input excerpt and its resulting output with a shared identity, not only a label naming the operation. If the narrative deliberately traces backward from an answer, label that direction. For two observations that disagree without a causal link, set relation:"contrast" on their two-step flow so the renderer uses a comparison mark rather than an arrow. Use existing scene data and measured word cues; do not reveal a source version before it is spoken.'
-        request['text_artifact_contract']='For a story that transforms saved text, an optional artifact repair can replace a generic diagram with one illustrated source-to-output view. Supply artifact on each relevant shot as {id,phase,sourceText,excerpt,outputText,highlight,minimumCharacters}. Phases are preview, input, processing, output. Keep the same id and all text fields identical in every shot; vary only phase. The excerpt must be a verbatim substring of the full original sourceText and include highlight if provided. If a cited API has a minimum input length, set minimumCharacters to that length and write a genuinely long enough illustrative sourceText, not a claimed count on a short label. Use only approved facts and label the output as a sample, not a measured model result. Put preview on the opening only when its title promises this artifact; put input, processing and output on the shots where spoken words describe them. Keep the narration and soundtrack fixed. Omit artifact entirely when no text transformation is taught.'
+        request['text_artifact_contract']='For a story that transforms saved text, artifact can replace a generic diagram on the transformation shots. Use {id,phase,sourceText,excerpt,outputText,highlight,minimumCharacters,view,revealCue,statusStates}. Keep the same id and all text fields identical in each shot; phase, view and timed states may vary. view is pair, source, result or compare. For a phone Reel, source enlarges the input, result enlarges the sample, and compare enlarges the matching condition. Use sequential close-ups when side-by-side text is unreadable at phone size. If phase output begins before the result is spoken, set revealCue to the scene-local frame of the result word; before that cue the renderer shows processing. statusStates is an optional ordered list of {frame,text} for measured action labels such as sending, running or one result requested. Keep earlier interactive control/status shots as their existing diagrams; artifact would cover those controls. The excerpt must be a verbatim substring of full sourceText, with a cited minimum size satisfied by actual text. Use only approved facts and mark the output illustrative. Use artifact:null to remove it from a shot whose controls must be visible. Keep the narration and soundtrack fixed.'
         proof_required=needs_source_result_proof(review)
         if proof_required:
             request['source_result_proof']='MANDATORY for this review: short comparison rows cannot satisfy the request for a complete readable source and sample result. Set artifact on at least one input/processing shot and one output shot, with the same id, sourceText, excerpt and outputText. Keep the excerpt visible through the local operation and beside the result. Merely renaming card rows fails validation. Use the same approved claim and an explicitly illustrative source and output.'
+        delay_required=needs_delayed_artifact_result(review)
+        if delay_required:
+            request['result_timing_proof']='MANDATORY: the sample/result was visible before its spoken cue. On the first output artifact shot set revealCue to the scene-local frame of the measured word in word_cues. Before that frame the artifact must show processing. A title cue or short diagram row does not delay the artifact itself.'
+        if not has_visible_interactive_controls(plan):
+            request['control_visibility']='MANDATORY: artifact replaces the diagram lane. On any shot with a live diagram.control or measured press, remove artifact with artifact:null so the control and its status remain visible. Put the artifact on the subsequent transformation shots. Do not hide a press behind the source card.'
         if (p/'visual-feedback.json').is_file():
             request['instruction']='Do not regress an earlier fix. For comparison cards, audit the full row and color sequence. For physical rotor scenes, repair the aircraft state itself; a heading-only patch cannot fix a wrong diagram. Omit titleWord unless the finding identifies a faulty headline cue. A question and its answer are different events. Preserve the exact existing titleCue frame when revising rows or units.'
         # A reviewer may count punctuation as a token. Supply the authoritative
@@ -1798,8 +1821,10 @@ class Run:
                 # A renderer fix can resolve an old finding without changing
                 # any recorded scene data. Render that plan and let the video
                 # reviewer verify the actual pixels before approving it.
-                if proof_required and not has_source_result_proof(plan):
-                    warning='The complete source and sample result are still absent from the plan. Supply artifact on input and output shots.'
+                if ((proof_required and not has_source_result_proof(plan)) or
+                        (delay_required and not has_delayed_artifact_result(plan)) or
+                        not has_visible_interactive_controls(plan)):
+                    warning='The plan still lacks source/result proof, a measured reveal cue, or a visible interactive control.'
                     if attempt==2: raise Block(warning)
                     request['validation_error']=warning
                     continue
@@ -1809,10 +1834,12 @@ class Run:
             warning=result.stderr.decode(errors='replace')[:1800]
             if not result.returncode:
                 revised=read(p/'plan-repaired.json')
-                if not proof_required or has_source_result_proof(revised): break
-                warning='The reviewer requested a complete source and sample result. Add the same artifact ID to input/processing and output shots; short card rows are insufficient.'
+                if ((not proof_required or has_source_result_proof(revised)) and
+                        (not delay_required or has_delayed_artifact_result(revised)) and
+                        has_visible_interactive_controls(revised)): break
+                warning='Keep complete source/result proof with a measured result revealCue, and remove artifact from every shot with a live control. Short card labels cannot substitute for either.'
             if attempt==2:
-                if proof_required: raise Block(warning)
+                if proof_required or delay_required or not has_visible_interactive_controls(revised if not result.returncode else plan): raise Block(warning)
                 accepted,rejected=apply_valid_visual_repairs(p,response['repairs'])
                 write(p/'visual-repair-rejected.json',rejected)
                 if accepted: break

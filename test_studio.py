@@ -16,6 +16,12 @@ class Contracts(unittest.TestCase):
         self.assertFalse(worker.has_source_result_proof({'scenes':[{'artifact':{'id':'A','phase':'input'}},
                                                                  {'artifact':{'id':'B','phase':'output'}}]}))
         self.assertFalse(worker.needs_source_result_proof({'findings':[{'evidence':'The rotor spins backward.'}]}))
+        early={'findings':[{'evidence':'The sample bullet is already visible before the first result word.'}]}
+        self.assertTrue(worker.needs_delayed_artifact_result(early))
+        self.assertFalse(worker.has_delayed_artifact_result({'scenes':[{'artifact':{'phase':'output'}}]}))
+        self.assertTrue(worker.has_delayed_artifact_result({'scenes':[{'artifact':{'phase':'output','revealCue':49}}]}))
+        self.assertFalse(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'control':'Send'}}]}))
+        self.assertTrue(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'labels':['Input','Output']}}]}))
 
     def test_unstaged_core_demonstration_is_sent_back_to_director(self):
         shots=[{'prop':'phone'} for _ in range(8)]

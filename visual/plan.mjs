@@ -327,7 +327,10 @@ const textArtifact=z.object({
   id:z.string().trim().min(1).max(14),phase:z.enum(['preview','input','processing','output']),
   sourceText:z.string().trim().min(1).max(1600),excerpt:z.string().trim().min(1).max(140),
   outputText:z.string().trim().min(1).max(160),highlight:z.string().trim().min(1).max(32).optional(),
-  minimumCharacters:z.number().int().min(1).max(1600).optional()
+  minimumCharacters:z.number().int().min(1).max(1600).optional(),
+  view:z.enum(['pair','source','result','compare']).optional(),
+  revealCue:z.number().int().nonnegative().optional(),
+  statusStates:z.array(z.object({frame:z.number().int().nonnegative(),text:brief.max(36)})).max(5).optional()
 }).superRefine((item,ctx)=>{
   const compact=value=>value.replace(/\s+/g,' ').trim().toLowerCase();
   if(!compact(item.sourceText).includes(compact(item.excerpt)))
@@ -361,6 +364,10 @@ export const scene=z.object({
     words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive(),literal:z.boolean().optional()})).min(1)})).optional(),
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
 }).superRefine((s,ctx)=>{
+  if(s.artifact?.revealCue!==undefined&&s.artifact.revealCue>=s.frames)
+    ctx.addIssue({code:'custom',message:'Artifact result cue outside scene'});
+  if(s.artifact?.statusStates?.some((state,i,all)=>state.frame>=s.frames||i>0&&state.frame<=all[i-1].frame))
+    ctx.addIssue({code:'custom',message:'Artifact status cues must increase within the scene'});
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});
   if((s.invitation?.cue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Invitation outside scene'});
   if(s.diagram?.surface){

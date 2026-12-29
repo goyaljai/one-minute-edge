@@ -17,10 +17,12 @@ function lines(text,width){
 // input to processing to sample output. Every movement uses Remotion frames.
 export function TextArtifact({artifact}){
   const frame=useCurrentFrame();
-  const phase=artifact.phase;
+  const phase=artifact.phase==='output'&&artifact.revealCue!==undefined&&frame<artifact.revealCue?'processing':artifact.phase;
   const preview=phase==='preview';
   const result=phase==='output';
   const working=phase==='processing';
+  const state=(artifact.statusStates||[]).filter(item=>item.frame<=frame).at(-1);
+  const status=state?.text||(working?'Summarizing locally':phase==='input'?'Saved article':'Waiting for local result');
   const show=interpolate(frame,[0,10],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   const pulse=.5+.5*Math.sin(frame*.15);
   const sourceLines=lines(artifact.excerpt,26);
@@ -29,6 +31,59 @@ export function TextArtifact({artifact}){
   const sourceStep=sourceLines.length>5?30:38;
   const outputSize=outputLines.length>6?21:25;
   const outputStep=outputLines.length>6?25:35;
+  const view=artifact.view||'pair';
+  if(view!=='pair'&&!preview){
+    const sourceClose=lines(artifact.excerpt,23);
+    const outputClose=lines(artifact.outputText,26);
+    const sourceSize=sourceClose.length>5?38:52;
+    const sourceStep=sourceClose.length>5?42:60;
+    const outputSize=outputClose.length>4?39:52;
+    const outputStep=outputClose.length>4?46:60;
+    const compare=view==='compare'&&result;
+    const resultClose=view==='result'&&result;
+    return <svg viewBox="0 0 900 500" width="100%" height="100%" aria-label={`${artifact.id} ${result?'sample result':'saved source'}`}>
+      <defs>
+        <linearGradient id="artifact-wide-paper" x2="1" y2="1"><stop stopColor="#FFFDF7"/><stop offset="1" stopColor="#E9F1EA"/></linearGradient>
+      </defs>
+      <ellipse cx="450" cy="467" rx="414" ry="20" fill="#06151B" opacity=".36"/>
+      <g transform={`translate(0 ${12*(1-show)})`} opacity={show}>
+        {compare?<>
+          <rect x="24" y="22" width="852" height="206" rx="25" fill="url(#artifact-wide-paper)"/>
+          <text x="62" y="69" fill="#29685C" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SOURCE · {artifact.id.toUpperCase()}</text>
+          <text x="62" y="151" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.excerpt}</text>
+          <rect x="24" y="251" width="852" height="207" rx="25" fill="#F5A77E"/>
+          <text x="62" y="298" fill="#173D35" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
+          <text x="62" y="380" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.outputText}</text>
+        </>:resultClose?<>
+          <rect x="34" y="17" width="832" height="445" rx="34" fill="#14363D" stroke="#79A39B" strokeWidth="5"/>
+          <rect x="63" y="82" width="774" height="324" rx="24" fill="#FFF8ED"/>
+          <text x="75" y="63" fill="#D0E8DC" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
+          <text x="99" y="156" fill="#173D35" fontSize={outputSize} fontWeight="900" fontFamily="Nunito, Arial">
+            {outputClose.map((row,i)=><tspan key={i} x="99" y={156+i*outputStep}>{row}</tspan>)}
+          </text>
+          {artifact.highlight&&outputClose.length<=3&&<g>
+            <rect x="96" y="332" width="696" height="58" rx="14" fill="#F5A77E"/>
+            <text x="444" y="373" textAnchor="middle" fill="#173D35" fontSize="32" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
+          </g>}
+          <text x="450" y="441" textAnchor="middle" fill="#AECFC5" fontSize="22" fontWeight="800" fontFamily="Nunito, Arial">ILLUSTRATIVE OUTPUT · SAME SAVED INPUT</text>
+        </>:<>
+          <rect x="24" y="21" width="852" height="437" rx="27" fill="url(#artifact-wide-paper)" stroke="#D9E4DA" strokeWidth="3"/>
+          <text x="63" y="70" fill="#29685C" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">{artifact.id.toUpperCase()} · SAVED TEXT</text>
+          <rect x="585" y="37" width="254" height="56" rx="17" fill="#173D35"/>
+          <text x="712" y="72" textAnchor="middle" fill="#FFFDF7" fontSize={status.length>23?18:22} fontWeight="900" fontFamily="Nunito, Arial">{status}</text>
+          <path d="M63 94H836" stroke="#BDD0C7" strokeWidth="3"/>
+          <text x="63" y="166" fill="#173D35" fontSize={sourceSize} fontWeight="900" fontFamily="Nunito, Arial">
+            {sourceClose.map((row,i)=><tspan key={i} x="63" y={166+i*sourceStep}>{row}</tspan>)}
+          </text>
+          {artifact.highlight&&sourceClose.length<=3&&<g>
+            <rect x="59" y="376" width="777" height="51" rx="12" fill="#F5D3B9"/>
+            <text x="448" y="411" textAnchor="middle" fill="#173D35" fontSize="32" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
+          </g>}
+          <text x="63" y="438" fill="#52736B" fontSize="23" fontWeight="800" fontFamily="Nunito, Arial">EXCERPT · FULL TEXT {artifact.sourceText.length} CHARS</text>
+        </>}
+      </g>
+    </svg>;
+  }
   return <svg viewBox="0 0 900 500" width="100%" height="100%" aria-label={`${artifact.id} source and sample result`}>
     <defs>
       <linearGradient id="artifact-paper" x2=".8" y2="1">
@@ -70,7 +125,7 @@ export function TextArtifact({artifact}){
       <rect x="523" y="54" width="338" height="372" rx="19" fill={result?'#FFF8ED':'#173741'}/>
       <rect x="633" y="31" width="116" height="7" rx="4" fill="#8AACAA"/>
       <text x="551" y="100" fill={result?'#29685C':'#B5D8CE'} fontSize="19" fontWeight="900" fontFamily="Nunito, Arial">
-        {result?`SAMPLE RESULT · ${artifact.id.toUpperCase()}`:working?'SUMMARIZING LOCALLY':'OFFLINE SUMMARY?'}
+        {result?`SAMPLE RESULT · ${artifact.id.toUpperCase()}`:working?status.toUpperCase():'OFFLINE SUMMARY?'}
       </text>
       {result?<>
         <rect x="542" y="124" width="300" height="244" rx="17" fill="#F5A77E"/>
@@ -81,8 +136,8 @@ export function TextArtifact({artifact}){
       </>:<>
         <rect x="549" y="139" width="286" height="162" rx="14" fill="#24515B" stroke="#5B928F" strokeWidth="3"/>
         <text x="692" y="205" textAnchor="middle" fill="#D8EEE5" fontSize="24" fontWeight="800" fontFamily="Nunito, Arial">
-          <tspan x="692">{working?'Working on':'Waiting for'}</tspan>
-          <tspan x="692" dy="34">{working?'saved text':'local result'}</tspan>
+          <tspan x="692">{working?status:'Waiting for'}</tspan>
+          {!working&&<tspan x="692" dy="34">local result</tspan>}
         </text>
         <circle cx="640" cy="270" r="5" fill="#F5A77E" opacity={working?pulse:.4}/>
         <circle cx="690" cy="270" r="5" fill="#F5A77E" opacity={working?1-pulse:.4}/>
