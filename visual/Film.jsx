@@ -155,10 +155,10 @@ function DownloadInvitation({invitation,portrait}){
       width:'100%',boxSizing:'border-box',padding:portrait?'21px 24px':'15px 18px',borderRadius:portrait?24:18,
       background:'#173D35',color:paper,fontSize:portrait?40:25,lineHeight:1.15,
       opacity:appEnter,transform:'translateY('+(1-appEnter)*9+'px)'}}>
-      <svg width={portrait?37:27} height={portrait?37:27} viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" aria-hidden="true">
-        <circle cx="17" cy="17" r="11"/><path d="m26 26 10 10"/>
+      <svg width={portrait?37:27} height={portrait?37:27} viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M20 4v21M10 16l10 10 10-10M5 27v9h30v-9"/>
       </svg>
-      {invitation.language==='hinglish'?'Google Play par yeh naam search karein':'Search this name on Google Play'}
+      {invitation.language==='hinglish'?'Google Play se download kijiye':'Download on Google Play'}
     </div>
     {invitation.url&&<div style={{display:'grid',justifyItems:'center',gap:portrait?9:6,opacity:codeEnter}}>
       <ListingCode url={invitation.url} size={portrait?245:145}/>
