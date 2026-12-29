@@ -5,6 +5,18 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_complete_text_source_review_requires_a_shared_input_and_output(self):
+        review={'findings':[{'evidence':'The complete source excerpt is missing from the demonstration.'},
+                            {'repair':'Keep the same input beside a readable sample result.'}]}
+        self.assertTrue(worker.needs_source_result_proof(review))
+        self.assertFalse(worker.has_source_result_proof({'scenes':[{'diagram':{'labels':['Source','Result']}}]}))
+        self.assertFalse(worker.has_source_result_proof({'scenes':[{'artifact':{'id':'A','phase':'output'}}]}))
+        self.assertTrue(worker.has_source_result_proof({'scenes':[{'artifact':{'id':'A','phase':'processing'}},
+                                                                {'artifact':{'id':'A','phase':'output'}}]}))
+        self.assertFalse(worker.has_source_result_proof({'scenes':[{'artifact':{'id':'A','phase':'input'}},
+                                                                 {'artifact':{'id':'B','phase':'output'}}]}))
+        self.assertFalse(worker.needs_source_result_proof({'findings':[{'evidence':'The rotor spins backward.'}]}))
+
     def test_unstaged_core_demonstration_is_sent_back_to_director(self):
         shots=[{'prop':'phone'} for _ in range(8)]
         self.assertEqual(worker.unstaged_core_shots(shots),[3,4,5])

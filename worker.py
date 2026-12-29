@@ -31,6 +31,23 @@ def normalize_visual_repairs(repairs):
         result.append(item)
     return result
 
+def needs_source_result_proof(review):
+    """A reviewer asking for a complete input and result cannot be satisfied by short labels."""
+    findings=review.get('findings',[])
+    if not isinstance(findings,list): return False
+    report=' '.join(str(item.get(key,'')) for item in findings if isinstance(item,dict)
+                    for key in ('evidence','repair'))
+    return bool(re.search(r'\b(?:full|complete|readable)\b.{0,65}\b(?:source|input|excerpt|document|article|claim)\b',report,re.I)
+                and re.search(r'\b(?:output|result|sample|bullet|summary|answer)\b',report,re.I))
+
+def has_source_result_proof(plan):
+    ids={}
+    for scene in plan.get('scenes',[]):
+        item=scene.get('artifact')
+        if isinstance(item,dict): ids.setdefault(item.get('id'),set()).add(item.get('phase'))
+    return any('output' in phases and phases.intersection({'preview','input','processing'})
+               for phases in ids.values())
+
 def spoken_visual_defects(review,story):
     """Accept only review findings tied to exact words in an existing beat."""
     proposed=review.get('spoken_defects',[])
@@ -1722,6 +1739,9 @@ class Run:
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
         request['story_causality']='When the opening has already shown a completed contrast, the next shot must carry its evidence or explicitly label a replay; a blank question card cannot silently restart it. In a trace or explanation, make the retrieved source or input legible and connect it to the operation and output. For a promised transformation, show the approved input excerpt and its resulting output with a shared identity, not only a label naming the operation. If the narrative deliberately traces backward from an answer, label that direction. For two observations that disagree without a causal link, set relation:"contrast" on their two-step flow so the renderer uses a comparison mark rather than an arrow. Use existing scene data and measured word cues; do not reveal a source version before it is spoken.'
         request['text_artifact_contract']='For a story that transforms saved text, an optional artifact repair can replace a generic diagram with one illustrated source-to-output view. Supply artifact on each relevant shot as {id,phase,sourceText,excerpt,outputText,highlight,minimumCharacters}. Phases are preview, input, processing, output. Keep the same id and all text fields identical in every shot; vary only phase. The excerpt must be a verbatim substring of the full original sourceText and include highlight if provided. If a cited API has a minimum input length, set minimumCharacters to that length and write a genuinely long enough illustrative sourceText, not a claimed count on a short label. Use only approved facts and label the output as a sample, not a measured model result. Put preview on the opening only when its title promises this artifact; put input, processing and output on the shots where spoken words describe them. Keep the narration and soundtrack fixed. Omit artifact entirely when no text transformation is taught.'
+        proof_required=needs_source_result_proof(review)
+        if proof_required:
+            request['source_result_proof']='MANDATORY for this review: short comparison rows cannot satisfy the request for a complete readable source and sample result. Set artifact on at least one input/processing shot and one output shot, with the same id, sourceText, excerpt and outputText. Keep the excerpt visible through the local operation and beside the result. Merely renaming card rows fails validation. Use the same approved claim and an explicitly illustrative source and output.'
         if (p/'visual-feedback.json').is_file():
             request['instruction']='Do not regress an earlier fix. For comparison cards, audit the full row and color sequence. For physical rotor scenes, repair the aircraft state itself; a heading-only patch cannot fix a wrong diagram. Omit titleWord unless the finding identifies a faulty headline cue. A question and its answer are different events. Preserve the exact existing titleCue frame when revising rows or units.'
         # A reviewer may count punctuation as a token. Supply the authoritative
@@ -1778,12 +1798,21 @@ class Run:
                 # A renderer fix can resolve an old finding without changing
                 # any recorded scene data. Render that plan and let the video
                 # reviewer verify the actual pixels before approving it.
+                if proof_required and not has_source_result_proof(plan):
+                    warning='The complete source and sample result are still absent from the plan. Supply artifact on input and output shots.'
+                    if attempt==2: raise Block(warning)
+                    request['validation_error']=warning
+                    continue
                 write(p/'plan-repaired.json',plan)
                 return
             result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(normalize_visual_repairs(response['repairs'])).encode(),cwd=ROOT,capture_output=True,timeout=20)
-            if not result.returncode: break
             warning=result.stderr.decode(errors='replace')[:1800]
+            if not result.returncode:
+                revised=read(p/'plan-repaired.json')
+                if not proof_required or has_source_result_proof(revised): break
+                warning='The reviewer requested a complete source and sample result. Add the same artifact ID to input/processing and output shots; short card rows are insufficient.'
             if attempt==2:
+                if proof_required: raise Block(warning)
                 accepted,rejected=apply_valid_visual_repairs(p,response['repairs'])
                 write(p/'visual-repair-rejected.json',rejected)
                 if accepted: break

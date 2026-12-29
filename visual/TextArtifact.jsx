@@ -1,7 +1,7 @@
 import React from 'react';
 import {interpolate,useCurrentFrame} from 'remotion';
 
-function lines(text,width,limit=6){
+function lines(text,width){
   const words=text.trim().replace(/\s+/g,' ').split(' ');
   const rows=[];
   let row='';
@@ -10,7 +10,6 @@ function lines(text,width,limit=6){
     else row=(row+' '+word).trim();
   }
   if(row)rows.push(row);
-  if(rows.length>limit)return [...rows.slice(0,limit-1),rows[limit-1].replace(/[.,;:]?$/,'…')];
   return rows;
 }
 
@@ -24,8 +23,12 @@ export function TextArtifact({artifact}){
   const working=phase==='processing';
   const show=interpolate(frame,[0,10],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   const pulse=.5+.5*Math.sin(frame*.15);
-  const sourceLines=lines(artifact.excerpt,26,5);
-  const outputLines=lines(artifact.outputText,19,6);
+  const sourceLines=lines(artifact.excerpt,26);
+  const outputLines=lines(artifact.outputText,19);
+  const sourceSize=sourceLines.length>5?23:27;
+  const sourceStep=sourceLines.length>5?30:38;
+  const outputSize=outputLines.length>6?21:25;
+  const outputStep=outputLines.length>6?25:35;
   return <svg viewBox="0 0 900 500" width="100%" height="100%" aria-label={`${artifact.id} source and sample result`}>
     <defs>
       <linearGradient id="artifact-paper" x2=".8" y2="1">
@@ -41,8 +44,8 @@ export function TextArtifact({artifact}){
       <path d="M42 36L20 65V420Q20 445 46 445" fill="none" stroke="#FFFFFF" strokeWidth="5" opacity=".7"/>
       <text x="52" y="87" fill="#29685C" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">{artifact.id.toUpperCase()} · SAVED TEXT</text>
       <path d="M52 108H398" stroke="#BDD0C7" strokeWidth="3"/>
-      <text x="52" y="151" fill="#173D35" fontSize="27" fontWeight="800" fontFamily="Nunito, Arial">
-        {(preview?sourceLines.slice(0,2):sourceLines).map((row,i)=><tspan key={i} x="52" y={151+i*38}>{row}</tspan>)}
+      <text x="52" y="151" fill="#173D35" fontSize={sourceSize} fontWeight="800" fontFamily="Nunito, Arial">
+        {(preview?sourceLines.slice(0,2):sourceLines).map((row,i)=><tspan key={i} x="52" y={151+i*sourceStep}>{row}</tspan>)}
       </text>
       {preview&&<g fill="#CCDCD2">
         <rect x="52" y="236" width="328" height="11" rx="6"/>
@@ -71,8 +74,8 @@ export function TextArtifact({artifact}){
       </text>
       {result?<>
         <rect x="542" y="124" width="300" height="244" rx="17" fill="#F5A77E"/>
-        <text x="560" y="166" fill="#173D35" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">
-          {outputLines.map((row,i)=><tspan key={i} x="560" y={166+i*35}>{row}</tspan>)}
+        <text x="560" y="166" fill="#173D35" fontSize={outputSize} fontWeight="900" fontFamily="Nunito, Arial">
+          {outputLines.map((row,i)=><tspan key={i} x="560" y={166+i*outputStep}>{row}</tspan>)}
         </text>
         {artifact.highlight&&<path d="M560 330H826" stroke="#173D35" strokeWidth="4" opacity=".55"/>}
       </>:<>
