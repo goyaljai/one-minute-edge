@@ -5,6 +5,15 @@ import media, worker, studio, codex_quota
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_artist_restores_approved_prop_when_wide_shot_is_left_empty(self):
+        shots=[{'camera_mode':'wide','prop':'none','scene':{'prop':'none'}},
+               {'camera_mode':'presenter','prop':'none'}]
+        beats=[{'prop':'phone'},{'prop':'none','camera_mode':'presenter'}]
+        props,blockers=worker.resolve_artist_props(shots,beats,['none','none'])
+        self.assertEqual(props,['phone','none'])
+        self.assertEqual(blockers,[])
+        props,blockers=worker.resolve_artist_props([shots[0]],[{'prop':'none'}],['none'])
+        self.assertTrue(blockers)
     def test_visual_adapter_failure_identifies_invalid_scene_field(self):
         error=b'ZodError: [{"message":"String must contain at most 24 character(s)","path":["scenes",6,"artifact","id"]}]\n at parse'
         self.assertEqual(worker.visual_adapter_issue(error),
@@ -177,8 +186,32 @@ class Contracts(unittest.TestCase):
     def test_explicit_video_duration_is_distinct_from_topic_numbers(self):
         self.assertEqual(worker.requested_duration_window('Create a 45–50 second video about 166 runs'),(45,50))
         self.assertEqual(worker.requested_duration_window('Make a 30 to 45 sec explainer'),(30,45))
+        self.assertEqual(worker.requested_duration_window('Make a 60–75 second explainer'),(60,75))
         self.assertIsNone(worker.requested_duration_window('Compare 40 results across 8 hours'))
         self.assertIsNone(worker.requested_duration_window('A 75–90 second video exceeds the reel limit'))
+
+    def test_silent_runtime_allows_natural_pace_through_75_seconds(self):
+        story={'beats':[{'text':'Why did the save succeed?'},
+                        {'text':' '.join(['Inspect the cache and the fresh read.']*18)},
+                        {'text':'Want more content like this? Download the app.'}]}
+        self.assertGreater(worker.validate_silent_runtime(story),60)
+        story['beats'][1]['text']=' '.join(['Inspect the cache and the fresh read.']*22)
+        with self.assertRaisesRegex(ValueError,'video limit is 75s'):
+            worker.validate_silent_runtime(story)
+
+    def test_silent_script_retry_discards_only_stale_pre_render_visuals(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            for name in ('story.json','storyboard.json','visual-overrides.json',
+                         'plan.json','visual-ready.json','research.json'):
+                studio.write(p/name,{})
+            info={'silent':True,'stage':'writer','status':'quality_blocked'}
+            studio.restart_script(p,info,'Revise the explanation')
+            self.assertEqual(info['script_retry'],1)
+            self.assertTrue((p/'research.json').exists())
+            self.assertFalse((p/'storyboard.json').exists())
+            self.assertFalse((p/'visual-overrides.json').exists())
+            self.assertFalse((p/'plan.json').exists())
 
     def test_long_video_request_is_not_silently_converted_to_a_short(self):
         self.assertEqual(studio.long_output_request_seconds('Give me 10 hours of video on drones.'),36000)
@@ -535,7 +568,7 @@ class Contracts(unittest.TestCase):
 
     def test_artist_blockers_repair_only_the_rejected_shot_before_render(self):
         run=worker.Run.__new__(worker.Run)
-        original=[{'screen':'Opening','prop':'none'}, {'screen':'Result','prop':'steps'}]
+        original=[{'screen':'Opening','prop':'none','camera_mode':'presenter'}, {'screen':'Result','prop':'steps'}]
         repaired=[original[0],{'screen':'Result','prop':'steps','scene':{'steps':[{'label':'Verified','word':0}]}}]
         calls=[]
         responses=[{'render_ready':False,'blockers':['The result is not visible.'],'props':['none','steps']},
@@ -546,7 +579,8 @@ class Contracts(unittest.TestCase):
             calls.append(role)
             return responses.pop(0)
         run.agent=answer
-        shots,props=run.prepare_artist(original,[{'words':[]},{'words':[{'text':'Verified'}]}])
+        shots,props=run.prepare_artist(original,[{'words':[],'prop':'none','camera_mode':'presenter'},
+                                                 {'words':[{'text':'Verified'}],'prop':'steps'}])
         self.assertEqual(shots,repaired)
         self.assertEqual(props,['none','steps'])
         self.assertEqual(run.context['director']['shots'],repaired)
@@ -589,7 +623,7 @@ class Contracts(unittest.TestCase):
             path=Path(folder)
             studio.write(path/'packet.json',{'answers':{},'assumptions':[]})
             studio.write(path/'state.json',{'history':[]})
-            original=[{'screen':'Opening','prop':'none'}, {'screen':'Result','prop':'steps'}]
+            original=[{'screen':'Opening','prop':'none','camera_mode':'presenter'}, {'screen':'Result','prop':'steps'}]
             revised=[original[0],{'screen':'Result','prop':'steps',
                                   'scene':{'steps':[{'label':'Check output','word':0}]}}]
             responses=[
@@ -602,7 +636,8 @@ class Contracts(unittest.TestCase):
             run=worker.Run(path)
             run.context={'director':{'shots':original}}
             with patch.object(worker,'invoke',side_effect=responses) as invoked:
-                shots,props=run.prepare_artist(original,[{'words':[]},{'words':[{'text':'Check'}]}])
+                shots,props=run.prepare_artist(original,[{'words':[],'prop':'none','camera_mode':'presenter'},
+                                                         {'words':[{'text':'Check'}],'prop':'steps'}])
             self.assertEqual(shots,revised)
             self.assertEqual(props,['none','steps'])
             self.assertEqual(invoked.call_count,3)
@@ -658,7 +693,7 @@ class Contracts(unittest.TestCase):
             {'issue':'The 56-second runtime exceeds the 50-second target','fix':'Shorten the film'}]}
         self.assertEqual(worker.artist_blockers(numbered,56),
                          ['Shot 6: The phone result is hidden. Repair: Show the saved result'])
-        self.assertEqual(len(worker.artist_blockers(numbered,61)),2)
+        self.assertEqual(len(worker.artist_blockers(numbered,76)),2)
         self.assertIn('ready to render',worker.artist_blockers({'render_ready':False,'blockers':[]} )[0])
 
     def test_artist_preflight_repairs_invalid_artifact_without_changing_other_shots(self):
@@ -1729,6 +1764,20 @@ class Portal(unittest.TestCase):
         self.assertEqual(packet['target_seconds'],50)
         self.assertEqual(self.client.get('/api/jobs/'+result.json['id']).json['scope_notice'],result.json['scope_notice'])
 
+    def test_silent_artist_checkpoint_retries_once_without_resetting_budget(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'A practical cache test','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        started=time.time()-60
+        studio.state(path,status='running',stage='artist',production_started=started)
+        studio.write(path/'story.json',{'beats':[]})
+        studio.write(path/'director.json',{'shots':[]})
+        self.assertTrue(worker.resume_checkpoint(path))
+        self.assertFalse(worker.resume_checkpoint(path))
+        state=studio.read(path/'state.json')
+        self.assertEqual(state['status'],'queued')
+        self.assertEqual(state['production_started'],started)
+
     def test_codex_usage_requires_studio_session_and_only_returns_weekly_summary(self):
         self.assertEqual(self.client.get('/api/codex-usage').status_code,401)
         self.client.set_cookie('studio','test-token')
@@ -2288,7 +2337,7 @@ class Portal(unittest.TestCase):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'A practical test','visual':'reel'},headers=self.h)
         path=studio.RUNS/result.json['id']
-        studio.state(path,status='running',stage='director',production_started=time.time()-2701)
+        studio.state(path,status='running',stage='director',production_started=time.time()-2701,silent=False)
         for name in ('story.json','storyboard.json','speech-pass.json'):
             studio.write(path/name,{})
         (path/'mix.wav').write_bytes(b'preserve')

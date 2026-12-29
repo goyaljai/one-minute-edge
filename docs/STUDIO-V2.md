@@ -12,7 +12,7 @@ measured word clock, encoded audio, worker queue and review/repair loop.
    keep their specialized renderer. No topic-name rules select this behavior.
 2. Result readability: `direction.mjs` reads existing action/result cues. A short
    result can receive a 12–24 frame post-line pause through the existing audio
-   pacing adapter, within the 60-second limit. Recorded words are never moved
+   pacing adapter, within the episode's supported duration (75 seconds for new silent cuts, 60 for older voiced cuts). Recorded words are never moved
    independently of audio. A repair that changes cues is re-evaluated on render.
 3. Bit's presentation: one anticipatory point per teaching shot, toward the
    diagram, followed by a quiet reading pose. Speech still drives mouth shapes.

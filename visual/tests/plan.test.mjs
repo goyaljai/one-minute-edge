@@ -547,7 +547,7 @@ test('a late spoken process result earns a hold in its own shot',()=>{
   assert.equal(held.scenes[0].frames-held.scenes[0].diagram.steps.at(-1).frame,31);
   assert.equal(held.scenes[1].frames,input.scenes[1].frames);
   assert.deepEqual(holdLateFlowOutcome(held),held);
-  input.scenes[1].frames=1650;
+  input.scenes[1].frames=2100;
   assert.equal(holdLateFlowOutcome(input).scenes[0].pauseAfterFrames,undefined);
 });
 test('a timed process can show its prior state before the first spoken step',()=>{

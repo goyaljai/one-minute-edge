@@ -26,6 +26,8 @@ Agent prompt filenames end in `.v1.txt` because the current JSON handoff contrac
 
 Enter a brief in Studio. Select **Instagram Reel** for the 1080 × 1920 renderer, choose English or Hinglish captions, then select **Create video**. Open **Recent runs** to follow production. Download the silent MP4 and recording guide, record your narration, and merge it in your video editor. The timing guide is approximate because no microphone recording was supplied to Studio.
 
+Studio aims for a concise explanation. Silent episodes may run up to 75 seconds when the script needs natural reading time; the generated-speech path for older jobs retains its 60-second limit. Rebuild the Remotion bundle with `node subtitles/build.mjs visual-bundle` whenever the visual source changes before restarting the worker.
+
 The library uses `GET /api/jobs?view=episodes`. It groups revisions by their source and keeps the most recent playable version visible while another is in progress. The existing jobs endpoint still lists every run. Optional private `library.json` in the Studio data directory accepts `order` and `hidden` arrays of root run IDs. These only affect the library. New projects appear automatically.
 
 Studio renders one episode at a time. A queued episode has a **Run next** control that moves it ahead of ordinary queued work after the active job reaches its next worker slot. Other jobs stay saved and resume afterward.

@@ -224,7 +224,7 @@ export function holdPreviewOutcome(input,minFrames=42){
 export function holdLateFlowOutcome(input,minFrames=30){
   const result=plan.parse(input);
   if(result.height!==1920||!result.reelStyle)return result;
-  let budget=Math.min(72,1800-result.scenes.reduce((total,scene)=>total+scene.frames,0));
+  let budget=Math.min(72,MAX_EPISODE_FRAMES-result.scenes.reduce((total,scene)=>total+scene.frames,0));
   for(let index=0;index<result.scenes.length-1&&budget>=12;index++){
     const scene=result.scenes[index];
     const lastStep=scene.diagram?.steps?.at(-1);
@@ -381,9 +381,10 @@ const textArtifact=z.object({
   if(item.highlight&&!compact(item.excerpt).includes(compact(item.highlight)))
     ctx.addIssue({code:'custom',message:'The highlighted condition must occur in the visible excerpt'});
 });
+export const MAX_EPISODE_FRAMES=75*30;
 export const scene=z.object({
   type:z.enum(['establishing','presenter','explanation','detail','comparison','conclusion']),
-  frames:z.number().int().positive().max(1800),
+  frames:z.number().int().positive().max(MAX_EPISODE_FRAMES),
   pauseAfterFrames:z.number().int().min(12).max(24).optional(),
   environment:z.enum(['studio','lab','stage','workspace']), reason:brief,
   backdrop:z.enum(Object.keys(backdrops)).optional(),
@@ -527,7 +528,7 @@ export const plan=z.object({
   },'One artifact ID must keep the same source and output across scenes')
   .refine(p=>!p.reelStyle||p.height===1920,'Editorial styling requires a Reel')
   .refine(p=>p.width===1280?p.height===720:p.height===1920,'Unsupported output format')
-  .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=1800,'Maximum episode length is one minute');
+  .refine(p=>p.scenes.reduce((n,s)=>n+s.frames,0)<=MAX_EPISODE_FRAMES,'Maximum episode length is 75 seconds');
 
 export function headingAt(scene,frame){
   if(scene.finalTitle&&frame>=scene.finalTitleCue)return scene.finalTitle;
@@ -811,8 +812,8 @@ export function holdClosingInvitation(input){
   if(!last?.invitation)return input;
   const total=input.scenes.reduce((frames,scene)=>frames+scene.frames,0);
   const needed=Math.max(0,150-last.frames);
-  // Keep the one-minute contract. A crowded narration still goes to review.
-  const extension=Math.min(needed,Math.max(0,1799-total));
+  // Keep a frame of margin for the 75-second ceiling.
+  const extension=Math.min(needed,Math.max(0,MAX_EPISODE_FRAMES-1-total));
   if(!extension)return input;
   return {...input,scenes:[...input.scenes.slice(0,-1),{...last,frames:last.frames+extension}]};
 }

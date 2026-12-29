@@ -1,5 +1,6 @@
 // Presentation policy, not a second timeline. All event frames come from the
 // approved plan; this module never estimates a word onset or rewrites speech.
+import {MAX_EPISODE_FRAMES} from './plan.mjs';
 export const v2Tokens=Object.freeze({
   paper:'#FFFDF7',ink:'#173D35',accent:'#F5A77E',pending:'#DDE7E5',
   captionSize:56,captionCenter:.595,diagramTop:350,diagramHeight:650,
@@ -57,7 +58,7 @@ export function presenterAt(scene,frame,talking){
 export function directV2(input){
   const result=structuredClone(input);
   if(result.productionVersion!==2)return result;
-  let remaining=1800-result.scenes.reduce((n,s)=>n+s.frames,0);
+  let remaining=MAX_EPISODE_FRAMES-result.scenes.reduce((n,s)=>n+s.frames,0);
   for(const scene of result.scenes){
     if(scene.openingPlate||scene.invitation)continue;
     const timing=sceneDirection(scene);

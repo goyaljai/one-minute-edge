@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sceneDirection,stageAt,presenterAt,directV2,canStageProcess,v2Tokens} from '../direction.mjs';
-import {plan} from '../plan.mjs';
+import {plan,MAX_EPISODE_FRAMES} from '../plan.mjs';
 
 const scene={type:'explanation',frames:110,environment:'lab',reason:'Show the change',
   camera:'push',title:'A request and result',character:{id:'bit',position:'left',gesture:'Talk',cue:0},
@@ -32,9 +32,11 @@ test('no word timings or result states are fabricated',()=>{
   assert.equal(stageAt(plain,90),'setup');
   assert.equal(directV2({...film,productionVersion:2,scenes:[plain]}).scenes[0].frames,110);
 });
-test('never push a film over sixty seconds',()=>{
-  const long={...scene,frames:1800,diagram:{...scene.diagram,cue:1798}};
-  assert.equal(directV2({...film,productionVersion:2,scenes:[long]}).scenes[0].frames,1800);
+test('natural reading may reach 75 seconds without letting visual holds overflow',()=>{
+  const long={...scene,frames:MAX_EPISODE_FRAMES,diagram:{...scene.diagram,cue:MAX_EPISODE_FRAMES-2}};
+  assert.equal(directV2({...film,productionVersion:2,scenes:[long]}).scenes[0].frames,MAX_EPISODE_FRAMES);
+  assert.equal(plan.parse({...film,scenes:[long]}).scenes[0].frames,MAX_EPISODE_FRAMES);
+  assert.throws(()=>plan.parse({...film,scenes:[{...long,frames:MAX_EPISODE_FRAMES+1}]}));
 });
 test('pointer anticipates an actual cue and mirrors toward the diagram',()=>{
   assert.equal(presenterAt(scene,19,true).gesture,'Talk');

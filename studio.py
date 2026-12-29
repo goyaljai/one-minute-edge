@@ -460,7 +460,7 @@ def requested_duration_window(brief):
     """Read an explicit seconds range without treating topic numbers as timing."""
     for match in re.finditer(r'(?<!\d)(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})\s*(?:seconds?|secs?)\b',brief,re.I):
         low,high=map(int,match.groups())
-        if 10<=low<=high<=60:return low,high
+        if 10<=low<=high<=75:return low,high
     return None
 
 def long_output_request_seconds(brief):
@@ -520,6 +520,10 @@ def restart_script(p,info,error):
     info.pop('title',None)
     for name in ('speech-pass.json','story.json','narration-review.json','audio.json','speech-check.json'):
         (p/name).unlink(missing_ok=True)
+    if info.get('silent') and not any((p/f'cut{number}.mp4').exists() for number in (1,2,3)):
+        for name in ('storyboard.json','visual-overrides.json','plan.json','plan-repaired.json',
+                     'visual-ready.json','silent-feedback-applied.json','visual-adapter-error.json'):
+            (p/name).unlink(missing_ok=True)
     write(p/'state.json',info)
 
 def queue_remake(p,info,notes,automatic=False,language=None):
