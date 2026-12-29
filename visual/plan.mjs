@@ -545,7 +545,7 @@ export function headingAt(scene,frame){
 export function visualEvidenceLayer(scene,frame){
   if(!scene.artifact)return scene.diagram?'diagram':null;
   const cue=scene.artifact.revealCue;
-  if(scene.diagram&&Number.isInteger(cue)&&cue>0){
+  if(scene.diagram&&Number.isInteger(cue)&&cue>=0){
     if((scene.artifact.phase==='input'||scene.artifact.phase==='output')&&frame<cue)
       return 'diagram';
     // The verified output gets its own close-up. A later, explicitly timed
