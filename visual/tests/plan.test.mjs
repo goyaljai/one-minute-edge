@@ -73,6 +73,15 @@ test('directed evidence surfaces survive the storyboard adapter',()=>{
   const diagnostic=fromStoryboard([{...base,camera_mode:'insert',scene:{mode:'cards',
     rows:['Request pending','Model installed?'],surface:'diagnostic'}}]).scenes[0];
   assert.equal(diagnostic.diagram.surface,'diagnostic');
+  const decision=fromStoryboard([{...base,camera_mode:'insert',scene:{mode:'single',branch:true,
+    surface:'blueprint',steps:[{label:'Model choice',word:0},{label:'Server',word:1},
+      {label:'Phone',word:2}]}}]).scenes[0];
+  assert.equal(decision.diagram.branch,true);
+  assert.equal(decision.diagram.surface,undefined);
+  const interactive=fromStoryboard([{...base,scene:{mode:'cards',surface:'diagnostic',
+    control:'Summarize',rows:['Input','Pending']}}]).scenes[0];
+  assert.equal(interactive.diagram.surface,'device');
+  assert.equal(interactive.diagram.control,'Summarize');
 });
 test('a transient roll correction headline clears when the drone levels',()=>{
   const shot={title:'Drone tips right',afterTitle:'Right motors faster',titleCue:10,frames:100,

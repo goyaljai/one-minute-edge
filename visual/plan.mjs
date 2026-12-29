@@ -841,7 +841,9 @@ export function fromStoryboard(beats,title){
     // a single prop. Only explicitly timed steps imply a sequence.
     const records=b.scene?.mode==='cards'||(b.scene?.mode==='single'&&b.scene.rows?.length===2&&!b.scene.steps?.length);
     const diagram=position==='center'?undefined:{type:b.prop==='quad'?(b.scene?.flight==='balanced'?'balance':b.scene?.flight==='lift'?'lift':'rotors'):records?'comparison':'flow',labels};
-    const surface=b.scene?.surface;
+    // Only the device surface renders an interactive control. Keep that
+    // action visible if a director paired a control with another surface.
+    const surface=b.scene?.control&&b.scene?.surface&&b.scene.surface!=='device'?'device':b.scene?.surface;
     if(diagram?.type==='comparison'&&['receipt','document','console','timeline','metrics','device','diagnostic','blueprint'].includes(surface)&&
        labels.length===2&&!b.scene?.route&&(!b.scene?.control||surface==='device'))
       diagram.surface=surface;
@@ -900,7 +902,9 @@ export function fromStoryboard(beats,title){
           if(b.scene.accents?.length===2)diagram.accents=b.scene.accents;
         }
         diagram.labels=steps.map(step=>step.label);
-        if(['console','document','blueprint'].includes(surface))diagram.surface=surface;
+        // A branching decision renders with its own layout. A process
+        // surface here is invisible and fails the plan contract.
+        if(!diagram.branch&&['console','document','blueprint'].includes(surface))diagram.surface=surface;
       }
     }
     if(diagram?.type==='rotors'||diagram?.type==='balance'){
