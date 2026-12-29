@@ -306,7 +306,7 @@ class Contracts(unittest.TestCase):
     def test_discovery_closing_names_the_configured_app_in_both_languages(self):
         english=worker.closing_invitation('Level up with Jai','english')
         self.assertEqual(english['text'],
-                         'Want more content like this? Download Level up with Jai on Google Play.')
+                         'Want more content like this? Download Level up with Jai from Google Play.')
         hinglish=worker.closing_invitation('Level up with Jai','hinglish')
         self.assertIn('Level up with Jai',hinglish['text'])
         self.assertIn('ऐसे और कंटेंट चाहिए?',hinglish['speech'])
@@ -347,7 +347,7 @@ class Contracts(unittest.TestCase):
                'beats':[{'text':'Payoff'}, {'text':'Download the app from Play Store.',
                                      'screen':'Old label','speech':'stale speech','ids':['old']} ]}
         normalized=worker.normalize_discovery_closing(story,writer)
-        expected='Want more content like this? Download Level up with Jai on Google Play.'
+        expected='Want more content like this? Download Level up with Jai from Google Play.'
         self.assertEqual(normalized['beats'][-1]['text'],expected)
         self.assertEqual(normalized['cta_line'],writer['cta_line'])
         self.assertEqual(writer['cta_line'],expected)

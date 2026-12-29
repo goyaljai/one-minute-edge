@@ -121,7 +121,7 @@ def closing_invitation(app,language):
     if language=='hinglish':
         return {'text':f'Aise aur content chahiye? Google Play se {app} download kijiye.',
                 'speech':f'ऐसे और कंटेंट चाहिए? गूगल प्ले से {app} डाउनलोड कीजिए।'}
-    return {'text':f'Want more content like this? Download {app} on Google Play.'}
+    return {'text':f'Want more content like this? Download {app} from Google Play.'}
 
 def valid_closing_line(story,text):
     if story.get('cta_policy')=='more_content_v2':
