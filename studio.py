@@ -125,12 +125,7 @@ def parler_status():
 
 @app.get('/api/voice')
 def voice_status(provider='voice'):
-    file=DATA/(provider+'-status.json')
-    if not file.exists(): return {'status':'setup'}
-    info=read(file)
-    if info['status']=='loading' and time.time()-file.stat().st_mtime> (2400 if provider=='parler' else 1200):
-        return {'status':'error','message':'Setup timed out. Try again.'}
-    return info
+    return {'status':'retired','message':'Studio now exports silent videos for your own narration.'}
 
 @app.post('/api/parler')
 def setup_parler():
@@ -163,7 +158,7 @@ def index():
 
 @app.get('/static/<name>')
 def static(name):
-    if name not in ('app.js','style.css','workshop.webp','voice.mp3','male.mp3','omega.mp3','icons.svg','inter.woff2','Roboto.ttf'):
+    if name not in ('app.js','style.css','workshop.webp','icons.svg','inter.woff2','Roboto.ttf'):
         abort(404)
     return send_file(ROOT/'static'/name)
 
@@ -318,7 +313,7 @@ def create():
         create_run_dir(path)
         packet['run_id']=id
         write(path/'packet.json',packet)
-        info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[],silent=silent)
+        info=dict(id=id,topic=topic,language=language,voice='your voice',created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[],silent=silent)
         if packet.get('scope_notice'):info['scope_notice']=packet['scope_notice']
         if visual: info['visual']=visual
         write(path/'state.json',info)
@@ -554,10 +549,10 @@ def queue_remake(p,info,notes,automatic=False,language=None):
     try:
         packet.update(run_id=new_id,asked={},assumptions=[],review_notes=notes)
         write(target/'packet.json',packet)
-        result=dict(id=new_id,topic=info['topic'],language=packet['language'],voice=packet['voice'],
+        result=dict(id=new_id,topic=info['topic'],language=packet['language'],voice='your voice' if packet.get('silent') else packet['voice'],
                     created=time.time(),updated=time.time(),status='queued',stage='intake',
                     message='Reworking the original brief',history=[],questions=[],assumptions=[],
-                    source=id,visual=info['visual'])
+                    source=id,visual=info['visual'],silent=packet.get('silent',False))
         if automatic:
             result.update(automatic_remake=True,message='Reworking the opening from the review',
                           auto_repair_count=info.get('auto_repair_count',0)+1,

@@ -1711,12 +1711,15 @@ class Portal(unittest.TestCase):
         for voice in ('eric','../male','unknown'):
             result=self.client.post('/api/jobs',data=dict(data,voice=voice),headers=self.h)
             self.assertEqual(result.status_code,400)
-    def test_default_hinglish_voice(self):
+    def test_new_hinglish_project_uses_viewer_narration(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})
         result=self.client.post('/api/jobs',data={'topic':'demo','language':'hinglish'},headers=self.h)
         self.assertEqual(result.status_code,201)
-        self.assertEqual(result.json['voice'],'rohit')
+        self.assertEqual(result.json['voice'],'your voice')
+        packet=studio.read(studio.RUNS/result.json['id']/'packet.json')
+        self.assertTrue(packet['silent'])
+        self.assertEqual(packet['language'],'hinglish')
     def test_english_is_default_even_when_rohit_is_installed(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})
@@ -1754,7 +1757,9 @@ class Portal(unittest.TestCase):
         self.assertEqual(response.status_code,201)
         child=studio.RUNS/response.json['id']
         packet=studio.read(child/'packet.json')
-        self.assertEqual((packet['topic'],packet['voice'],packet['visual']),('A new brief','rohit','reel'))
+        self.assertEqual((packet['topic'],packet['language'],packet['visual']),('A new brief','hinglish','reel'))
+        self.assertTrue(packet['silent'])
+        self.assertTrue(studio.read(child/'state.json')['silent'])
         self.assertEqual(packet['review_notes'],'Keep the focus on the skill')
         self.assertNotIn('_existing_closing',packet)
         studio.write(child/'packet.json',dict(packet,_existing_closing='Download the app from Play Store.'))

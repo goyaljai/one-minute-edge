@@ -102,3 +102,11 @@ body{font-family:Roboto,Arial,sans-serif;background:radial-gradient(ellipse at t
 .finished .player{border:1px solid #465463;border-bottom:4px solid #293442;box-shadow:0 16px 32px -18px #04080dd9}
 .finished .player video{border:1px solid #0c1016;box-sizing:border-box}
 #advanced input[name=remember_store]{width:20px;height:20px;accent-color:var(--accent)}
+#script-language{display:block;width:100%;min-height:42px;padding:9px 12px;border:1px solid #506071;border-radius:9px;background:#151e29;color:var(--text);font-weight:700}
+.settings>div:last-child small{display:block;margin-top:8px;line-height:1.35}
+.visual-format{display:block;margin-top:16px;color:var(--muted);font-size:13px;font-weight:650}
+.visual-format select{display:block;width:100%;max-width:430px;min-height:44px;margin-top:8px;padding:9px 12px;border:1px solid #506071;border-radius:9px;background:#151e29;color:var(--text);font-weight:650}
+@media(max-width:600px){
+  .settings>div:nth-child(2),.settings>div:last-child{grid-column:1/-1;border-left:0;padding-left:0}
+  .settings>div:nth-child(2),.settings>div:last-child{border-top:1px solid var(--line);padding-top:13px}
+}

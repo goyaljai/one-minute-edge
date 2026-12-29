@@ -40,98 +40,7 @@ $('#options').onclick=()=>{
   $('#advanced').hidden=!$('#advanced').hidden
   $('#options').setAttribute('aria-expanded',!$('#advanced').hidden)
 }
-$('#listen').onclick=()=>$('#sample').paused?$('#sample').play():$('#sample').pause()
-$('#sample').onplay=()=>$('.sound').textContent='Ⅱ'
-$('#sample').onpause=()=>$('.sound').textContent='▶'
-let voiceState
-function setLanguage(value){
-  if(value==='english')$('#voice-production').checked=false
-  const comparison=$('#voice-production')?.checked
-  $('#voice-preferences').hidden=!comparison
-  const choice={
-    english:['english','eric','US English · Eric','static/voice.mp3'],
-    hinglish:['hinglish','indic','Hinglish · IndicF5',comparison?'api/voice/compare/indic':'api/voice/sample'],
-    rohit:['hinglish','rohit','Hinglish · Rohit',comparison?'api/voice/compare/rohit':'api/parler/sample']
-  }[value]
-  $('#language').value=choice[0]
-  $('#voice').value=choice[1]
-  $('#voice-name').textContent=choice[2]
-  $('#voice-done').textContent='Use '+choice[2]
-  $('#sample').src=choice[3]
-  $('#mixed-sample').src=choice[3]
-  for(const name of ['english','hinglish','rohit']) $('#'+name).classList.toggle('selected',name===value)
-}
-async function voiceStatus(){
-  voiceState=await request('api/voice')
-  const ready=voiceState.status==='ready'
-  const loading=voiceState.status==='loading'
-  $('#voice-setup').hidden=ready||loading
-  $('#voice-message').textContent=loading?'Downloading IndicF5 and testing the CPU voice. This can take a few minutes.':voiceState.message||''
-  if(ready) $('#voice-message').textContent='Play the selected voice before you start.'
-  if(!ready&&$('#voice').value==='indic')setLanguage('english')
-  if(loading)setTimeout(()=>voiceStatus().catch(fail),5000)
-}
-$('#voice-settings').onclick=()=>{
-  $('#sample').pause()
-  $('#voice-dialog').showModal()
-  parlerStatus().catch(fail)
-}
-$('#voice-dialog').onclose=()=>$('#mixed-sample').pause()
-$('#close-voice').onclick=()=>$('#voice-dialog').close()
-$('#voice-done').onclick=()=>$('#voice-dialog').close()
-$('#english').onclick=()=>setLanguage('english')
-$('#rohit').onclick=()=>setLanguage('rohit')
-$('#close-parler').onclick=()=>$('#parler-dialog').close()
-$('#parler-ready').onclick=()=>{
-  setLanguage('rohit')
-  $('#parler-dialog').close()
-  $('#voice-dialog').showModal()
-}
-async function parlerStatus(){
-  const status=await request('api/parler')
-  const ready=status.status==='ready'
-  const loading=status.status==='loading'
-  $('#rohit').hidden=!ready
-  $('#parler-form').hidden=loading||ready
-  $('#parler-ready').hidden=!ready
-  $('#parler-message').textContent=status.message||'The model download is about 3.5 GiB. The token is used for this download only.'
-  if(loading)setTimeout(()=>parlerStatus().catch(fail),5000)
-  if(!ready&&$('#voice').value==='rohit')setLanguage('english')
-}
-$('#parler-form').onsubmit=async e=>{
-  e.preventDefault()
-  const form=e.target
-  const data=new FormData(form)
-  form.reset()
-  form.querySelector('button').disabled=true
-  try{
-    await request('api/parler',data)
-    await parlerStatus()
-  }catch(error){$('#parler-message').textContent=error.message}
-  finally{form.querySelector('button').disabled=false}
-}
-$('#hinglish').onclick=()=>{
-  if(voiceState?.status==='ready')setLanguage('hinglish')
-  else $('#voice-form input').focus()
-}
-$('#voice-form').onsubmit=async e=>{
-  e.preventDefault()
-  const form=e.target
-  const data=new FormData(form)
-  form.reset()
-  form.querySelector('button').disabled=true
-  try{
-    await request('api/voice',data)
-    await voiceStatus()
-    if(voiceState.status==='ready')setLanguage('hinglish')
-  }catch(error){$('#voice-message').textContent=error.message}
-  finally{form.querySelector('button').disabled=false}
-}
 $('#topic').oninput=()=>$('#chars').textContent=$('#topic').value.length+' / 4,000'
-$('#voice-production').onchange=e=>{
-  if(e.target.checked&&$('#voice').value==='eric')setLanguage($('#rohit').hidden?'hinglish':'rohit')
-  else setLanguage($('#voice').value==='indic'?'hinglish':$('#voice').value==='rohit'?'rohit':'english')
-}
 $('#runs').onclick=()=>location.assign('?runs')
 let storeReady
 function loadStoreDefaults(){return request('api/store-settings').then(settings=>{
@@ -147,16 +56,10 @@ $('#brief').onsubmit=async e=>{
   try{
     await storeReady
     const data=new FormData(e.target)
-    if(data.get('language')!=='hinglish')data.delete('voice_production')
-    if(!data.has('voice_production')){
-      data.delete('voice_profile')
-      data.delete('pronunciation')
-    }
     const run=await request('api/jobs',data)
     location.assign('?run='+run.id)
   }catch(e){fail(e);submit.disabled=false}
 }
-$('#script-language').onchange=e=>setLanguage(e.target.value==='hinglish'?'rohit':'english')
 async function action(name,body={}){
   try{
     const result=await request('api/jobs/'+id+'/'+name,JSON.stringify(body))
@@ -200,7 +103,9 @@ function blockedStatus(status){
   return ['quality_blocked','failed'].includes(status)
 }
 function agents(j){
-  const steps=Object.entries(labels).filter(([key])=>!['feed','comparison','narration','listening'].includes(key)||j.history.some(s=>s.role===key))
+  const steps=Object.entries(labels).filter(([key])=>
+    (!j.silent||!['audio','narration','listening'].includes(key))&&
+    (!['feed','comparison','narration','listening'].includes(key)||j.history.some(s=>s.role===key)))
   const index=steps.findIndex(([key])=>key===(j.stage==='board'?'editor':j.stage))
   const complete=!!j.winner && ['approved','needs_visual_review'].includes(j.status)
   const completed=complete?steps.length:Math.max(index,0)
@@ -277,7 +182,7 @@ function render(j){
   if(done&&!hasCut&&files['performance.mp4']) panel+='<div class="card"><h3>Opening test</h3><video controls playsinline preload="metadata" src="'+esc(files['performance.mp4'])+'"></video></div>'
   const narration=chosen===3&&files['narration3.mp3']?'narration3.mp3':'narration.mp3'
   if(files[narration]) panel+='<details class="card"><summary>Narration</summary><audio controls preload="none" src="'+esc(files[narration])+'"></audio><div class="tools">'+download(narration,'Download MP3')+'</div></details>'
-  if(j.voice_production){
+  if(j.voice_production&&files['master.wav']){
     const voice=j.voice_production
     const lines=voice.sections.map(item=>{
       const waveform=item.metrics.waveform.map((n,i)=>'<rect x="'+i+'" y="'+(20-19*n)+'" width=".76" height="'+Math.max(1,38*n)+'" fill="#5ad4bb"/>').join('')
@@ -505,8 +410,6 @@ async function init(){
   storeReady=loadStoreDefaults().catch(error=>{fail(error)})
   await storeReady
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
-  setLanguage('english')
-  $('#voice-production').disabled=true
   $('#health').textContent=health.ready?'Studio online':'Worker offline'
   $('.status').classList.toggle('online',health.ready)
   $('#count').textContent=jobs.length||''

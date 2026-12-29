@@ -1471,6 +1471,8 @@ class Run:
                 self.stage('render','Rendering the recovered silent visual plan')
                 subprocess.run(['node',ROOT/'visual/render.mjs',p,'silent'],cwd=ROOT,
                                check=True,timeout=1200)
+            from visual.quality import inspect
+            write(p/'source-check.json',inspect(p,'silent.mp4',silent=True))
         self.stage('render','Slowing the picture and captions for a human read')
         report=export(picture,p/'cut1.mp4')
         write(p/'checks1.json',report)

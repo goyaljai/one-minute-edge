@@ -57,7 +57,7 @@ The full worker needs a provisioned machine. The tested deployment uses Ubuntu 2
 .venv/bin/python -m unittest test_studio
 ```
 
-Provisioning builds the renderer and renders the local rig. The contract suite runs after asset generation. The old voiced workflow in the provision script is historical and is not needed for new silent episodes.
+Provisioning builds the renderer and renders the local rig. It does not download speech or recognition models. The contract suite runs after asset generation.
 
 Before running a production job, configure these dependencies.
 
