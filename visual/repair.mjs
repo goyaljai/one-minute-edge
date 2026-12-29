@@ -230,7 +230,8 @@ export function revise(original, repairs) {
     }
     if(fix.surface!==undefined){
       if(fix.surface===null){
-        if(diagram?.control)throw Error('Remove the control before replacing its device surface');
+        if(diagram?.control&&diagram.surface)
+          throw Error('Remove the control before replacing its device surface');
         delete diagram.surface;
         delete diagram.surfaceAfter;
         delete diagram.surfaceCue;

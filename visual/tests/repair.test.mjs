@@ -51,6 +51,18 @@ test('a measured device action can hand off to an uncertain diagnostic view',()=
   assert.throws(()=>revise(source,[{shot:0,surfaceAfter:'diagnostic',surfaceWord:0}]));
   assert.equal(source.scenes[0].diagram.surfaceAfter,undefined);
 });
+test('clearing an absent surface keeps a measured control and route intact',()=>{
+  const source=plan.parse({version:1,width:1080,height:1920,fps:30,scenes:[{
+    type:'explanation',frames:120,environment:'workspace',reason:'Conditional phone test',camera:'locked',
+    title:'Verify before sending',words:[{text:'send',start:2,end:2.3}],
+    diagram:{type:'comparison',labels:['Connected','If offline'],control:'Turn Wi-Fi off',
+      presses:[6],route:{from:'Phone if offline',to:'Local model',send:60}}
+  }]});
+  const repaired=revise(source,[{shot:0,surface:null,labels:['Connected · Hold','If offline']}]);
+  assert.equal(repaired.scenes[0].diagram.surface,undefined);
+  assert.equal(repaired.scenes[0].diagram.control,'Turn Wi-Fi off');
+  assert.equal(repaired.scenes[0].diagram.route.send,60);
+});
 
 test('flight can show the gyro label after the gust and motor action before recovery',()=>{
   const base={version:1,width:1080,height:1920,fps:30,mascot:'blender',
