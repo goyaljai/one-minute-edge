@@ -79,6 +79,15 @@ class Contracts(unittest.TestCase):
         self.assertIn('typeof priceA',findings[0]['evidence'])
         self.assertEqual(json.dumps(plan,sort_keys=True),before)
 
+    def test_numeric_result_waits_for_spoken_number(self):
+        from visual.quality import numeric_result_cue_findings
+        plan={'fps':30,'scenes':[{'frames':180,'words':[
+            {'text':'a','start':4.68},{'text':'14-day','start':4.77}],
+            'diagram':{'type':'comparison','after':['Trace: current, 14 days','Bot: 14 days'],'cue':140}}]}
+        self.assertEqual(len(numeric_result_cue_findings(plan)),1)
+        plan['scenes'][0]['diagram']['cue']=143
+        self.assertEqual(numeric_result_cue_findings(plan),[])
+
     def test_completed_export_gets_one_bounded_review_continuation(self):
         with tempfile.TemporaryDirectory() as folder, patch('worker.time.time',return_value=1000):
             path=Path(folder)

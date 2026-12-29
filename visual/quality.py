@@ -39,6 +39,33 @@ def code_example_findings(plan):
     return findings
 
 
+def numeric_result_cue_findings(plan):
+    """Flag a numeric result revealed on a filler word just before its number."""
+    findings=[]
+    offset=0
+    fps=plan['fps']
+    for scene in plan.get('scenes',[]):
+        diagram=scene.get('diagram') or {}
+        for rows_key,cue_key in (('after','cue'),('final','finalCue')):
+            rows=diagram.get(rows_key)
+            cue=diagram.get(cue_key)
+            if not isinstance(rows,list) or not isinstance(cue,int): continue
+            values=set(re.findall(r'\d+(?:[.,]\d+)*',' '.join(str(row) for row in rows)))
+            if not values: continue
+            words=scene.get('words') or []
+            for index,word in enumerate(words[:-1]):
+                if abs(round(word['start']*fps)-cue)>1: continue
+                if re.sub(r'[^a-z]','',word['text'].lower()) not in {'a','an','the','for','to'}: continue
+                next_word=words[index+1]
+                if not values.intersection(re.findall(r'\d+(?:[.,]\d+)*',next_word['text'])): continue
+                findings.append({'timestamp':f'{(offset+cue)/fps:.2f}s',
+                    'evidence':f'The numeric result appears on “{word["text"]}” before “{next_word["text"]}” is spoken.',
+                    'repair':f'Move this result cue to the measured onset of “{next_word["text"]}”. Keep the prior pending state until then and preserve the narration.'})
+                break
+        offset+=scene['frames']
+    return findings
+
+
 def silent_intervals(samples):
     """One-second gaps in normalized mono audio at 24 kHz."""
     windows=samples[:len(samples)//480*480].reshape(-1,480)
