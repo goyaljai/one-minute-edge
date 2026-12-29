@@ -727,7 +727,7 @@ class Run:
         topic_key=hashlib.sha256(self.packet['topic'].casefold().encode()).digest()
         c['closing_angle']=angles[topic_key[0]%len(angles)]
         suffix=self.script_suffix
-        c['writer']=self.agent('writer'+suffix,{'previous_error':self.info.get('script_error'),'request':'Rebuild the script using the verified claims. Resolve the previous validation issue. Make the opening and title clear to an unfamiliar viewer. Put the surprising contrast in the title using common words. Show why the outcome was unexpected before revealing the explanation.'} if suffix else None)
+        c['writer']=self.agent('writer'+suffix,{'previous_error':self.info.get('script_error'),'request':'Resolve the previous validation issue using verified claims. Keep an opening already accepted by the audience and critic unless the feedback concerns that opening. Make the topic clear to an unfamiliar viewer. If the film is too short, add a meaningful step in the demonstration or practical test; if too long, remove a secondary step. Do not pad the closing card or invent a conflict just to create a hook.'} if suffix else None)
         def story():
             result=dict(self.packet,**c['writer'],claims=claims)
             result.update(language=self.packet.get('language','english'),voice=self.packet.get('voice'))
@@ -772,7 +772,7 @@ class Run:
             if attempt==4:
                 error=OpeningBlock if hook is not None else Block
                 raise error(str(c['critic']['findings'])[:650])
-            c['writer']=self.agent('writer-critique'+suffix+'-'+str(attempt),{'feedback':c['critic']['findings'],'request':'Fix only the named problems. Preserve the accepted headline, opening and accurate parts. Make the next attempt shorter if pacing was flagged. If the hook reviewer identifies a mismatch with the brief, make the requested skill explicit in the title. Keep the technical example as evidence. Make the first line add a consequence or personal stake and put the new clue in the second line.'})
+            c['writer']=self.agent('writer-critique'+suffix+'-'+str(attempt),{'feedback':c['critic']['findings'],'request':'Fix only the named problems. Preserve the accepted headline, opening and accurate parts. Adjust length in the direction specified by the feedback; do not automatically shorten a video that is already too short. If the hook reviewer identifies a mismatch with the brief, make the requested skill explicit in the title. Keep the technical example as evidence. Make the first line add a consequence or personal stake and put the new clue in the second line.'})
         state(p,title=s['title'])
         if not (p/'speech-pass.json').exists():
             write(p/'story.json',s)
