@@ -365,7 +365,7 @@ const character=z.object({id:z.literal('bit'),guide:z.boolean().optional(),posit
 const textArtifact=z.object({
   id:z.string().trim().min(1).max(14),phase:z.enum(['preview','input','processing','output']),
   sourceText:z.string().trim().min(1).max(1600),excerpt:z.string().trim().min(1).max(140),
-  outputText:z.string().trim().min(1).max(160),highlight:z.string().trim().min(1).max(32).optional(),
+  outputText:z.string().trim().min(1).max(160),highlight:z.string().trim().min(1).max(48).optional(),
   minimumCharacters:z.preprocess(value=>value===null?undefined:value,z.number().int().min(1).max(1600).optional()),
   view:z.enum(['pair','source','result','compare']).optional(),
   revealCue:z.number().int().nonnegative().optional(),

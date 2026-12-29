@@ -121,7 +121,8 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
           </text>
           {artifact.highlight&&outputClose.length<=3&&<g>
             <rect x="96" y="332" width="696" height="58" rx="14" fill="#F5A77E"/>
-            <text x="444" y="373" textAnchor="middle" fill="#173D35" fontSize="32" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
+            <text x="444" y="373" textAnchor="middle" fill="#173D35"
+              fontSize={Math.min(32,650/(.56*artifact.highlight.length))} fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
           </g>}
           <text x="450" y="441" textAnchor="middle" fill="#AECFC5" fontSize="22" fontWeight="800" fontFamily="Nunito, Arial">ILLUSTRATIVE OUTPUT · SAME SAVED INPUT</text>
         </>:<>

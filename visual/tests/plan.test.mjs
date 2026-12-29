@@ -127,6 +127,15 @@ test('one text artifact permits scene-specific verified excerpts and absent mini
   changed.scenes[2].artifact.outputText='Different result';
   assert.throws(()=>plan.parse(changed),/same source and output/);
 });
+test('a longer source highlight can fit without accepting unreadable text',()=>{
+  const source=structuredClone(demo);
+  const phrase='Poora inference isi phone par verify ho?';
+  source.scenes[1].artifact={id:'proof',phase:'input',sourceText:phrase,
+    excerpt:phrase,outputText:'Pending',highlight:phrase};
+  assert.equal(plan.parse(source).scenes[1].artifact.highlight,phrase);
+  source.scenes[1].artifact.highlight=phrase+' '+phrase;
+  assert.throws(()=>plan.parse(source));
+});
 test('a repaired source trace retains its v2 identity and initial answer',()=>{
   const input=structuredClone(demo);
   input.productionVersion=2;

@@ -306,6 +306,8 @@ def artifact_scene_blockers(shots):
             highlight=item.get('highlight')
             if highlight and (not isinstance(highlight,str) or compact(highlight) not in compact(excerpt)):
                 issues.append('highlight must occur in the visible excerpt')
+            if isinstance(highlight,str) and len(highlight)>48:
+                issues.append('highlight must be at most 48 characters; select a shorter verbatim phrase from the excerpt')
             minimum=item.get('minimumCharacters')
             if minimum is not None and (type(minimum)!=int or minimum<1 or len(source)<minimum):
                 issues.append('minimumCharacters must be a positive cited minimum satisfied by sourceText, or omitted')
