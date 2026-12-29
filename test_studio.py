@@ -144,6 +144,14 @@ class Contracts(unittest.TestCase):
         self.assertEqual(worker.unstaged_core_shots(shots),[])
         self.assertEqual(worker.unstaged_core_shots([{'prop':'phone'} for _ in range(4)]),[])
 
+    def test_silent_direction_rejects_repeated_static_labels(self):
+        shots=[{'prop':'phone','scene':{'mode':'single','rows':['Action','Result']}} for _ in range(8)]
+        self.assertEqual(worker.repetitive_silent_shots(shots),[2,3,4,5])
+        shots[2]['scene']={'mode':'cards','rows':['Offline','Pending'],
+                           'rows_after':['Offline','Saved'],'change_word':2}
+        shots[4]['scene']={'artifact':{'id':'note','phase':'output'}}
+        self.assertEqual(worker.repetitive_silent_shots(shots),[])
+
     def test_explicit_video_duration_is_distinct_from_topic_numbers(self):
         self.assertEqual(worker.requested_duration_window('Create a 45–50 second video about 166 runs'),(45,50))
         self.assertEqual(worker.requested_duration_window('Make a 30 to 45 sec explainer'),(30,45))

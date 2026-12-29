@@ -55,6 +55,20 @@ test('one supported process becomes a close-up after repeated diagram shots',()=
   assert.equal(directed.scenes.filter(s=>s.type==='detail').length,1);
   assert.equal(source.scenes[3].type,'explanation');
 });
+test('directed evidence surfaces survive the storyboard adapter',()=>{
+  const base={text:'Open the app',screen:'Offline test',label:'Phone',prop:'phone',
+    start_frame:0,end_frame:120,fps:30,camera_mode:'wide',
+    words:['Open','the','app','now'].map((text,i)=>({text,start:i*.7,end:i*.7+.45}))};
+  const phone=fromStoryboard([{...base,scene:{mode:'cards',rows:['Network off','Result pending'],
+    surface:'device'}}]).scenes[0];
+  assert.equal(phone.diagram.type,'comparison');
+  assert.equal(phone.diagram.surface,'device');
+  const document=fromStoryboard([{...base,scene:{steps:[{label:'Source note',word:0},
+    {label:'Saved result',word:2}],surface:'document'}}]).scenes[0];
+  assert.equal(document.diagram.type,'flow');
+  assert.equal(document.diagram.surface,'document');
+  assert.equal(document.diagram.steps.length,2);
+});
 test('a transient roll correction headline clears when the drone levels',()=>{
   const shot={title:'Drone tips right',afterTitle:'Right motors faster',titleCue:10,frames:100,
     diagram:{type:'rotors',labels:['Gust','Correction'],flight:'gust',afterFlight:'roll',lowSide:'right',cue:10}};

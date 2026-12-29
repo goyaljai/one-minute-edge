@@ -311,6 +311,36 @@ def unstaged_core_shots(shots):
     center=len(shots)//2
     return [i for i in (center-1,center,center+1) if i in interior]
 
+def repetitive_silent_shots(shots):
+    """Find a silent film whose teaching is mostly the same static card.
+
+    The director can use a timed process, a changing device, a text artifact,
+    or a physical demonstration. A plain pair of labels does not count as an
+    action even when its prop or background changes.
+    """
+    interior=list(range(1,len(shots)-1))
+    if len(interior)<3:return []
+    def staged(shot):
+        scene=shot.get('scene') or {}
+        if scene.get('artifact') or scene.get('flight') or scene.get('route'):return True
+        if len(scene.get('steps') or [])>=2:return True
+        if scene.get('mode')=='cards' and (scene.get('control') or scene.get('state_sequence') or
+                scene.get('rows_after')!=scene.get('rows') and scene.get('change_word') is not None):return True
+        return False
+    active=[index for index in interior if staged(shots[index])]
+    streak=[]
+    for index in interior+[None]:
+        if index is not None and index not in active:
+            streak.append(index)
+            continue
+        if len(streak)>=3:return streak[1:-1] or streak
+        streak=[]
+    if len(active)>=min(2,len(interior)//2):return []
+    # Repair the middle of the story first: it is where the viewer expects the
+    # promised demonstration, and it avoids changing a working hook or CTA.
+    center=len(shots)//2
+    return [index for index in (center-1,center,center+1) if index in interior and index not in active]
+
 def keep_unflagged_shots(prior,revised,blockers):
     """A targeted art repair cannot silently redesign unrelated scenes."""
     flagged={int(match) for item in blockers for match in
@@ -538,6 +568,8 @@ def role_prompt(role,packet,extra):
     if core=='director' and packet.get('visual') not in ('reel','editorial'):
         prompt+='\nUse the night workshop. Macro and insert are voiceovers. Spell out illustrative numbers and keep card rows free of digits.'
     if packet.get('visual') in ('reel','editorial') and core=='director':
+        if packet.get('silent'):
+            prompt+='\nThis is a silent picture for the viewer to narrate. The supplied word times are estimates, so use them as editorial cues rather than claiming measured audio sync. The same plain two-row flow panel across teaching beats is a production defect. Direct distinct evidence compositions: a device with a timed control or state change for app behavior, a source/result text artifact for written transformations, timed causal steps for an actual process, a physical state for mechanisms, and a side-by-side comparison only when the story really compares cases. Use scene.surface to select device, document, console, timeline, metrics, receipt or blueprint for two-row cards; timed process surfaces may be document, console or blueprint. Choose the surface for meaning, not decorative variety. At least two core beats must show observable action or result changes. Never invent values or claim an unobserved model output.'
         prompt+='\nFor a quad, scene.low_side may be left or right, controlling the gust, controller and roll phases with matching motor highlights. A large yellow nose marker and fixed reference mark are present for overhead phases. For a rotor speed test use scene.flight=slow to show slower clockwise rotation and reduced counterclockwise yaw. Keep the same physical model through the demonstration.'
         prompt+='\nIn card rows and diagram steps, show the spoken quantities as digits with units. Keep illustrated examples distinct from measurements. Preserve code literals and operators.'
         prompt+='\nWhen an interaction is disabled, use scene.control_disabled=true and omit pulse_words. A disabled control cannot register a press. Keep the visible cause of a background action separate from any user input.'
@@ -784,6 +816,11 @@ class Run:
             role='artist' if attempt==0 else f'artist-after-repair-{attempt}'
             handoff=self.agent(role,{'request':'Check this complete director shot list against the available rig and props. Return the ordered props and specific fixable blockers, if any. A narrated text transformation needs a recognizable input, action and output with the same identity; a card naming those states without source content is a blocker. Do not demand a rendered film before rendering.','shots':shots,'timed_words':[b['words'] for b in timed]})
             blockers=artist_blockers(handoff)+artifact_scene_blockers(shots)
+            if getattr(self,'packet',{}).get('silent'):
+                blockers.extend(
+                    f'Shot {index}: This teaching beat would render as another static label card. '
+                    'Repair: show a supported input, timed action, changed result, text artifact, or physical state.'
+                    for index in repetitive_silent_shots(shots))
             if not blockers:
                 blockers=[f'Shot {index}: The core explanation has no scene action and would render as repeated label cards. Repair: add a supported scene mode with an observable input, action or changed result, tied to the spoken words.'
                           for index in unstaged_core_shots(shots)]
@@ -1423,9 +1460,35 @@ class Run:
         from silent_video import estimate_timing
         from media import write_captions
         p=self.path
-        self.stage('director','Giving each line room for your narration')
+        self.stage('director','Directing the silent demonstration')
         timed=estimate_timing(s)
         s['beats']=timed
+        self.context['writer']['beats']=[{k:v for k,v in beat.items() if k not in ('words','visemes')}
+                                        for beat in timed]
+        self.context['director']=self.agent('director',{
+            'timed_words':[b['words'] for b in timed],
+            'request':('Direct the complete visual story using the estimated word cues. The viewer will record their own voice; '
+                       'there is no generated speech or sound to review. Keep the approved narration, title, facts and closing. '
+                       'Use the actual supported scene fields, not camera prose. Show a real input, action and changed result. '
+                       'A plain two-row flow card is unsuitable for a demonstration. Across the core beats, vary the evidence '
+                       'composition: a device state, text artifact, timed process, physical model, or true comparison as the '
+                       'subject warrants. Do not invent an outcome or force a comparison where there is none. Preserve one '
+                       'object identity across its setup, action and result, and hold the result for reading.')})
+        shots=self.context['director']['shots']
+        require(len(shots)==len(timed),'Missing silent visual shots')
+        shots,props=self.prepare_artist(shots,timed)
+        for beat,shot,prop in zip(timed,shots,props,strict=True):
+            if prop is None and shot.get('camera_mode')=='presenter':prop='none'
+            screen,label=required_shot_text(shot,beat)
+            shot.update(screen=screen,label=label)
+            beat.update(screen=screen,label=label,prop=prop,direction=shot)
+            if beat is timed[-1] and s['app'].lower() not in beat['screen'].lower():
+                beat['screen']=shot['screen']=s['app']
+            if 'scene' in shot:beat['scene']=dict(shot['scene'],prop=prop)
+            beat['camera_mode']=shot.get('camera_mode')
+            link_visual_sources(beat,shot)
+            scene_timing(beat)
+        validate(s)
         write(p/'story.json',s)
         write(p/'storyboard.json',timed)
         write_captions(p,s)
@@ -1434,7 +1497,7 @@ class Run:
 
     def render_silent(self):
         from silent_video import recording_guide
-        from visual.quality import inspect
+        from visual.quality import inspect,visual_preflight_findings
         p=self.path
         if not (p/'plan.json').is_file() or not (p/'visual-ready.json').is_file():
             self.stage('artist','Composing the silent visual plan')
@@ -1443,19 +1506,65 @@ class Run:
                 input=overrides,cwd=ROOT,check=True,timeout=30)
             if self.packet.get('visual')=='reel':
                 self.direct_opening()
+                findings=visual_preflight_findings(read(p/'plan.json'))
+                if findings:
+                    try:
+                        self.revise_visual_plan({'findings':findings},'editor-visual-silent-preflight')
+                        shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
+                    except (Block,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+                        write(p/'silent-preflight-warning.json',{'error':str(error)[:500],'findings':findings})
             write(p/'visual-ready.json',{'approved':'automatic','audio':'viewer narration pending'})
-        if not (p/'silent.mp4').is_file():
-            self.stage('render','Rendering the silent video')
-            subprocess.run(['node',ROOT/'visual/render.mjs',p,'silent'],cwd=ROOT,check=True,timeout=1200)
-        self.stage('review','Checking every frame and the closing QR')
-        report=inspect(p,'silent.mp4',silent=True)
-        write(p/'checks1.json',report)
-        (p/'silent.mp4').replace(p/'cut1.mp4')
         story=read(p/'story.json')
         board=read(p/'storyboard.json')
         (p/'recording-guide.txt').write_text(recording_guide(story,board))
-        state(p,status='needs_visual_review',stage='review',winner=1,
-              message='Silent video ready. Record your voice to the captions; audio has not been reviewed.')
+        for version in (1,2):
+            cut=p/f'cut{version}.mp4'
+            if not cut.is_file():
+                if not (p/'silent.mp4').is_file():
+                    self.stage('render',f'Rendering silent cut {version}')
+                    subprocess.run(['node',ROOT/'visual/render.mjs',p,'silent'],cwd=ROOT,
+                                   check=True,timeout=1200)
+                self.stage('review','Checking every frame and the closing QR')
+                report=inspect(p,'silent.mp4',silent=True)
+                write(p/f'checks{version}.json',report)
+                (p/'silent.mp4').replace(cut)
+            else:
+                report=read(p/f'checks{version}.json') if (p/f'checks{version}.json').is_file() else inspect(p,cut.name,silent=True)
+            role=f'editor-visual-silent-cut{version}'
+            try:
+                review=self.agent(role,{
+                    'request':('Review the actual silent movie frames as a critical short-video art director. There is deliberately '
+                               'no audio; judge only the visual story. Inspect the opening, every scene, action/result timing, '
+                               'readability, Bit, continuity and closing. A run of nearly identical static two-row cards is '
+                               'a defect even if the text changes. Ask whether the scene shows the taught action, not merely '
+                               'names it. Reject only concrete viewer-facing defects that can be fixed with the supported '
+                               'visual plan. Return approved and findings with shot/time, visible evidence and a specific fix.'),
+                    'brief':self.packet['topic'],'script':[b['text'] for b in board],
+                    'plan':read(p/'plan.json'),'checks':report},
+                    [image for image in (p/'opening.jpg',p/'contact.jpg',p/'boundaries.jpg',p/'focus.jpg') if image.is_file()])
+            except (Block,ProductionLimit,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+                write(p/f'visual-review{version}-error.json',{'error':str(error)[:500]})
+                state(p,status='quality_blocked',stage='review',winner=version,
+                      message='Silent draft available. Visual review could not finish; audio has not been reviewed.')
+                return
+            write(p/f'visual-review{version}.json',review)
+            if review.get('approved') is True:
+                state(p,status='needs_visual_review',stage='review',winner=version,
+                      message='Silent video passed visual review. Record your voice to the captions; audio has not been reviewed.')
+                return
+            if version==1 and review.get('findings'):
+                try:
+                    before=read(p/'plan.json')
+                    self.revise_visual_plan(review,'editor-visual-silent-repair')
+                    repaired=read(p/'plan-repaired.json')
+                    require(repaired!=before,'Visual repair made no visible plan change')
+                    shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
+                    continue
+                except (Block,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+                    write(p/'silent-visual-repair-error.json',{'error':str(error)[:500]})
+            state(p,status='quality_blocked',stage='review',winner=version,
+                  message='Silent draft available. Visual review found an issue; audio has not been reviewed.')
+            return
 
     def export_silent(self):
         """Slow an existing visual cut with captions burned in, without TTS."""
