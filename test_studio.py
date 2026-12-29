@@ -1859,6 +1859,32 @@ class Portal(unittest.TestCase):
         self.assertIn('readable close-up',studio.read(child/'packet.json')['review_notes'])
         self.assertEqual(studio.read(child/'state.json')['auto_repair_count'],1)
         self.assertFalse(worker.recover_silent_after_review(path,review))
+    def test_unrepairable_first_silent_cut_recovers_without_spending_two_more_cuts(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Trace an offline request','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',stage='review',winner=1)
+        review={'approved':False,'findings':[{'evidence':'The action has no visible evidence.',
+            'repair':'Show a source, action and result with a supported scene.'}]}
+        self.assertFalse(worker.recover_silent_after_review(path,review))
+        self.assertTrue(worker.recover_silent_after_review(path,review,
+            repair_error='Only a two-label flow without timed steps can become a comparison'))
+        parent=studio.read(path/'state.json')
+        child=studio.read(studio.RUNS/parent['remake']/'state.json')
+        self.assertEqual(child['auto_repair_count'],1)
+        self.assertIn('scene contract',studio.read(studio.RUNS/child['id']/'packet.json')['review_notes'])
+        self.assertFalse(worker.recover_silent_after_review(path,review,repair_error='same error'))
+    def test_silent_story_remake_does_not_start_without_render_budget(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'An offline summary test','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',stage='review',winner=3,episode_processing_used=2300)
+        review={'approved':False,'findings':[{'evidence':'The result was not visible.',
+            'repair':'Rebuild the demonstration.'}]}
+        self.assertFalse(worker.recover_silent_after_review(path,review))
+        info=studio.read(path/'state.json')
+        self.assertNotIn('remake',info)
+        self.assertIn('budget',info['message'])
     def test_english_is_default_even_when_rohit_is_installed(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})

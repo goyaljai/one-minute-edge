@@ -1639,6 +1639,7 @@ class Run:
                 state(p,status='needs_visual_review',stage='review',winner=version,
                       message='Silent video passed visual review. Record your voice to the captions; audio has not been reviewed.')
                 return
+            repair_error=None
             if version<3 and review.get('findings'):
                 try:
                     before=read(p/'plan.json')
@@ -1648,11 +1649,12 @@ class Run:
                     shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
                     continue
                 except (Block,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+                    repair_error=str(error).splitlines()[0][:250]
                     write(p/'silent-visual-repair-error.json',{'error':str(error)[:500]})
             state(p,status='quality_blocked',stage='review',winner=version,
                   message='Silent draft available. Visual review found an issue; audio has not been reviewed.')
-            if version==3 and review.get('findings'):
-                try: recover_silent_after_review(p,review)
+            if (version==3 or repair_error) and review.get('findings'):
+                try: recover_silent_after_review(p,review,repair_error=repair_error)
                 except Exception as error:
                     write(p/'silent-remake-error.json',{'error':str(error)[:500]})
             return
@@ -2634,17 +2636,29 @@ def recover_before_render(path,notes):
         if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: return
         queue_remake(path,info,notes,automatic=True)
 
-def recover_silent_after_review(path,review):
+def recover_silent_after_review(path,review,repair_error=None):
     """One bounded story remake when visual-only repairs could not fix the draft."""
     findings=review.get('findings') or []
     notes=' '.join(' '.join(str(item.get(key,'')) for key in ('evidence','repair'))
                    for item in findings if isinstance(item,dict)).strip()[:1100]
+    if repair_error:
+        notes=('Visual repair was rejected by the scene contract: '+
+               str(repair_error).splitlines()[0][:250]+'. Rebuild with supported scene fields. '+notes)[:1100]
     if not notes:return False
     with locked():
         info=read(path/'state.json')
         if (not info.get('silent') or info.get('status')!='quality_blocked' or
-                info.get('winner')!=3 or info.get('remake') or
+                info.get('winner') not in (1,2,3) or
+                (info.get('winner')!=3 and not repair_error) or info.get('remake') or
                 not automatic_budget_available(info)):
+            return False
+        # A new script, storyboard and full encode cannot finish inside the
+        # small tail of a 45-minute episode. Keep the checked cut as a draft
+        # instead of queuing a successor that will time out before export.
+        if remaining_episode_seconds(info)<900:
+            info.update(message='The checked draft is available. Too little of the 45-minute production budget remains for a full story remake.',
+                        updated=time.time())
+            write(path/'state.json',info)
             return False
         if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:
             return False
