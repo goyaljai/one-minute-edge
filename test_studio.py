@@ -14,6 +14,58 @@ class Contracts(unittest.TestCase):
             self.assertFalse(studio.automatic_budget_available({**fresh,'auto_repair_count':2}))
             self.assertFalse(studio.automatic_budget_available({**fresh,'episode_processing_used':2700}))
 
+    def test_visual_pause_shifts_audio_and_subtitles_without_changing_source(self):
+        import wave
+        from visual.pacing import prepare_pause
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            original=bytes([7,0])*300
+            with wave.open(str(root/'mix.wav'),'wb') as audio:
+                audio.setparams((1,2,300,0,'NONE','not compressed'))
+                audio.writeframes(original)
+            timing={'captions':[{'start':.1,'end':.5,'text':'First'},
+                                {'start':.6,'end':.9,'text':'Second'}],
+                    'subtitle_cues':[{'start':.6,'end':.9,'text':'Second','words':[
+                        {'start':.6,'end':.9,'text':'Second'}]}],
+                    'speech':[{'start_frame':0,'end_frame':15,'words':[]},
+                              {'start_frame':15,'end_frame':30,'words':[]}]}
+            def captions(path,story):
+                (path/'timing.json').write_text(json.dumps(timing))
+            plan={'scenes':[{'frames':27,'pauseAfterFrames':12},{'frames':15}]}
+            with patch('media.write_captions',side_effect=captions):
+                self.assertTrue(prepare_pause(root,plan,{}))
+                self.assertTrue(prepare_pause(root,plan,{}))
+            with wave.open(str(root/'dialogue.wav'),'rb') as audio:
+                self.assertEqual(audio.getnframes(),420)
+                data=audio.readframes(420)
+            self.assertEqual(data[300:540],bytes(240))
+            self.assertEqual((root/'mix.wav').stat().st_size,44+len(original))
+            shifted=json.loads((root/'timing.json').read_text())
+            self.assertEqual(shifted['speech'][1]['start_frame'],27)
+            self.assertEqual(shifted['captions'][1]['start'],1.0)
+            self.assertIn('00:00:01,000', (root/'subtitles.srt').read_text())
+
+    def test_failed_visual_repair_can_keep_a_checked_source_cut(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            parent=root/('a'*32)
+            parent.mkdir()
+            (parent/'cut1.mp4').write_bytes(b'video')
+            (parent/'checks1.json').write_text('{}')
+            with patch.object(worker,'RUNS',root):
+                self.assertTrue(worker.checked_source_cut({'source':parent.name}))
+                (parent/'checks1.json').unlink()
+                self.assertFalse(worker.checked_source_cut({'source':parent.name}))
+
+    def test_visual_pause_qa_exempts_only_the_short_planned_hold(self):
+        from visual.quality import classify_visual_pauses
+        plan={'fps':30,'scenes':[{'frames':108},{'frames':174,'pauseAfterFrames':21},
+                                 {'frames':100}]}
+        audio={'silences':[(8.46,9.56),(12.0,13.7)]}
+        checked=classify_visual_pauses(audio,plan)
+        self.assertEqual(checked['intentional_visual_pauses'],[(8.46,9.56)])
+        self.assertEqual(checked['silences'],[(12.0,13.7)])
+
     def test_visual_repair_keeps_its_plan_after_an_audio_pickup(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)

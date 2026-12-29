@@ -896,6 +896,23 @@ test('a roll result can wait until the last comparison word finishes',()=>{
   assert.throws(()=>revise(crowded,[{shot:0,levelAfterWord:2}]),/readable level hold/);
 });
 
+test('a post-line pause gives a physical result time to move and hold',()=>{
+  const source=structuredClone(demo);
+  const scene=source.scenes[0];
+  scene.frames=153;
+  scene.diagram={type:'rotors',labels:['Watch the edge','Recovery'],flight:'gust',lowSide:'right',cue:0};
+  scene.words=[{text:'Watch',start:.1,end:.4},{text:'sideways.',start:4.3,end:5.1}];
+  const fixed=revise(source,[{shot:0,afterFlight:'roll',pauseFrames:24,
+    switchAfterWord:1,levelDelayFrames:12}]).scenes[0];
+  assert.equal(fixed.frames,177);
+  assert.equal(fixed.pauseAfterFrames,24);
+  assert.equal(fixed.diagram.cue,154);
+  assert.equal(fixed.diagram.levelCue,166);
+  assert.equal(rollMotion(fixed.diagram,166,fixed.frames).level,true);
+  assert.throws(()=>revise(source,[{shot:0,afterFlight:'roll',pauseFrames:12,
+    switchAfterWord:1,levelDelayFrames:12}]),/readable level hold/);
+});
+
 test('motor action precedes the visible body rise without early acceleration',()=>{
   const source=structuredClone(demo);
   const scene=source.scenes[0];

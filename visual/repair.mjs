@@ -12,7 +12,7 @@ export function revise(original, repairs) {
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
-    allowed.push('flight','afterFlight','switchWord','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
+    allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','posterClue','clueWord','posterObject','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
@@ -51,6 +51,14 @@ export function revise(original, repairs) {
       scene.invitation.hook=fix.invitation.hook;
     }
     if(fix.afterTitle)scene.afterTitle=fix.afterTitle;
+    if(fix.pauseFrames!==undefined){
+      const last=scene.words.at(-1);
+      if(!Number.isInteger(fix.pauseFrames)||fix.pauseFrames<12||fix.pauseFrames>24||scene.pauseAfterFrames||
+         !last||scene.frames-Math.ceil(last.end*30)>9)
+        throw Error('A post-line pause needs a shot that ends with narration and 12–24 added frames');
+      scene.pauseAfterFrames=fix.pauseFrames;
+      scene.frames+=fix.pauseFrames;
+    }
     const at=index=>{
       const word=scene.words[index];
       if(!Number.isInteger(index)||!word)throw Error('Invalid word index');
@@ -76,13 +84,19 @@ export function revise(original, repairs) {
       const {word,side,answerWord}=fix.challenge;
       diagram.challenge={frame:at(word),side,answer:at(answerWord)};
     }
-    if(fix.flight!==undefined||fix.afterFlight!==undefined||fix.switchWord!==undefined){
+    if(fix.flight!==undefined||fix.afterFlight!==undefined||fix.switchWord!==undefined||fix.switchAfterWord!==undefined){
       if(!['rotors','balance','lift'].includes(diagram?.type))throw Error('A flight repair needs a rotor diagram');
       if(fix.flight!==undefined)diagram.flight=fix.flight;
       if(fix.lowSide!==undefined)diagram.lowSide=fix.lowSide;
       if(fix.afterFlight===null)delete diagram.afterFlight;
       else if(fix.afterFlight!==undefined)diagram.afterFlight=fix.afterFlight;
       if(fix.switchWord!==undefined)diagram.cue=at(fix.switchWord);
+      if(fix.switchAfterWord!==undefined){
+        const word=scene.words[fix.switchAfterWord];
+        if(!Number.isInteger(fix.switchAfterWord)||!word||fix.switchAfterWord!==scene.words.length-1||!scene.pauseAfterFrames)
+          throw Error('A post-line switch needs the last spoken word and an inserted pause');
+        diagram.cue=Math.ceil(word.end*30)+1;
+      }
       if(diagram.flight&&diagram.labels.length===3)diagram.labels=diagram.labels.slice(1);
       if(fix.afterFlight!==undefined&&diagram.afterFlight!=='roll'){
         delete diagram.levelCue;
@@ -95,6 +109,14 @@ export function revise(original, repairs) {
       diagram.lowSide=fix.lowSide;
     }
     if(fix.levelWord!==undefined&&diagram?.afterFlight==='roll')diagram.levelCue=at(fix.levelWord);
+    if(fix.levelDelayFrames!==undefined){
+      if(diagram?.afterFlight!=='roll'||!Number.isInteger(fix.levelDelayFrames)||
+         fix.levelDelayFrames<6||fix.levelDelayFrames>24||!scene.pauseAfterFrames)
+        throw Error('A delayed level cue needs a roll and an inserted post-line pause');
+      diagram.levelCue=diagram.cue+fix.levelDelayFrames;
+      if(scene.frames-diagram.levelCue<9)
+        throw Error('No readable level hold after the delayed roll');
+    }
     if(fix.levelAfterWord!==undefined){
       if(diagram?.afterFlight!=='roll'||!Number.isInteger(fix.levelAfterWord)||!scene.words[fix.levelAfterWord])
         throw Error('A completed-word level cue needs a roll shot and a spoken word');

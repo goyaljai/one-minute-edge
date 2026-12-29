@@ -1,5 +1,5 @@
 from PIL import Image
-import subprocess, signal, threading, concurrent.futures, sys
+import subprocess, signal, threading, concurrent.futures, sys, re
 from jsonschema import validate as schema_check
 from studio import *
 from render import Film,check,validate,require,narrate,transcribe,load,command,pronunciations,review_frames,scene_timing
@@ -1477,6 +1477,9 @@ class Run:
             write(p/'visual-ready.json',{'approved':'automatic'})
         if not (p/'dialogue.wav').exists():
             shutil.copyfile(p/('master.wav' if (p/'master.wav').exists() else 'mix.wav'),p/'dialogue.wav')
+        if any(scene.get('pauseAfterFrames') for scene in read(p/'plan.json')['scenes']):
+            from visual.pacing import prepare_pause
+            prepare_pause(p,read(p/'plan.json'),read(p/'story.json'))
         # Leave time for the full render and its independent review when
         # a voice pickup has consumed most of the original budget.
         for mode in visual_render_modes(self.info,p,self.deadline-time.monotonic()):
@@ -1630,6 +1633,7 @@ class Run:
             request['flight']+=' For a controller-to-roll replay use actionWord at the first motor-correction word and switchWord at the later body-rise word. This keeps motors unhighlighted before the correction while preserving the causal delay. Level attitude alone does not verify matched motor speeds.'
             request['flight_repair']='When a finding identifies an unconfigured overhead rotor panel in a side-tilt test, repair the question shot with {flight:"tilt",lowSide:"left" or "right"}. For the answer shot where both motor sides increase equally, use {flight:"tilt",afterFlight:"boost",lowSide,switchWord} at the spoken boost. For a sensor measurement followed by a controller adjusting left-right motor speeds, keep the tilt visible during measurement and switch to roll at the adjustment word; do not use collective lift or retain the sensor label through motor correction. Do not propose comparison rows for a rotor diagram: that patch cannot change the rendered aircraft. A temporary gust arrow belongs only in a shot where wind is the active cause.'
             request['recovery']='Use levelWord only when afterFlight is roll; it marks the measured word where roll recovery finishes and must precede any next challenge. If changing afterFlight to motor or another state, omit levelWord and challenge. A challenge starts with no selected motors. Reveal the answer only after the viewer has time to consider it.'
+            request['post_line_pause']='If the spoken line holds a physical state through its LAST word but the review requires a visible result before the next line, use a short visual-only pause. On that shot propose {pauseFrames:21,afterFlight:"roll",switchAfterWord:lastWordIndex,levelDelayFrames:10}. The renderer inserts 0.7 seconds of silence into the narration and shifts all later captions and audio; it animates recovery for 10 frames and holds level for at least 9. Use this only when the shot ends with narration and the result is supported by the story. Do not switch during a word that says the prior state remains.'
             request['flight_reference']='Use reference:{kind:"horizon-drift",compareWord,horizonWord,levelWord} only when an existing balanced-to-flow drone shot explicitly compares its frame with the horizon and then says it levels before drifting. All three fields are zero-based spoken word indices ordered before switchWord. This mode shows a fixed horizon and a moving drone; never infer drift from narration words alone. Set reference:null to remove an incorrect reference.'
         request['decision']='For three timed steps with a condition followed by two mutually exclusive outcomes, set branch:true. Use stepLabels for the question and two possible answers. Use accents for the two outcomes, with matching colors for equivalent states. Preserve the original word timings unless a cue is wrong.'
         if plan['height']==1920:
@@ -1982,6 +1986,13 @@ def queue_priority(info):
     if info.get('source'): return 1
     return 2
 
+def checked_source_cut(info):
+    source=info.get('source')
+    if not isinstance(source,str) or not re.fullmatch(r'[a-f0-9]{32}',source): return False
+    parent=RUNS/source
+    return any((parent/f'cut{number}.mp4').is_file() and
+               (parent/f'checks{number}.json').is_file() for number in (1,2))
+
 def loop():
     with (DATA/'worker.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -2036,7 +2047,13 @@ def loop():
             except Exception as e:
                 if isinstance(e,(ValueError,subprocess.SubprocessError)) and resume_checkpoint(path):
                     continue
-                state(path,status='failed',message=f'{type(e).__name__}: {str(e)[:400]}')
+                info=read(path/'state.json')
+                if info.get('automatic_repair') and checked_source_cut(info):
+                    state(path,status='quality_blocked',stage='review',
+                          message='This repair could not finish. The last checked cut remains available on the episode page.',
+                          repair_error=f'{type(e).__name__}: {str(e)[:400]}')
+                else:
+                    state(path,status='failed',message=f'{type(e).__name__}: {str(e)[:400]}')
             finally:
                 stop.set()
                 thread.join()

@@ -286,6 +286,7 @@ const character=z.object({id:z.literal('bit'),guide:z.boolean().optional(),posit
 export const scene=z.object({
   type:z.enum(['establishing','presenter','explanation','detail','comparison','conclusion']),
   frames:z.number().int().positive().max(1800),
+  pauseAfterFrames:z.number().int().min(12).max(24).optional(),
   environment:z.enum(['studio','lab','stage','workspace']), reason:brief,
   backdrop:z.enum(Object.keys(backdrops)).optional(),
   camera:z.enum(['locked','push','pan']), title:brief,

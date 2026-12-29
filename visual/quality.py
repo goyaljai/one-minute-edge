@@ -15,6 +15,26 @@ def silent_intervals(samples):
     return [(round(a/50,2),round(b/50,2)) for a,b in zip(edges[::2],edges[1::2]) if b-a>=50]
 
 
+def classify_visual_pauses(audio_check, plan):
+    """Keep a deliberate short result hold visible in QA without masking longer dropouts."""
+    offset=0
+    allowed=[]
+    for scene in plan['scenes']:
+        offset+=scene['frames']
+        frames=scene.get('pauseAfterFrames',0)
+        if frames:
+            start=(offset-frames)/plan['fps']
+            end=offset/plan['fps']
+            allowed.append((start,end,frames/plan['fps']))
+    held=[gap for gap in audio_check['silences'] if any(
+        gap[0]>=start-.35 and gap[1]<=end+.35 and gap[1]-gap[0]<=duration+.7
+        for start,end,duration in allowed)]
+    if held:
+        audio_check['intentional_visual_pauses']=held
+        audio_check['silences']=[gap for gap in audio_check['silences'] if gap not in held]
+    return audio_check
+
+
 def soundtrack(movie):
     """Measure the published AAC track, including gaps introduced by muxing."""
     pcm=subprocess.check_output(['ffmpeg','-v','error','-xerror','-i',movie,'-vn','-ac','1','-ar','24000','-f','s16le','-'])
@@ -149,7 +169,7 @@ def inspect(folder, filename='final.mp4'):
                 '-frames:v','1','-vf','scale=480:854','-c:v','png','-f','image2pipe','-'])
             focus.paste(Image.open(io.BytesIO(shot)).convert('RGB'),((index%2)*480,(index//2)*854))
         focus.save(p/'focus.jpg',quality=94)
-    audio_check=soundtrack(movie)
+    audio_check=classify_visual_pauses(soundtrack(movie),plan)
     closing=plan['scenes'][-1]
     if closing.get('invitation',{}).get('simple') and closing.get('words'):
         final_start=(count-closing['frames'])/plan['fps']

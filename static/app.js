@@ -278,9 +278,10 @@ function render(j){
     const file=latest.files?.[key]||latest.files?.['cut1.mp4']
     if(file){
       const draft=latest.status==='quality_blocked'||latest.status==='failed'
-      panel='<div class="card player latest-version"><div class="tools"><h2>Latest version</h2><span class="tag">'+esc(statuses[latest.status]||latest.status)+'</span></div>'+
-        (draft?'<p>Review this draft before publishing.</p>':'')+
-        '<video playsinline controls preload="metadata" src="'+esc(file)+'"></video><div class="tools"><a href="'+esc(file)+'?download=1" download>Download latest MP4</a><a href="?run='+esc(latest.id)+'">Open version details</a></div></div>'+panel
+      const pending=latest.pending_status
+      panel='<div class="card player latest-version"><div class="tools"><h2>'+(pending?'Latest playable version':'Latest version')+'</h2><span class="tag">'+esc(statuses[latest.status]||latest.status)+'</span></div>'+
+        (pending?'<p>'+(pending==='failed'?'A newer repair could not render. This is the last playable draft.':'A newer repair is in progress. This version remains available.')+'</p>':draft?'<p>Review this draft before publishing.</p>':'')+
+        '<video playsinline controls preload="metadata" src="'+esc(file)+'"></video><div class="tools"><a href="'+esc(file)+'?download=1" download>Download this MP4</a><a href="?run='+esc(latest.id)+'">Open version details</a></div></div>'+panel
     }
   }
   $('#preview').innerHTML=panel
@@ -408,13 +409,19 @@ async function refresh(){
   try{
     const j=await request('api/jobs/'+id)
     if(j.latest_revision&&j.latest_revision!==j.id){
-      const latest=await request('api/jobs/'+j.latest_revision)
-      if(['approved','needs_visual_review','quality_blocked','failed'].includes(latest.status)&&
-          (latest.files?.['cut'+(latest.winner||1)+'.mp4']||latest.files?.['cut1.mp4'])){
-        j.latest_episode={id:latest.id,status:latest.status,winner:latest.winner,files:latest.files}
+      let latest=await request('api/jobs/'+j.latest_revision)
+      const pending=latest.status
+      for(let depth=0;depth<32&&latest.id!==j.id;depth++){
+        if(latest.files?.['cut'+(latest.winner||1)+'.mp4']||latest.files?.['cut1.mp4']){
+          j.latest_episode={id:latest.id,status:latest.status,winner:latest.winner,files:latest.files,
+            pending_status:latest.id===j.latest_revision?null:pending}
+          break
+        }
+        if(!latest.source||latest.source===latest.id)break
+        latest=await request('api/jobs/'+latest.source)
       }
     }
-    const latestKey=x=>x?.latest_episode?.id+'|'+x?.latest_episode?.status+'|'+Object.keys(x?.latest_episode?.files||{}).join(',')
+    const latestKey=x=>x?.latest_episode?.id+'|'+x?.latest_episode?.status+'|'+x?.latest_episode?.pending_status+'|'+Object.keys(x?.latest_episode?.files||{}).join(',')
     const sameLatest=latestKey(current)===latestKey(j)
     if(current?.revision_message&&j.revision_message&&current.latest_revision===j.latest_revision&&current.status===j.status&&sameLatest){
       // Updating a repair must not restart the viewer's draft playback.
