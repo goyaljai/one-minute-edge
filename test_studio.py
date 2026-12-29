@@ -1868,11 +1868,13 @@ class Portal(unittest.TestCase):
             'repair':'Show a source, action and result with a supported scene.'}]}
         self.assertFalse(worker.recover_silent_after_review(path,review))
         self.assertTrue(worker.recover_silent_after_review(path,review,
-            repair_error='Only a two-label flow without timed steps can become a comparison'))
+            repair_error='file:///opt/edge-studio/visual/repair.mjs:203\nError: Only a two-label flow without timed steps can become a comparison'))
         parent=studio.read(path/'state.json')
         child=studio.read(studio.RUNS/parent['remake']/'state.json')
         self.assertEqual(child['auto_repair_count'],1)
-        self.assertIn('scene contract',studio.read(studio.RUNS/child['id']/'packet.json')['review_notes'])
+        notes=studio.read(studio.RUNS/child['id']/'packet.json')['review_notes']
+        self.assertIn('Only a two-label flow',notes)
+        self.assertNotIn('file://',notes)
         self.assertFalse(worker.recover_silent_after_review(path,review,repair_error='same error'))
     def test_silent_story_remake_does_not_start_without_render_budget(self):
         self.client.set_cookie('studio','test-token')

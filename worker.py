@@ -1649,7 +1649,7 @@ class Run:
                     shutil.copyfile(p/'plan-repaired.json',p/'plan.json')
                     continue
                 except (Block,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
-                    repair_error=str(error).splitlines()[0][:250]
+                    repair_error=str(error)[:500]
                     write(p/'silent-visual-repair-error.json',{'error':str(error)[:500]})
             state(p,status='quality_blocked',stage='review',winner=version,
                   message='Silent draft available. Visual review found an issue; audio has not been reviewed.')
@@ -2642,8 +2642,11 @@ def recover_silent_after_review(path,review,repair_error=None):
     notes=' '.join(' '.join(str(item.get(key,'')) for key in ('evidence','repair'))
                    for item in findings if isinstance(item,dict)).strip()[:1100]
     if repair_error:
+        lines=str(repair_error).splitlines()
+        detail=next((line.removeprefix('Error: ').strip() for line in lines
+                     if line.startswith('Error: ')),lines[0] if lines else 'unsupported repair')
         notes=('Visual repair was rejected by the scene contract: '+
-               str(repair_error).splitlines()[0][:250]+'. Rebuild with supported scene fields. '+notes)[:1100]
+               detail[:250]+'. Rebuild with supported scene fields. '+notes)[:1100]
     if not notes:return False
     with locked():
         info=read(path/'state.json')
