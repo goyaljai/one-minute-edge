@@ -25,6 +25,7 @@ class Contracts(unittest.TestCase):
         small={'findings':[{'evidence':'The source article and sample result are too small at phone size.'}]}
         self.assertTrue(worker.needs_large_text_views(small))
         self.assertTrue(worker.needs_large_text_views({'findings':[{'evidence':'The article and sample bullet use very small type.'}]}))
+        self.assertTrue(worker.needs_large_text_views({'findings':[{'evidence':'The source and sample result sit in narrow cards; the type is 8 px high.'}]}))
         self.assertFalse(worker.has_large_text_views({'scenes':[{'artifact':{'view':'pair'}}]}))
         self.assertTrue(worker.has_large_text_views({'scenes':[{'artifact':{'view':'source'}},
                                                                {'artifact':{'view':'result'}}]}))

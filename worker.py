@@ -71,7 +71,7 @@ def needs_large_text_views(review):
     if not isinstance(findings,list): return False
     report=' '.join(str(item.get(key,'')) for item in findings if isinstance(item,dict)
                     for key in ('evidence','repair')).lower()
-    return bool(re.search(r'phone.size|\bsmall\b|tiny|unreadable|hard to read|cannot be read',report) and
+    return bool(re.search(r'phone.size|\bsmall\b|tiny|narrow cards|\b(?:[0-9]|1[01])\s*px\b|unreadable|hard to read|cannot be read',report) and
                 re.search(r'\b(?:source|input|article|excerpt)\b',report) and
                 re.search(r'\b(?:sample|result|output|bullet)\b',report))
 
