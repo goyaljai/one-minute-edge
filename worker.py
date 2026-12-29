@@ -193,6 +193,14 @@ def artist_blockers(handoff):
         return ['Artist did not confirm that the shot list is ready to render.']
     return result
 
+def unstaged_core_shots(shots):
+    """Find a core demonstration that the renderer would reduce to label cards."""
+    if len(shots)<5:return []
+    interior=[i for i in range(1,len(shots)-1) if shots[i].get('prop')!='none']
+    if len(interior)<3 or any(shots[i].get('scene') for i in interior):return []
+    center=len(shots)//2
+    return [i for i in (center-1,center,center+1) if i in interior]
+
 def keep_unflagged_shots(prior,revised,blockers):
     """A targeted art repair cannot silently redesign unrelated scenes."""
     flagged={int(match) for item in blockers for match in
@@ -621,6 +629,9 @@ class Run:
             role='artist' if attempt==0 else f'artist-after-repair-{attempt}'
             handoff=self.agent(role,{'request':'Check this complete director shot list against the available rig and props. Return the ordered props and specific fixable blockers, if any. Do not demand a rendered film before rendering.','shots':shots,'timed_words':[b['words'] for b in timed]})
             blockers=artist_blockers(handoff)
+            if not blockers:
+                blockers=[f'Shot {index}: The core explanation has no scene action and would render as repeated label cards. Repair: add a supported scene mode with an observable input, action or changed result, tied to the spoken words.'
+                          for index in unstaged_core_shots(shots)]
             if not blockers and handoff.get('render_ready') is not False:
                 require(len(handoff.get('props',[]))==len(timed),'Missing artist props')
                 c['artist']=handoff
@@ -628,7 +639,7 @@ class Run:
             if attempt==2:
                 raise Block('Artist scene repair did not clear: '+'; '.join(blockers)[:520])
             repair=self.agent(f'director-artist-repair-{attempt+1}',{
-                'request':'Resolve the artist blockers using the supported scene controls. Return the complete repaired shots array.',
+                'request':'Resolve the artist blockers using supported scene controls. For a transformation, carry one artifact through input, action and resulting output. Set actual scene fields and measured word cues; camera prose alone does not render. Preserve unrelated shots, verified claims and narration. Return the complete repaired shots array.',
                 'shots':shots,'blockers':blockers,'timed_words':[b['words'] for b in timed]})
             revised=repair.get('shots')
             require(isinstance(revised,list) and len(revised)==len(timed),'Incomplete artist scene repair')

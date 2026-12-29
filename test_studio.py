@@ -5,6 +5,13 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_unstaged_core_demonstration_is_sent_back_to_director(self):
+        shots=[{'prop':'phone'} for _ in range(8)]
+        self.assertEqual(worker.unstaged_core_shots(shots),[3,4,5])
+        shots[4]['scene']={'mode':'single','rows':['Input','Output']}
+        self.assertEqual(worker.unstaged_core_shots(shots),[])
+        self.assertEqual(worker.unstaged_core_shots([{'prop':'phone'} for _ in range(4)]),[])
+
     def test_explicit_video_duration_is_distinct_from_topic_numbers(self):
         self.assertEqual(worker.requested_duration_window('Create a 45–50 second video about 166 runs'),(45,50))
         self.assertEqual(worker.requested_duration_window('Make a 30 to 45 sec explainer'),(30,45))
