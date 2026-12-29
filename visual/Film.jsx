@@ -182,10 +182,10 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const openingEvidence=poster&&scene.posterObject==='phone'&&scene.posterClue?.kind==='contrast';
   const carry=Boolean(editorial&&portrait&&carryPoster?.posterClue?.kind==='contrast'&&carryPoster.posterObject==='phone');
   const firstStep=scene.diagram?.steps?.[0]?.frame;
-  const carryEnd=carry?(Number.isInteger(firstStep)?Math.min(48,Math.max(18,firstStep-12)):40):0;
+  const carryEnd=carry?(Number.isInteger(firstStep)?Math.min(scene.frames-10,Math.max(18,firstStep)):Math.min(40,scene.frames-10)):0;
   const carryPull=carry?ease(f,0,13):0;
-  const carryLeave=carry?ease(f,Math.max(0,carryEnd-10),carryEnd):1;
-  const diagramEntrance=carry?ease(f,carryEnd,carryEnd+8):1;
+  const carryLeave=carry?(f>=carryEnd?1:0):1;
+  const diagramEntrance=carry?(f>=carryEnd?1:0):1;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
@@ -233,7 +233,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial} traceEvidence={traceEvidence}/></div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
-    {scene.character&&<div style={{opacity:carry?ease(f,Math.max(0,carryEnd-22),carryEnd):1}}>
+    {scene.character&&<div style={{opacity:carry?ease(f,carryEnd,carryEnd+8):1}}>
       <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>
     </div>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
