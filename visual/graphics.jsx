@@ -259,7 +259,7 @@ function ComparisonText({row,icon,dark=false}){
   </g>;
 }
 
-function EvidenceBoard({surface,rows,initialRows,accents,editorial}){
+function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,active,disabled,hits=[],frame=0}){
   const metrics=surface==='metrics'&&measurementRows(rows);
   if(metrics)return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
@@ -291,34 +291,45 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial}){
       const displayRow=deviceDisplayRow(row);
       const [primary,...details]=displayRow.split('\n');
       const layered=details.length>0;
+      const identified=!layered&&primary.match(/^([^:]{1,16}):\s+(.+)$/u);
       const parts=row.split(/\s+•\s+/u);
       const context=parts.length>1?parts[0]:null;
       const outcome=parts.length>1?parts.slice(1).join(' • '):row;
       const lines=outcome.split(/,\s*/u).flatMap(line=>splitLabel(line,18));
       const size=Math.min(context?41:34,context?390/Math.max(...lines.map(line=>line.length)):248/Math.max(...lines.map(line=>line.length))*1.45,context?82/lines.length:90/lines.length);
-      const main=splitLabel(primary,10);
+      const main=splitLabel(identified?identified[2]:primary,identified?12:10);
       const detail=splitLabel(details.join(' ').trim(),18);
-      const mainSize=Math.min(52,225/(.65*Math.max(...main.map(line=>line.length))),80/main.length);
+      const mainSize=Math.min(52,230/(.57*Math.max(...main.map(line=>line.length))),88/main.length);
       const detailSize=Math.min(30,230/(.56*Math.max(...detail.map(line=>line.length))),60/detail.length);
       return <g key={i}>
-        <rect x={x+4} y="23" width="288" height="373" rx="37" fill="#183E43" opacity=".18"/>
-        <rect x={x} y="18" width="288" height="373" rx="37" fill="#173D35"/>
-        <rect x={x+11} y="29" width="266" height="349" rx="27" fill="#FFFDF7"/>
+        <rect x={x+4} y="23" width="288" height="315" rx="37" fill="#183E43" opacity=".18"/>
+        <rect x={x} y="18" width="288" height="315" rx="37" fill="#173D35"/>
+        <rect x={x+11} y="29" width="266" height="293" rx="27" fill="#FFFDF7"/>
         <rect x={x+98} y="39" width="92" height="10" rx="5" fill="#173D35"/>
         <circle cx={x+32} cy="72" r="7" fill={color}/>
         <path d={`M${x+52} 72h150`} stroke="#B7CBC2" strokeWidth="5" strokeLinecap="round"/>
-        <rect x={x+30} y="112" width="228" height="184" rx="20" fill={color} opacity=".58"/>
-        <path d={`M${x+30} 316h228`} stroke="#C5D5CF" strokeWidth="4"/>
-        {layered?<>
+        <rect x={x+30} y="126" width="228" height="158" rx="20" fill={color} opacity=".58"/>
+        <path d={`M${x+30} 299h228`} stroke="#C5D5CF" strokeWidth="4"/>
+        {identified?<>
+          <text {...label} x={x+144} y="109" fontSize="30" fill="#326057">{identified[1]}</text>
+          {main.map((line,k)=><text key={'value-'+k} {...label} x={x+144} y={216+mainSize*(k-(main.length-1)/2)*1.12} fontSize={mainSize}>{line}</text>)}
+        </>:layered?<>
           {main.map((line,k)=><text key={'main-'+k} {...label} x={x+144} y={180+mainSize*(k-(main.length-1)/2)*1.12} fontSize={mainSize}>{line}</text>)}
-          {detail.map((line,k)=><text key={'detail-'+k} {...label} x={x+144} y={259+detailSize*(k-(detail.length-1)/2)*1.12} fontSize={detailSize} fill="#326057">{line}</text>)}
+          {detail.map((line,k)=><text key={'detail-'+k} {...label} x={x+144} y={263+detailSize*(k-(detail.length-1)/2)*1.12} fontSize={detailSize} fill="#326057">{line}</text>)}
         </>:<>
           {context&&<text {...label} x={x+144} y="154" fontSize={Math.min(30,390/context.length)} fill="#326057">{context}</text>}
           {lines.map((line,k)=><text key={k} {...label} x={x+144} y={(context?226:204)+size*(k-(lines.length-1)/2)*1.17} fontSize={size}>{line}</text>)}
         </>}
-        <rect x={x+75} y="338" width="138" height="17" rx="8" fill={color}/>
+        <rect x={x+75} y="306" width="138" height="8" rx="4" fill={color}/>
       </g>;
     })}
+    {control&&<g>
+      <rect x="126" y="344" width="508" height="69" rx="21" fill="#FFFDF7" opacity=".94"/>
+      <rect x="232" y={active?356:351} width="296" height="55" rx="16" fill={disabled?'#D3DADF':active?'#F5A77E':'#1B6252'}/>
+      <text {...label} x="380" y={active?392:387} fontSize={Math.min(30,480/control.length)}
+        fill={disabled?'#354655':active?ink:paper}>{control}</text>
+      {active&&<circle cx="501" cy="379" r={10+3*(frame-hits.at(-1))} fill="none" stroke={ink} strokeWidth="3"/>}
+    </g>}
   </svg>;
   if(surface==='blueprint')return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <defs><pattern id="blueprint-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#5F91A2" strokeWidth="1" opacity=".28"/></pattern></defs>
@@ -389,10 +400,11 @@ export function ComparisonBoard({diagram,editorial=false}){
   const rows=state?.rows??(diagram.before&&f<diagram.beforeCue?diagram.before:settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels);
   const accents=state?.accents??comparisonAccents(diagram,f);
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
-  if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}/>;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const disabled=controlIsDisabled(diagram,f);
   const active=hits.length>0&&f-hits.at(-1)<7;
+  if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}
+    control={diagram.control} active={active} disabled={disabled} hits={hits} frame={f}/>;
   const top=diagram.icon||diagram.route?114:24;
   const height=((diagram.control?306:401)-top)/rows.length;
   const dense=comparisonTooDense(diagram);

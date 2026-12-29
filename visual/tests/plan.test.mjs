@@ -348,6 +348,23 @@ test('repeated icon cards gain an evidence surface without changing controlled o
   assert.equal(result.scenes[2].diagram.icon,'phone');
   assert.equal(input.scenes[0].diagram.icon,'phone');
 });
+test('repeated controlled app comparisons gain a device surface without changing the source plan',()=>{
+  const input=structuredClone(demo);
+  Object.assign(input,{width:1080,height:1920,reelStyle:'editorial'});
+  for(const [index,shot] of input.scenes.entries()){
+    shot.type='comparison';
+    shot.title=index===0?'Save in task app':index===2?'Restart task app':'Compare results';
+    shot.diagram={type:'comparison',labels:['List: task saved','SQLite: task saved'],control:index===2?'Restart & reload':'Save in both',presses:[12]};
+  }
+  const result=diversifyEvidenceSurfaces(input);
+  assert.equal(result.scenes[0].diagram.surface,'device');
+  assert.equal(result.scenes[0].diagram.control,'Save in both');
+  assert.equal(result.scenes[1].diagram.surface,undefined);
+  assert.equal(result.scenes[2].diagram.surface,'device');
+  assert.equal(result.scenes[2].diagram.control,'Restart & reload');
+  assert.equal(input.scenes[0].diagram.surface,undefined);
+  assert.equal(diversifyEvidenceSurfaces({...input,reelStyle:undefined}).scenes[0].diagram.surface,undefined);
+});
 test('a timed process can show its prior state before the first spoken step',()=>{
   const beat={text:'Check the request, then result',screen:'One request',label:'Request',prop:'steps',
     start_frame:0,end_frame:90,fps:30,camera_mode:'insert',

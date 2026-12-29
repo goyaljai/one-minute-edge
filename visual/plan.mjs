@@ -124,7 +124,7 @@ export function diversifyEvidenceSurfaces(input){
   if(result.height!==1920||!result.reelStyle)return result;
   const comparisons=result.scenes.filter(shot=>shot.diagram?.type==='comparison');
   const eligible=result.scenes.filter(shot=>shot.diagram?.type==='comparison'&&shot.diagram.labels.length===2&&
-    !shot.diagram.control&&!shot.diagram.route);
+    !shot.diagram.route);
   if(comparisons.length<3||!eligible.length)return result;
   const terms={
     document:['resume','bullet','portfolio','claim','report'],
@@ -142,6 +142,13 @@ export function diversifyEvidenceSurfaces(input){
       continue;
     }
     if(index-lastStyled<2)continue;
+    if(d.control){
+      const words=new Set((shot.title+' '+d.labels.join(' ')+' '+d.control).toLowerCase().match(/[a-z]+/g)??[]);
+      if(['app','task','tracker','browser','phone','screen','mobile','checkout','order','list'].some(word=>words.has(word))){
+        d.surface='device';delete d.icon;lastStyled=index;
+      }
+      continue;
+    }
     const comparedStates=[d.labels,d.before,d.after,d.final].filter(Boolean);
     if(comparedStates.every(rows=>measurementRows(rows))){
       d.surface='metrics';delete d.icon;lastStyled=index;continue;
@@ -310,7 +317,7 @@ export const scene=z.object({
   if((s.invitation?.cue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Invitation outside scene'});
   if(s.diagram?.surface){
     const comparison=s.diagram.type==='comparison'&&s.diagram.labels.length===2&&
-      !s.diagram.route&&!s.diagram.control&&!s.diagram.icon;
+      !s.diagram.route&&!s.diagram.icon&&(!s.diagram.control||s.diagram.surface==='device');
     const process=s.diagram.type==='flow'&&s.diagram.steps?.length>=2&&!s.diagram.branch&&
       ['console','document','blueprint'].includes(s.diagram.surface);
     if(!comparison&&!process)ctx.addIssue({code:'custom',message:'A custom surface needs two plain comparison rows or a supported timed process'});
