@@ -16,6 +16,8 @@ test('a visual repair can make one device readable without changing its rows',()
   assert.equal(source.scenes[0].diagram.layout,'pair');
   const diagnostic=revise(source,[{shot:0,surface:'diagnostic'}]);
   assert.equal(diagnostic.scenes[0].diagram.surface,'diagnostic');
+  source.scenes[0].diagram.control='Check';
+  assert.equal(revise(source,[{shot:0,surface:'diagnostic',layout:'stack'}]).scenes[0].diagram.surface,'device');
 });
 
 test('flight can show the gyro label after the gust and motor action before recovery',()=>{
@@ -101,6 +103,10 @@ test('a contrast poster keeps its meaning while older poster clues remain valid'
   assert.equal(contrast.scenes[0].posterClue.before,clue.before);
   const spoken=revise(input,[{shot:0,posterClue:clue,clueWord:3}]);
   assert.equal(spoken.scenes[0].posterClue.cue,Math.round(input.scenes[0].words[3].start*30));
+  const retained=revise(contrast,[{shot:0,posterClue:{before:'Test a summary offline',after:'Summary stalled',kind:'sequence'}}]);
+  assert.equal(retained.scenes[0].posterClue.cue,contrast.scenes[0].posterClue.cue);
+  assert.equal(retained.scenes[0].posterClue.before,'Test a summary offline');
+  assert.throws(()=>revise(input,[{shot:0,posterClue:{before:'Test a summary offline',after:'Summary stalled'}}]));
   const legacy=revise(input,[{shot:0,posterClue:{before:clue.before,after:clue.after},clueWord:0}]);
   assert.equal(legacy.scenes[0].posterClue.kind,undefined);
   assert.throws(()=>revise(input,[{shot:0,posterClue:{...clue,kind:'guess'},clueWord:0}]));

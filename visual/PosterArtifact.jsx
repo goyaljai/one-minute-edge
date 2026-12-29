@@ -133,7 +133,7 @@ export function PosterArtifact({backdrop,object:requestedObject,clue,holdFrame,s
   const tag=(copy,active)=>({width:object==='phone'?470:360,boxSizing:'border-box',
     padding:'14px 22px',borderRadius:18,
     fontFamily:'Nunito, Arial, sans-serif',fontWeight:900,
-    fontSize:object==='phone'?(copy.length>15?40:45):copy.length>12?30:40,
+    fontSize:Math.min(object==='phone'?45:40,Math.floor(((object==='phone'?470:360)-44)/(.57*Math.max(1,copy.length)))),
     lineHeight:1.04,letterSpacing:'-.02em',textAlign:'center',whiteSpace:'nowrap',
     color:active?'#602b20':'#173D35',background:active?'#F5A77E':'#FFFDF7',
     border:'2px solid '+(active?'#ffd0b3':'#a6d0c7'),boxShadow:'0 10px 22px #06141f77, inset 0 2px 0 #ffffffaa'});

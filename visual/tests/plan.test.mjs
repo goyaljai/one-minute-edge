@@ -718,7 +718,7 @@ test('controls and outcomes follow measured word times in the new format',()=>{
   assert.equal(scene.title,'Why did the file save twice?');
   assert.equal(scene.afterTitle,'Only one copy');
   const result=scene.diagram;
-  assert.throws(()=>revise(fromStoryboard([beat]),[{shot:0,surface:'metrics'}]),/plain comparison/);
+  assert.equal(revise(fromStoryboard([beat]),[{shot:0,surface:'metrics'}]).scenes[0].diagram.surface,'device');
   const plain=fromStoryboard([{...beat,scene:{...beat.scene,control:undefined,pulse_words:[]}}]);
   const chart=revise(plain,[{shot:0,surface:'metrics'}]);
   assert.equal(chart.scenes[0].diagram.icon,undefined);

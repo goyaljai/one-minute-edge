@@ -93,15 +93,17 @@ def has_delayed_artifact_result(plan):
                for scene in plan.get('scenes',[]))
 
 def has_visible_interactive_controls(plan):
-    """Allow a passive control only while a timed output is still pending."""
+    """Keep a measured press visible before a later output close-up."""
     for scene in plan.get('scenes',[]):
         artifact=scene.get('artifact') or {}
         diagram=scene.get('diagram') or {}
-        if artifact and diagram.get('control') and not (
-            artifact.get('phase')=='output' and isinstance(artifact.get('revealCue'),int)
-            and artifact['revealCue']>0 and diagram.get('controlDisabled') is True
-            and not diagram.get('presses')):
-            return False
+        if artifact and diagram.get('control'):
+            cue=artifact.get('revealCue')
+            presses=diagram.get('presses') or []
+            if (artifact.get('phase')!='output' or type(cue)!=int or cue<=0 or
+                    not (presses and all(type(press)==int and 0<=press<cue for press in presses) or
+                         not presses and diagram.get('controlDisabled') is True)):
+                return False
     return True
 
 def needs_large_text_views(review):
@@ -2268,7 +2270,7 @@ class Run:
                 for index,shot in enumerate(revised.get('scenes',[])):
                     diagram=shot.get('diagram') or {}
                     if shot.get('artifact') and diagram.get('control') and not has_visible_interactive_controls({'scenes':[shot]}):
-                        advice=('use artifact:null to preserve its measured press' if diagram.get('presses') else
+                        advice=('set output revealCue after its last measured press, or move the artifact' if diagram.get('presses') else
                                 'use control:null to remove this idle control, or move the artifact')
                         missing.append(f'Shot {index} hides control {diagram["control"]!r}; {advice}')
                 warning='; '.join(missing) or 'Keep all supported source, timing, readability and control evidence.'

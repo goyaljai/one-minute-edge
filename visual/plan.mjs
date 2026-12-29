@@ -388,7 +388,7 @@ export const scene=z.object({
   discovery:z.boolean().optional(),
   openingPlate:z.boolean().optional(),
   posterObject:z.enum(['quad','phone','chip','folder','book','box','target']).optional(),
-  posterClue:z.object({before:brief.max(18),after:brief.max(18),cue:z.number().int().nonnegative(),
+  posterClue:z.object({before:brief.max(24),after:brief.max(24),cue:z.number().int().nonnegative(),
     kind:z.enum(['contrast','sequence']).optional()}).optional(),
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
@@ -453,6 +453,9 @@ export const scene=z.object({
     ctx.addIssue({code:'custom',message:'Card states need two rows and ascending spoken cues'});
   if(s.posterClue&&(!s.openingPlate||s.posterClue.cue>=s.frames||s.posterClue.before===s.posterClue.after))
     ctx.addIssue({code:'custom',message:'A poster clue needs two distinct states inside the opening shot'});
+  if(s.posterClue&&s.posterObject!=='phone'&&
+      [s.posterClue.before,s.posterClue.after].some(value=>value.length>18))
+    ctx.addIssue({code:'custom',message:'Non-phone poster labels must fit in 18 characters'});
   if(s.diagram?.final&&(s.diagram.finalCue===undefined||s.diagram.finalCue<=(s.diagram.cue??0)))ctx.addIssue({code:'custom',message:'Final state precedes the action'});
   const route=s.diagram?.route;
   if(s.diagram?.controlDisabled&&(!s.diagram.control||s.diagram.presses?.length))

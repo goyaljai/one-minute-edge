@@ -36,19 +36,23 @@ export function revise(original, repairs) {
       scene.posterObject=fix.posterObject;
     }
     if(fix.posterClue!==undefined||fix.clueWord!==undefined){
-      const clueKeys=Object.keys(fix.posterClue??{}).sort().join(',');
-      if(fix.shot!==0||!scene.openingPlate||!fix.posterClue||!Number.isInteger(fix.clueWord)||
+      const clue=fix.posterClue??scene.posterClue;
+      const clueKeys=Object.keys(clue??{}).filter(key=>key!=='cue').sort().join(',');
+      const cue=Number.isInteger(fix.clueWord)?Math.round((scene.words[fix.clueWord]?.start??-1)*30):
+        scene.posterClue?.cue;
+      if(fix.shot!==0||!scene.openingPlate||!clue||
+        (fix.clueWord!==undefined&&!Number.isInteger(fix.clueWord))||!Number.isInteger(cue)||cue<0||
         !['after,before','after,before,kind'].includes(clueKeys)||
-        (fix.posterClue.kind!==undefined&&!['contrast','sequence'].includes(fix.posterClue.kind)))
-        throw Error('A poster clue needs two short states and one spoken opening word');
-      if([fix.posterClue.before,fix.posterClue.after].some(value=>typeof value!=='string'||/[\r\n]/.test(value)))
+        (clue.kind!==undefined&&!['contrast','sequence'].includes(clue.kind)))
+        throw Error('A poster clue needs two short states and a spoken opening word, or may retain its existing cue');
+      if([clue.before,clue.after].some(value=>typeof value!=='string'||/[\r\n]/.test(value)))
         throw Error('Poster clue states must be separate single-line labels');
       const evidence=[scene.title,...original.scenes.flatMap(shot=>shot.words.map(word=>word.text))].join(' ');
-      const numbers=String(fix.posterClue.before+' '+fix.posterClue.after).match(/\d+(?:[.,]\d+)*/g)??[];
+      const numbers=String(clue.before+' '+clue.after).match(/\d+(?:[.,]\d+)*/g)??[];
       const supported=new Set(evidence.match(/\d+(?:[.,]\d+)*/g)??[]);
       if(numbers.some(number=>!supported.has(number)))throw Error('Poster clue introduces an unsupported number');
-      scene.posterClue={...fix.posterClue,cue:Math.min(scene.frames-1,Math.round((scene.words[fix.clueWord]?.start??-1)*30))};
-      if(scene.posterClue.cue<0)throw Error('Invalid poster clue word');
+      scene.posterClue={before:clue.before,after:clue.after,
+        ...(clue.kind?{kind:clue.kind}:{}),cue:Math.min(scene.frames-1,cue)};
     }
     if(fix.invitation!==undefined){
       if(!scene.invitation||!fix.invitation||Object.keys(fix.invitation).length!==1||!fix.invitation.hook?.trim())
@@ -220,11 +224,12 @@ export function revise(original, repairs) {
       diagram.accents=fix.stepAccents.slice(1);
     }
     if(fix.surface!==undefined){
+      const surface=diagram?.control&&fix.surface!=='device'?'device':fix.surface;
       const process=diagram?.type==='flow'&&diagram.steps?.length>=2&&!diagram.branch&&
-        ['console','document','blueprint'].includes(fix.surface);
+        ['console','document','blueprint'].includes(surface);
       if(diagram?.type!=='comparison'&&!process)throw Error('Surface needs a comparison or timed process');
-      if(diagram.icon&&fix.surface)delete diagram.icon;
-      diagram.surface=fix.surface;
+      if(diagram.icon&&surface)delete diagram.icon;
+      diagram.surface=surface;
     }
     if(fix.stepWords!==undefined){
       if(!diagram?.steps||!Array.isArray(fix.stepWords)||fix.stepWords.length!==diagram.steps.length)

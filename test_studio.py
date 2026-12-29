@@ -40,6 +40,8 @@ class Contracts(unittest.TestCase):
         self.assertTrue(worker.has_delayed_artifact_result({'scenes':[{'artifact':{'phase':'output','revealCue':49}}]}))
         self.assertFalse(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'control':'Send'}}]}))
         self.assertTrue(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A','phase':'output','revealCue':64},'diagram':{'control':'Summarize','controlDisabled':True,'presses':[]}}]}))
+        self.assertTrue(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A','phase':'output','revealCue':64},'diagram':{'control':'Summarize','presses':[15]}}]}))
+        self.assertFalse(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A','phase':'output','revealCue':64},'diagram':{'control':'Summarize','presses':[64]}}]}))
         self.assertTrue(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'labels':['Input','Output']}}]}))
         small={'findings':[{'evidence':'The source article and sample result are too small at phone size.'}]}
         self.assertTrue(worker.needs_large_text_views(small))
