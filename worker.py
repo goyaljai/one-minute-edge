@@ -1483,11 +1483,6 @@ class Run:
     def render_editorial(self):
         """Opt-in Remotion composition using the recorded narration and timed storyboard."""
         p=self.path
-        if (p/'visual-feedback.json').is_file() and (p/'timing.json').is_file():
-            # A visual revision keeps its recorded words but may need a newer
-            # display-token rule. Rebuild captions before adapting the scene.
-            from media import write_captions
-            write_captions(p,read(p/'story.json'))
         # A remake has a source link but starts from a new script, unlike a visual revision.
         fresh=fresh_visual_plan(self.info,self.packet,p)
         if (p/'draft.json').exists() and read(p/'draft.json').get('recheck'):fresh=True
@@ -1512,6 +1507,10 @@ class Run:
                     (p/name).unlink(missing_ok=True)
         self.stage('artist','Selecting environments and composing the visual plan')
         if not (p/'plan.json').exists() or not (p/'visual-ready.json').exists():
+            # Rebuild unshifted cues from the recorded words. The adapter then
+            # applies every planned pause before assigning cues to scenes.
+            from media import write_captions
+            write_captions(p,read(p/'story.json'))
             subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet['visual']],input=(p/'visual-overrides.json').read_bytes(),
                            cwd=ROOT,check=True,timeout=25)
             if self.info.get('restage'):

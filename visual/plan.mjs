@@ -692,11 +692,33 @@ export function attachCaptions(input,cues){
     const end=offset/30;
     const local=word=>({text:word.text,start:Math.max(0,word.start-start),end:Math.min(end,word.end)-start,
       ...(word.literal?{literal:true}:{})});
-    const captions=cues.filter(c=>c.start>=start-.001&&c.start<end&&c.end<=end+.001&&c.words?.length)
-      .map(c=>({...local(c),words:c.words.map(local)}));
-    return captions.length?{...scene,captions}:scene;
+    const captions=cues.flatMap(c=>{
+      const words=c.words?.filter(w=>w.start>=start-.001&&w.start<end-.001&&w.end>start)??[];
+      if(!words.length)return [];
+      const first=Math.max(start,c.start,words[0].start);
+      const last=Math.min(end,c.end);
+      if(last<=first)return [];
+      return [{start:first-start,end:last-start,words:words.map(local)}];
+    });
+    const {captions:oldCaptions,...clean}=scene;
+    return captions.length?{...clean,captions}:clean;
   });
   return plan.parse({...input,scenes});
+}
+
+export function shiftCuesForPauses(input,cues){
+  let originalEnd=0;
+  const events=[];
+  for(const scene of input.scenes){
+    const added=scene.pauseAfterFrames??0;
+    originalEnd+=scene.frames-added;
+    if(added)events.push([originalEnd/30,added/30]);
+  }
+  if(!events.length)return cues;
+  const shift=(seconds,end=false)=>seconds+events.reduce((total,[point,added])=>
+    total+((end?seconds>point+1e-6:seconds>=point-1e-6)?added:0),0);
+  return cues.map(c=>({...c,start:shift(c.start),end:shift(c.end,true),
+    words:c.words?.map(w=>({...w,start:shift(w.start),end:shift(w.end,true)}))}));
 }
 
 export function directEmphasis(scene,beat,rate){

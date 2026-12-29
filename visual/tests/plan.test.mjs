@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
 test('poster clues retain measured word cues even when the title previews the answer',()=>{
   const source=structuredClone(demo);
   source.width=1080;source.height=1920;
@@ -827,6 +827,34 @@ test('approved caption groups stay together in scene-local time',()=>{
   assert.equal(result.scenes[0].captions,undefined);
   assert.equal(result.scenes[1].captions[0].words.length,2);
   assert.equal(result.scenes[1].captions[0].start,.5);
+});
+test('a visual pause keeps the next spoken caption at the next scene start',()=>{
+  const source={...demo,scenes:[structuredClone(demo.scenes[0]),structuredClone(demo.scenes[1])]};
+  const boundary=source.scenes[0].frames/30;
+  source.scenes[0].frames+=12;
+  source.scenes[0].pauseAfterFrames=12;
+  source.scenes[1].captions=[{start:.1,end:.4,words:[{text:'stale',start:.1,end:.4}]}];
+  const cues=[
+    {start:boundary-.4,end:boundary,words:[{text:'Before',start:boundary-.4,end:boundary}]},
+    {start:boundary+.02,end:boundary+.6,words:[{text:'After',start:boundary+.02,end:boundary+.6}]},
+  ];
+  const aligned=attachCaptions(source,shiftCuesForPauses(source,cues));
+  assert.deepEqual(aligned.scenes[0].captions.map(c=>c.words[0].text),['Before']);
+  assert.deepEqual(aligned.scenes[1].captions.map(c=>c.words[0].text),['After']);
+  assert.ok(Math.abs(aligned.scenes[1].captions[0].start-.02)<.001);
+  assert.equal(aligned.scenes[0].captions[0].end,boundary);
+});
+test('a caption crossing a scene cut retains words on both sides',()=>{
+  const source={...demo,scenes:[structuredClone(demo.scenes[0]),structuredClone(demo.scenes[1])]};
+  const boundary=source.scenes[0].frames/30;
+  const cues=[{start:boundary-.2,end:boundary+.5,words:[
+    {text:'First',start:boundary-.2,end:boundary-.01},
+    {text:'Second',start:boundary+.01,end:boundary+.5},
+  ]}];
+  const aligned=attachCaptions(source,cues);
+  assert.equal(aligned.scenes[0].captions[0].words[0].text,'First');
+  assert.equal(aligned.scenes[1].captions[0].words[0].text,'Second');
+  assert.ok(aligned.scenes[1].captions[0].start>=0);
 });
 test('simultaneous records read as a comparison from frame zero, even on one prop',()=>{
   const beat={screen:'Same request',label:'Load',text:'Try again',prop:'phone',camera_mode:'insert',

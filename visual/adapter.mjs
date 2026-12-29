@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,shiftCuesForPauses,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
 import {selectedMascot} from './mascot-policy.mjs';
 
 const folder=resolve(process.argv[2]);
@@ -122,5 +122,6 @@ for(const scene of directed.scenes){
 const timing=resolve(folder,'timing.json');
 const cues=existsSync(timing)?JSON.parse(readFileSync(timing)).subtitle_cues:undefined;
 directed=holdPreviewOutcome(pacePosterClue(directed));
-const captioned=cues?.length?attachCaptions(directed,cues):plan.parse(directed);
-writeFileSync(path,JSON.stringify(holdLateFlowOutcome(captioned),null,2));
+directed=holdLateFlowOutcome(directed);
+const captioned=cues?.length?attachCaptions(directed,shiftCuesForPauses(directed,cues)):plan.parse(directed);
+writeFileSync(path,JSON.stringify(captioned,null,2));
