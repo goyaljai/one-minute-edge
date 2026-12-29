@@ -15,7 +15,7 @@ function lines(text,width){
 
 // One approved source remains the same object while the film changes from
 // input to processing to sample output. Every movement uses Remotion frames.
-export function TextArtifact({artifact}){
+export function TextArtifact({artifact,v2=false}){
   const frame=useCurrentFrame();
   const phase=artifact.phase==='output'&&artifact.revealCue!==undefined&&frame<artifact.revealCue?'processing':artifact.phase;
   const preview=phase==='preview';
@@ -38,6 +38,7 @@ export function TextArtifact({artifact}){
     const outputClose=lines(artifact.outputText,26);
     const sourceCompare=lines(artifact.excerpt,35);
     const outputCompare=lines(artifact.outputText,35);
+    const compareSize=rows=>Math.min(52,rows.length>2?40:52,760/Math.max(...rows.map(row=>row.length)));
     const sourceSize=sourceClose.length>5?38:52;
     const sourceStep=sourceClose.length>5?42:60;
     const outputSize=outputClose.length>4?39:52;
@@ -54,13 +55,17 @@ export function TextArtifact({artifact}){
         {compare?<>
           <rect x="24" y="22" width="852" height="206" rx="25" fill="url(#artifact-wide-paper)"/>
           <text x="62" y="69" fill="#29685C" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SOURCE · {artifact.id.toUpperCase()}</text>
-          {conditionVisible?<text x="62" y="151" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.excerpt}</text>
+          {conditionVisible?<text x="62" y={152-(sourceCompare.length-1)*20} fill="#173D35" fontSize={compareSize(sourceCompare)} fontWeight="900" fontFamily="Nunito, Arial">
+            {sourceCompare.map((row,i)=><tspan key={i} x="62" dy={i?40:0}>{row}</tspan>)}
+          </text>
             :<text x="62" y="125" fill="#173D35" fontSize="38" fontWeight="900" fontFamily="Nunito, Arial">
               {sourceCompare.map((row,i)=><tspan key={i} x="62" y={125+i*43}>{row}</tspan>)}
             </text>}
           <rect x="24" y="251" width="852" height="207" rx="25" fill={conditionVisible?'#F5A77E':'#E1EDE5'}/>
           <text x="62" y="298" fill="#173D35" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
-          {conditionVisible?<text x="62" y="380" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.outputText}</text>
+          {conditionVisible?<text x="62" y={380-(outputCompare.length-1)*20} fill="#173D35" fontSize={compareSize(outputCompare)} fontWeight="900" fontFamily="Nunito, Arial">
+            {outputCompare.map((row,i)=><tspan key={i} x="62" dy={i?40:0}>{row}</tspan>)}
+          </text>
             :<text x="62" y="354" fill="#173D35" fontSize="38" fontWeight="900" fontFamily="Nunito, Arial">
               {outputCompare.map((row,i)=><tspan key={i} x="62" y={354+i*43}>{row}</tspan>)}
             </text>}
@@ -89,7 +94,7 @@ export function TextArtifact({artifact}){
             <rect x="59" y="376" width="777" height="51" rx="12" fill="#F5D3B9"/>
             <text x="448" y="411" textAnchor="middle" fill="#173D35" fontSize="32" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
           </g>}
-          <text x="63" y="438" fill="#52736B" fontSize="23" fontWeight="800" fontFamily="Nunito, Arial">EXCERPT · FULL TEXT {artifact.sourceText.length} CHARS</text>
+          <text x="63" y="438" fill="#52736B" fontSize="23" fontWeight="800" fontFamily="Nunito, Arial">{v2?'EXCERPT FROM THE SAVED SOURCE':`EXCERPT · FULL TEXT ${artifact.sourceText.length} CHARS`}</text>
         </>}
       </g>
     </svg>;
@@ -122,7 +127,7 @@ export function TextArtifact({artifact}){
         <text x="224" y="383" textAnchor="middle" fill="#173D35" fontSize="22" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
       </g>}
       <text x="52" y="424" fill="#52736B" fontSize="20" fontWeight="800" fontFamily="Nunito, Arial">
-        EXCERPT · FULL TEXT {artifact.sourceText.length} CHARS
+        {v2?'EXCERPT FROM THE SAVED SOURCE':`EXCERPT · FULL TEXT ${artifact.sourceText.length} CHARS`}
       </text>
     </g>
     <g opacity={show}>

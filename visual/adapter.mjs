@@ -1,8 +1,9 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
-import {fromStoryboard,plan,environments,attachCaptions,shiftCuesForPauses,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
+import {fromStoryboard,plan,environments,attachCaptions,shiftCuesForPauses,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
 import {selectedMascot} from './mascot-policy.mjs';
+import {directV2} from './direction.mjs';
 
 const folder=resolve(process.argv[2]);
 const path=resolve(folder,'plan.json');
@@ -50,6 +51,7 @@ const policy=policyPath&&existsSync(policyPath)?JSON.parse(readFileSync(policyPa
 if(process.argv[3]==='reel'){
   if(policy.reelStyle==='editorial'&&!existing)initial.reelStyle=policy.reelStyle;
   if(policy.depthStyle===true&&!existing)initial.depthStyle=true;
+  if((policy.productionVersion===2&&!existing)||packet.production_version===2)initial.productionVersion=2;
   const mascot=selectedMascot(policy,packet,existing);
   if(mascot)initial.mascot=mascot;
   if(packet.topic&&((policy.topicThemes&&!initial.theme)||(packet.run_id&&packet.refresh_theme===packet.run_id))){
@@ -58,6 +60,24 @@ if(process.argv[3]==='reel'){
   }
 }else delete initial.theme;
 const refreshTheme=packet.run_id&&packet.refresh_theme===packet.run_id;
+initial=preserveTraceIdentity(initial);
+if(initial.productionVersion===2){
+  const statePath=resolve(folder,'state.json');
+  let source=existsSync(statePath)?JSON.parse(readFileSync(statePath)).source:null;
+  const seen=new Set();
+  while(/^[a-f0-9]{32}$/.test(source)&&!seen.has(source)){
+    seen.add(source);
+    const parent=resolve(folder,'..',source);
+    const previous=resolve(parent,'plan.json');
+    if(existsSync(previous)){
+      initial=retainTraceIdentity(initial,JSON.parse(readFileSync(previous)));
+      if(initial.scenes.some(shot=>shot.diagram?.traceBack))break;
+    }
+    const state=resolve(parent,'state.json');
+    if(!existsSync(state))break;
+    source=JSON.parse(readFileSync(state)).source;
+  }
+}
 const staged=normalizeWorksheets((!existing||refreshTheme)&&initial.theme&&packet.visual==='reel'?
   diversifyProcessSurfaces(diversifyEvidenceSurfaces(rotateSceneBackdrops(initial,packet.topic))):initial);
 let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(staged):staged;
@@ -123,5 +143,6 @@ const timing=resolve(folder,'timing.json');
 const cues=existsSync(timing)?JSON.parse(readFileSync(timing)).subtitle_cues:undefined;
 directed=holdPreviewOutcome(pacePosterClue(directed));
 directed=holdLateFlowOutcome(directed);
+directed=directV2(directed);
 const captioned=cues?.length?attachCaptions(directed,shiftCuesForPauses(directed,cues)):plan.parse(directed);
 writeFileSync(path,JSON.stringify(captioned,null,2));

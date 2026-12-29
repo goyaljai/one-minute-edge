@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "identity": "industrial-quadrotor",
+  "source": "visual/blender/quad_mechanism.py",
+  "source_sha256": "df026c132232d39d797fe031324280b114fa618570ddf5e5c0ec1521447c53a9",
+  "blend": "visual/blender/quad_mechanism.blend",
+  "blend_sha256": "df073827966c18011a829a9bf30d5d42f1887d9b97e7310b58d7912845ce1f10",
+  "engine": "Blender Cycles",
+  "samples": 48,
+  "transparent": true,
+  "assets": {
+    "side": {
+      "file": "quad-industrial-side.webp",
+      "sha256": "3aef1893c5cec21511fd46d12c29efabe42bf6f3dcb1823768f2be5646caa579",
+      "dimensions": [
+        768,
+        768
+      ]
+    },
+    "top": {
+      "file": "quad-industrial-top.webp",
+      "sha256": "b7963ff687bd8656915f579bbf43ba4195ab57c86ad685eaf96901bd8af1e0fc",
+      "dimensions": [
+        768,
+        768
+      ]
+    }
+  }
+}

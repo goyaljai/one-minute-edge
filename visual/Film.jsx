@@ -6,10 +6,12 @@ import {AnimatedSubtitle} from '../subtitles/AnimatedSubtitle';
 import {Diagram} from './graphics';
 import {PosterArtifact,posterObjectForBackdrop} from './PosterArtifact';
 import {TextArtifact} from './TextArtifact';
+import {ProcessStage} from './ProcessStage';
+import {v2Tokens,sceneDirection,presenterAt,canStageProcess} from './direction.mjs';
 import {BlenderBit} from './blender/BlenderBit';
 import {bitGuideCue} from './blender/timeline.mjs';
-import {bitGround} from './backdrop-ground.mjs';
-import {plan, headingAt} from './plan.mjs';
+import {bitGround,bitLanding} from './backdrop-ground.mjs';
+import {plan, headingAt, visualEvidenceLayer} from './plan.mjs';
 import registry from './assets/manifest.json';
 
 const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations;
@@ -17,11 +19,12 @@ const bitAnimations=registry.assets.find(asset=>asset.id==='bit.riv').animations
 const paper='#fffdf7';
 const ease=(f,a,b)=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
 
-export function EnvironmentLayer({environment,backdrop,camera,layers,frames,theme,sceneType,editorial,continuityFocus}){
+export function EnvironmentLayer({environment,backdrop,camera,layers,frames,theme,sceneType,editorial,continuityFocus,v2=false}){
   const f=useCurrentFrame();
   const {width,height}=useVideoConfig();
   const t=ease(f,0,frames);
-  const zoom=camera==='push'?1+.025*t:1.018;
+  const editorialDistance=v2?(sceneType==='detail'?1.10:sceneType==='comparison'?1.035:1.018):1.018;
+  const zoom=camera==='push'?editorialDistance+.025*t:editorialDistance;
   const pan=camera==='pan'?14*(t-.5):0;
   const room=height>width&&backdrop?backdrop:theme&&height>width&&(['establishing','detail'].includes(sceneType)||continuityFocus)?theme.backdrop:environment;
   return <AbsoluteFill style={{background:'#102e30',overflow:'hidden'}}>
@@ -29,11 +32,12 @@ export function EnvironmentLayer({environment,backdrop,camera,layers,frames,them
     {theme&&<AbsoluteFill style={{background:'linear-gradient(145deg, hsl('+theme.color+' 35% 24% / .54), transparent 78%)'}}/>}
     {layers.lighting&&<AbsoluteFill style={{background:'linear-gradient(180deg,#06152138,transparent 60%,#0a161638)'}}/>}
     {editorial&&<AbsoluteFill style={{background:'linear-gradient(180deg,#07162182,transparent 48%,#07162130 65%,transparent 88%)'}}/>}
+    {v2&&<AbsoluteFill style={{background:'radial-gradient(ellipse at 45% 36%,transparent 24%,#071C2944 85%)'}}/>}
     {layers.parallax&&<div style={{position:'absolute',bottom:-75,left:-16,width:1340,height:130,background:'linear-gradient(transparent,#09212655)',transform:'translateX('+pan*1.6+'px)'}}/>}
   </AbsoluteFill>
 }
 
-export function MascotCharacter({character,words,environment,backdrop,mascot,diagram,frames,mouth,openingFocus,editorial,discovery,openingPlate,openingEvidence=false,detailFocus=false,continuousCharacter=false}){
+export function MascotCharacter({character,words,environment,backdrop,mascot,diagram,frames,mouth,openingFocus,editorial,discovery,openingPlate,openingEvidence=false,detailFocus=false,continuousCharacter=false,v2Scene=null}){
   const f=useCurrentFrame();
   const {fps,height}=useVideoConfig();
   const portrait=height===1920;
@@ -60,6 +64,7 @@ export function MascotCharacter({character,words,environment,backdrop,mascot,dia
   const sound=mouth?.find(v=>v.start<=time&&v.end>time);
   const talk=mouth?.length?!!sound:words.some(w=>w.start<=time&&w.end>time);
   const shape=sound?.shape;
+  const performance=v2Scene&&!openingPlate&&!v2Scene.invitation?presenterAt(v2Scene,f,talk):null;
   const opening=({aa:12,O:11,U:8,E:7,I:5,PP:0,FF:2})[shape]??4;
   const mouthScale=editorial&&mascot==='rive'?1.22:1;
   const spread=shape==='O'||shape==='U'?10:18;
@@ -80,24 +85,26 @@ export function MascotCharacter({character,words,environment,backdrop,mascot,dia
   const lift=gesture==='Celebrate'?Math.sin(Math.PI*ease(f-character.cue,0,25))*23:0;
   const offset=side*(portrait?42:85)*(1-entrance);
   const aim=portrait&&pointing&&gesture===character.gesture?side*8*ease(f-Math.max(0,lastCue),0,6):0;
-  const angle=mascot==='blender'?
+  const angle=performance?0:mascot==='blender'?
     Math.sin(f*.10)*1.2+reaction*side*1.8:
     gesture==='Greet'?Math.sin(f*.19)*3:tilt+aim;
-  const width=mascot==='blender'&&portrait?
+  const width=performance&&portrait?390:mascot==='blender'&&portrait?
     openingPlate?(openingEvidence?420:650):detailFocus?410:character.guide?(diagram?.flight||diagram?.subjectFlight)?450:diagram?.type==='flow'?530:570:lead?500:480:
     openingPlate?580:lead?442:character.guide?(portrait?390:230):portrait?(position==='center'?460:348):position==='center'?390:344;
-  const x=openingPlate?(openingEvidence?-25:155):detailFocus?95:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445;
+  const landing=mascot==='blender'&&portrait&&v2Scene&&!openingPlate&&!v2Scene.invitation?
+    bitLanding[backdrop??environment]?.[position]:undefined;
+  const x=landing??(performance&&portrait?(position==='right'?540:90):openingPlate?(openingEvidence?-25:155):detailFocus?95:lead?(side<0?100:side>0?438:272):portrait?(character.guide?230:position==='left'?123:position==='right'?537:265):position==='left'?106:position==='right'?830:445);
   const table={studio:1620,lab:1515,stage:1580,workspace:1575};
   // Backdrop artwork has its own tabletop or ground line. Place the exported
   // Bit silhouette on that plane instead of using the storyboard room name.
-  const baseline=mascot==='blender'&&portrait?
+  const baseline=performance&&portrait?1710:mascot==='blender'&&portrait?
     (openingPlate?(openingEvidence?1680:1650):bitGround[backdrop??environment]??1600):
     openingPlate?1650:lead?1660:portrait?(position==='center'?935:table[environment]):527;
   return <div style={{position:'absolute',left:x,top:baseline-width,width,height:width}}>
     {mascot!=='blender'&&portrait&&(environment==='stage'||position==='center'||character.guide)&&<div style={{position:'absolute',bottom:0,left:'5%',width:'90%',height:44,background:'linear-gradient(#467072,#152e39)',borderRadius:'50%',boxShadow:'0 7px 0 #102836, 0 14px 18px #08172255'}}/>}
     <div style={{position:'absolute',bottom:mascot==='blender'?width*.09-10:18,left:'18%',width:'64%',height:14,background:'#05142488',filter:'blur(8px)',borderRadius:'50%'}}/>
-    <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:mascot==='blender'||lead?1:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
-      {mascot==='blender'?<BlenderBit gesture={blenderGesture} frame={blenderGesture==='Talk'||blenderGesture==='Idle'?f:poseFrame} talking={talk} shape={shape}/>:
+    <div style={{position:'absolute',inset:0,transform:'translate('+offset+'px,'+(performance?20*(1-entrance)-performance.reaction*2:-lift+20*(1-entrance)-reaction*5)+'px) rotate('+angle+'deg)',opacity:mascot==='blender'||lead?1:.6+.4*ease(f,0,9),transformOrigin:'50% 90%'}}>
+      {mascot==='blender'?<BlenderBit gesture={performance?.gesture??blenderGesture} frame={performance?performance.frame:blenderGesture==='Talk'||blenderGesture==='Idle'?f:poseFrame} talking={talk} shape={shape} directed={!!performance} mirror={landing!==undefined&&landing>540}/>:
       mascot==='rive'?<Freeze frame={riveFrame}>
         <RemotionRiveCanvas key={animation} src={staticFile('bit.riv')} artboard="Bit" animation={bitAnimations.indexOf(animation)} fit="fill" enableRiveAssetCdn={false} style={{width:'100%',height:'100%'}}/>
       </Freeze>:
@@ -197,11 +204,19 @@ function ContrastCarry({clue,opacity}){
   </div>;
 }
 
-export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false,continuousCharacter=false,carryPoster=null,priorScene=null,traceEvidence=null}){
+export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false,continuousCharacter=false,carryPoster=null,priorScene=null,traceEvidence=null,productionVersion}){
   const f=useCurrentFrame();
+  const stagedInput=scene.artifact?.phase==='input'&&scene.diagram&&
+    Number.isInteger(scene.artifact.revealCue)&&scene.artifact.revealCue>0;
+  const inputCue=stagedInput?scene.artifact.revealCue:0;
+  const evidenceLayer=visualEvidenceLayer(scene,f);
+  const showArtifact=evidenceLayer==='artifact';
+  const showDiagram=evidenceLayer==='diagram';
   const portrait=useVideoConfig().height===1920;
+  const v2=productionVersion===2&&portrait;
   const poster=!!(editorial&&portrait&&scene.openingPlate);
-  const openingEvidence=poster&&(scene.posterObject==='phone'&&scene.posterClue?.kind==='contrast'||scene.artifact?.phase==='preview');
+  const posterObject=scene.posterObject||posterObjectForBackdrop(scene.backdrop||theme?.backdrop||scene.environment);
+  const openingEvidence=poster&&(posterObject==='quad'&&v2||posterObject==='phone'&&scene.posterClue?.kind==='contrast'||scene.artifact?.phase==='preview');
   const carry=Boolean(editorial&&portrait&&carryPoster?.posterClue?.kind==='contrast'&&carryPoster.posterObject==='phone'&&
     scene.diagram?.type==='flow'&&scene.diagram?.steps?.length>=2&&scene.diagram?.setup);
   const firstStep=scene.diagram?.steps?.[0]?.frame;
@@ -215,8 +230,8 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const physicalFlow=Boolean(scene.diagram?.subjectFlight);
   const flightDiagram=Boolean(scene.diagram?.flight||physicalFlow);
   const detailFocus=Boolean(portrait&&depthStyle&&scene.type==='detail'&&scene.diagram&&!flightDiagram);
-  const diagramTop=detailFocus?305:portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?390:420):330):portrait?(diagramFocus?395:448):144;
-  const diagramHeight=detailFocus?610:portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?610:520):480):portrait?(diagramFocus?620:475):354;
+  const diagramTop=v2?v2Tokens.diagramTop:detailFocus?305:portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?390:420):330):portrait?(diagramFocus?395:448):144;
+  const diagramHeight=v2?v2Tokens.diagramHeight:detailFocus?610:portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?610:520):480):portrait?(diagramFocus?620:475):354;
   const resultCue=scene.diagram?.states?.at(-1)?.frame??scene.diagram?.finalCue??scene.diagram?.resultCue??
     (scene.diagram?.after||scene.diagram?.afterFlight?scene.diagram?.cue:undefined);
   const priorStep=priorScene?.diagram?.steps?.at(-1);
@@ -224,10 +239,11 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const outcomeCarry=Boolean(editorial&&portrait&&scene.type==='comparison'&&priorScene?.diagram?.type==='flow'&&
     priorScene.diagram.setup&&priorStep?.label&&!priorStep.label.includes('←')&&priorHold>0&&priorHold<36);
   const outcomeFrames=outcomeCarry?Math.min(30,36-priorHold):0;
-  const resultEmphasis=depthStyle&&Number.isInteger(resultCue)?ease(f,resultCue,resultCue+10):0;
+  const stageResult=v2?sceneDirection(scene).result:resultCue;
+  const resultEmphasis=depthStyle&&Number.isInteger(stageResult)?ease(f,stageResult,stageResult+10):0;
   const title=scene.invitation?.hook||headingAt(scene,f);
-  const width=detailFocus?930:portrait?840:position?680:860;
-  const left=detailFocus?75:portrait?72:position==='left'?495:position==='right'?105:210;
+  const width=v2?v2Tokens.diagramWidth:detailFocus?930:portrait?840:position?680:860;
+  const left=v2?v2Tokens.diagramLeft:detailFocus?75:portrait?72:position==='left'?495:position==='right'?105:210;
   const titleLeft=portrait?80:left;
   const titleWidth=portrait?824:scene.diagram?width:1280;
   const cues=[];
@@ -240,7 +256,8 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     }
   }
   return <AbsoluteFill style={{fontFamily:'Nunito, Arial, sans-serif',fontWeight:800,color:paper}}>
-    <EnvironmentLayer {...scene} camera={openingEvidence?'locked':poster?'push':scene.camera} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial} continuityFocus={continuityFocus}/>
+    <EnvironmentLayer {...scene} camera={openingEvidence?'locked':poster?'push':scene.camera} layers={layers} theme={theme} sceneType={scene.type} editorial={editorial} continuityFocus={continuityFocus} v2={v2}/>
+    {v2&&!poster&&(scene.diagram||scene.artifact)&&<div style={{position:'absolute',left:left+25,top:diagramTop+diagramHeight-25,width:width-50,height:38,borderRadius:'50%',background:'#04192355',filter:'blur(18px)'}}/>}
     {!scene.discovery&&scene.openingFocus&&<div style={{position:'absolute',left:80,top:172,width:824,height:58,
       textAlign:'center',fontSize:Math.min(42,1140/scene.openingFocus.length),lineHeight:'58px',
       color:theme?'hsl('+theme.color+' 75% 86%)':'#ffdc9d',textShadow:'0 2px 8px #081a25',whiteSpace:'nowrap',
@@ -252,14 +269,14 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {poster&&scene.artifact&&<div style={{position:'absolute',left:64,top:742,width:952,height:525,
       filter:'drop-shadow(0 22px 20px #04131b77)'}}><TextArtifact artifact={scene.artifact}/></div>}
     {poster&&!scene.artifact&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}
-      object={scene.posterObject||posterObjectForBackdrop(scene.environment)} clue={scene.posterClue}/>}
+      object={posterObject} clue={scene.posterClue} premium={v2}/>}
     {carry&&<ContrastCarry clue={carryPoster.posterClue} opacity={1-carryLeave}/>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?depthStyle?190:245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>=28?52:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textWrap:'balance',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
-    {!poster&&scene.artifact&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
-      transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 12px 16px #04131b66)'}}><TextArtifact artifact={scene.artifact}/></div>}
-    {!poster&&!scene.artifact&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
-      transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
-      filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial} traceEvidence={traceEvidence}/></div>}
+    {!poster&&showArtifact&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter*(stagedInput?ease(f,inputCue,inputCue+8):1),
+      transform:'translateY('+(1-enter)*10+'px)',filter:'drop-shadow(0 12px 16px #04131b66)'}}><TextArtifact artifact={scene.artifact} v2={v2}/></div>}
+    {!poster&&showDiagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
+      transform:'translateY('+(1-enter)*10+'px) scale('+(1+(v2?.012:.035)*resultEmphasis)+')',transformOrigin:'50% 50%',
+      filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}>{v2&&canStageProcess(scene.diagram)?<ProcessStage diagram={scene.diagram}/>:<Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial} traceEvidence={traceEvidence} v2={v2}/>}</div>}
     {outcomeCarry&&f<outcomeFrames&&<div style={{position:'absolute',left:110,top:265,width:860,height:90,
       boxSizing:'border-box',display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,
       opacity:1-ease(f,Math.max(0,outcomeFrames-6),outcomeFrames)}}>
@@ -276,7 +293,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     </div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<div>
-      <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>
+      <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter} v2Scene={v2?scene:null}/>
     </div>}
     {layers.captions&&!poster&&!scene.invitation?.simple&&<AnimatedSubtitle cues={scene.captions??cues} settings={{
       highlightWords:scene.wordHighlights,
@@ -284,6 +301,10 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
       ...(editorial?{editorial:true,emphasis:scene.emphasis,fontSize:scene.openingFocus?66:58,
         backgroundColor:'#102432f5',textColor:paper,highlightColor:'#f9ce96',highlightDuration:.14,
         borderRadius:22,maxWordsPerLine:4}:{}),
+      ...(v2?{fontSize:v2Tokens.captionSize,verticalPosition:v2Tokens.captionCenter,
+        horizontalCenter:504/1080,backgroundColor:v2Tokens.paper,textColor:v2Tokens.ink,
+        highlightColor:v2Tokens.accent,emphasisOnly:true,highlightDuration:.16,
+        borderRadius:20,maxWordsPerLine:5}:{}),
     }}/>}
   </AbsoluteFill>
 }
@@ -296,14 +317,18 @@ export function VisualFilm(props){
   return <AbsoluteFill>{settings.scenes.map((scene,i)=>{
     const from=start;
     start+=scene.frames;
-    const spinning=scene.diagram?.flight==='spin';
-    const continuityFocus=spinning&&i>0&&settings.scenes[i-1].discovery&&settings.scenes[i-1].diagram?.flight==='spin';
-    const motionOffset=spinning&&wasSpinning?spinOffset:0;
-    spinOffset=spinning?motionOffset+scene.frames:0;
-    wasSpinning=spinning;
     const prior=settings.scenes[i-1];
+    const spinning=scene.diagram?.flight==='spin';
+    // A physical yaw does not reset when the next shot begins reversing motors.
+    // Carry its frame clock through the overhead assembly view; the later side
+    // view deliberately changes camera axis at its recorded cue.
+    const carrySpin=settings.productionVersion===2&&scene.diagram?.flight==='assembly'&&prior?.diagram?.flight==='spin';
+    const continuityFocus=spinning&&i>0&&settings.scenes[i-1].discovery&&settings.scenes[i-1].diagram?.flight==='spin';
+    const motionOffset=(spinning&&wasSpinning||carrySpin)?spinOffset:0;
+    spinOffset=spinning||carrySpin?motionOffset+scene.frames:0;
+    wasSpinning=spinning||carrySpin;
     const continuousCharacter=Boolean(prior?.character&&scene.character&&prior.character.id===scene.character.id&&
       prior.character.position===scene.character.position);
-    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} depthStyle={settings.depthStyle} motionOffset={motionOffset} continuityFocus={continuityFocus} continuousCharacter={continuousCharacter} carryPoster={i===1?prior:null} priorScene={prior} traceEvidence={settings.scenes[0]?.posterClue?.kind==='contrast'?settings.scenes[0].posterClue:null}/></Sequence>;
+    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} depthStyle={settings.depthStyle} motionOffset={motionOffset} continuityFocus={continuityFocus} continuousCharacter={continuousCharacter} carryPoster={i===1?prior:null} priorScene={prior} traceEvidence={settings.scenes[0]?.posterClue?.kind==='contrast'?settings.scenes[0].posterClue:null} productionVersion={settings.productionVersion}/></Sequence>;
   })}</AbsoluteFill>
 }

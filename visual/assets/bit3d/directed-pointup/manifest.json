@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "identity": "bit",
+  "action": "PointUp",
+  "frames": 48,
+  "source": "visual/blender/bit_mascot.py",
+  "source_sha256": "9a90768c90b37cdd2e4a0d3f1d11f7396fc77a4dd4ce2a1698cc4c4af085c691",
+  "sha256": "d782233bee28e985a02275932c09fb966df4af2e8f3306c141814f2c49ea6704",
+  "engine": "Blender Eevee",
+  "transparent": true,
+  "mouth": "Remotion visemes"
+}

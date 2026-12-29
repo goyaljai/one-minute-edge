@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit, parse_qs
 from flask import Flask, request, send_file, abort, jsonify
 from itsdangerous import URLSafeTimedSerializer, BadSignature
+import codex_quota
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.getenv('STUDIO_DATA',ROOT/'data')).resolve()
@@ -15,7 +16,7 @@ app.config.update(MAX_CONTENT_LENGTH=12*1024*1024,MAX_FORM_MEMORY_SIZE=256*1024)
 ROLES = ['intake','research','audience','writer','critic','audio','director','artist','editor','render','review','comparison']
 TERMINAL = {'failed','quality_blocked','needs_visual_review','approved'}
 QUEUE_LIMIT = 16
-AUTO_REPAIR_LIMIT = 2
+AUTO_REPAIR_LIMIT = 3
 EPISODE_ACTIVE_SECONDS = 2700
 
 def processing_used(info):
@@ -113,6 +114,10 @@ def headers(response):
 @app.get('/health')
 def health():
     return {'ready':(DATA/'ready').exists() and time.time()-(DATA/'ready').stat().st_mtime<120}
+
+@app.get('/api/codex-usage')
+def codex_usage():
+    return codex_quota.current()
 
 @app.get('/api/parler')
 def parler_status():
@@ -263,6 +268,7 @@ def create():
         return value
     topic=clean('topic',4000).replace('\r\n','\n').replace('\r','\n')
     if not topic: abort(400)
+    requested=long_output_request_seconds(topic)
     requested_voice=clean('voice',20)
     language=clean('language',20,'hinglish' if requested_voice in ('rohit','indic','male','omega') else 'english')
     if language not in ('english','hinglish'): abort(400)
@@ -282,6 +288,9 @@ def create():
         offer=clean('offer',180,'curated learning, practical AI projects and interview preparation'),
         sources=clean('sources',12000),references=clean('references',2000),target_seconds=50,
         answers={},documents=[],assumptions=[],version=1)
+    if requested and requested>=60:
+        packet['long_output_seconds']=requested
+        packet['scope_notice']='This brief asks for a longer video. Studio will make one complete short episode and show a series plan.'
     if packet['lane'] not in ['Auto','Build','Get Hired','Level Up']: abort(400)
     packet.update(app_rename_confirmed=bool(store_defaults().get('app_rename_confirmed') and packet['app']==store_defaults()['app'] and request.form.get('store_url',store_defaults()['store_url']).strip()==store_defaults()['store_url']),store_url=store_url(request.form.get('store_url',store_defaults()['store_url']).strip()),discovery=True)
     visual=clean('visual',16)
@@ -318,6 +327,7 @@ def create():
         packet['run_id']=id
         write(path/'packet.json',packet)
         info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[])
+        if packet.get('scope_notice'):info['scope_notice']=packet['scope_notice']
         if visual: info['visual']=visual
         write(path/'state.json',info)
         if request.form.get('remember_store')=='on':
@@ -433,8 +443,90 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
         shutil.rmtree(path)
         raise
 
+def can_resume_narration(p,info):
+    """A rejected spoken payoff can be repaired without discarding accepted work."""
+    if info.get('payoff_retry',0)>=2 or info.get('stage') not in ('narration','critic'):
+        return False
+    required=('story.json','research.json','audio-direction.json','narration-review.json')
+    return (all((p/name).is_file() for name in required) and
+            not (p/'draft.json').exists() and not (p/'cut1.mp4').exists() and
+            read(p/'narration-review.json').get('approved') is False)
+
+def can_resume_duration(p,info):
+    """A measured duration miss can reuse the researched, accepted story."""
+    required=('story.json','research.json','audio-direction.json','audio.json','speech-check.json')
+    return (info.get('duration_retry',0)<2 and info.get('stage')=='critic' and
+            all((p/name).is_file() for name in required) and
+            read(p/'speech-check.json').get('verified') is True and
+            not (p/'draft.json').exists() and not (p/'cut1.mp4').exists() and
+            duration_repair_context(p,info) is not None)
+
+def can_resume_production(p,info):
+    """Keep checked speech when a later scene-planning agent needs a retry."""
+    required=('story.json','research.json','audio-direction.json','audio.json','speech-check.json')
+    return (info.get('production_retry',0)<2 and info.get('stage') in ('director','artist','editor','render') and
+            all((p/name).is_file() for name in required) and
+            read(p/'speech-check.json').get('verified') is True and
+            not (p/'draft.json').exists() and not (p/'cut1.mp4').exists())
+
+def requested_duration_window(brief):
+    """Read an explicit seconds range without treating topic numbers as timing."""
+    for match in re.finditer(r'(?<!\d)(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})\s*(?:seconds?|secs?)\b',brief,re.I):
+        low,high=map(int,match.groups())
+        if 10<=low<=high<=60:return low,high
+    return None
+
+def long_output_request_seconds(brief):
+    """Catch explicit long output requests, not time spans inside source material."""
+    amount=r'(\d+(?:\.\d+)?)\s*[- ]?\s*(hours?|hrs?|minutes?|mins?)'
+    action=r'\b(?:make|create|generate|produce|render|give me|want|need|build)\b[^\n.!?]{0,55}?'
+    patterns=(action+amount+r'\s*(?:of\s+)?(?:long\s+)?(?:video|film|episode)\b',
+              action+r'(?:video|film|episode)\b(?:\s+(?:of|lasting|for))?\s+'+amount+r'\s*(?:long)?\b')
+    for pattern in patterns:
+        found=re.search(pattern,brief,re.I)
+        if found:
+            number,unit=found.groups()
+            return float(number)*(3600 if unit.lower().startswith(('hour','hr')) else 60)
+    return None
+
+def duration_repair_context(p,info):
+    """Resume an older duration-blocked run from its verified recording."""
+    if (p/'critic-measured.json').exists():return None
+    if not all((p/name).is_file() for name in ('packet.json','story.json','audio.json','storyboard.json')):return None
+    packet=read(p/'packet.json')
+    window=requested_duration_window(packet.get('topic',''))
+    if not window:return None
+    board=read(p/'storyboard.json')
+    if not board:return None
+    measured=read(p/'audio.json').get('duration')
+    if not isinstance(measured,(int,float)) or measured<=0:return None
+    closing=board[-1]['end_frame']-board[-1]['start_frame']
+    estimate=measured+(max(0,150-closing)/30 if packet.get('visual')=='reel' and packet.get('discovery') else 0)
+    if window[0]-.1<=estimate<=window[1]+.1:return None
+    return {'mode':'review_measured','measured':estimate,'preferred_window':list(window)}
+
 def restart_script(p,info,error):
     """Return a rejected pre-render script to the writer with the actual feedback."""
+    if can_resume_production(p,info):
+        info.update(production_retry=info.get('production_retry',0)+1,stage='director',status='queued',
+                    message='Resuming scene direction from the verified recording',updated=time.time())
+        write(p/'production-retry.json',{'feedback':error[:800]})
+        write(p/'state.json',info)
+        return
+    if can_resume_duration(p,info):
+        repair=duration_repair_context(p,info)
+        info.pop('duration_repair',None)
+        info.update(duration_retry=info.get('duration_retry',0)+1,stage='critic',status='queued',
+                    message='Reviewing the complete story at its measured pace',updated=time.time())
+        write(p/'duration-retry.json',repair)
+        write(p/'state.json',info)
+        return
+    if can_resume_narration(p,info):
+        info.update(payoff_retry=info.get('payoff_retry',0)+1,stage='narration',status='queued',
+                    message='Repairing the spoken payoff from review feedback',updated=time.time())
+        write(p/'narration-retry.json',{'feedback':error[:800]})
+        write(p/'state.json',info)
+        return
     info.update(script_retry=info.get('script_retry',0)+1,script_error=error[:800],
                 stage='writer',status='queued',message='Revising the script from review feedback',updated=time.time())
     info.pop('working_title',None)
@@ -492,12 +584,12 @@ def queue_remake(p,info,notes,automatic=False,language=None):
         shutil.rmtree(target)
         raise
 
-def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False,refresh_mascot=False,opening_plate=False):
+def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False,notes='',refresh_theme=False,refresh_mascot=False,opening_plate=False,production_version=None):
     # The caller holds the job lock. A repair retains the original cut and soundtrack.
     id=p.name
-    if (repair or notes or refresh_theme or refresh_mascot or opening_plate) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
+    if (repair or notes or refresh_theme or refresh_mascot or opening_plate or production_version) and info.get('revision') and (RUNS/info['revision']/'state.json').is_file():
         previous=read(RUNS/info['revision']/'state.json')
-        if previous['status']!='failed': return previous
+        if previous['status']!='failed' and (not production_version or previous.get('production_version')==production_version): return previous
     if repair:
         if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
         if not (p/'review.json').is_file(): abort(409)
@@ -541,6 +633,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
             write(target/'visual-feedback.json',{'findings':[{'evidence':notes}]})
             if (p/'contact.jpg').is_file(): shutil.copyfile(p/'contact.jpg',target/'contact.jpg')
         packet=dict(read(p/'packet.json'),run_id=new_id,visual=mode)
+        if production_version==2: packet['production_version']=2
         if opening_plate: packet['opening_plate']=True
         if refresh_theme: packet['refresh_theme']=new_id
         if refresh_mascot: packet['refresh_mascot']=new_id
@@ -548,6 +641,8 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         write(target/'packet.json',packet)
         write(target/'visual-overrides.json',overrides)
         result=dict(id=new_id,topic=info['topic'],language=info['language'],voice=info['voice'],created=time.time(),updated=time.time(),status='queued',stage='artist',message='Preparing your visual plan',history=[],questions=[],assumptions=[],source=id,visual=mode)
+        if production_version==2:
+            result.update(production_version=2,message='Preparing Studio v2 presentation')
         if presenter:
             result.update(presenter_update=True,message='Adding Bit to the demonstrations')
         if refresh_mascot:
@@ -633,6 +728,11 @@ def action(id,action):
             if not isinstance(notes,str) or len(notes)>1200: abort(400)
             refresh_theme=body.get('refresh_theme',False)
             refresh_mascot=body.get('refresh_mascot',False)
+            production_version=body.get('production_version')
+            if production_version is not None and (type(production_version)!=int or production_version!=2 or mode!='reel'): abort(400)
+            if production_version is not None and (info['status'] not in ('approved','needs_visual_review','quality_blocked') or
+                    not (p/'plan.json').is_file() or not (p/'speech-check.json').is_file() or
+                    not read(p/'speech-check.json').get('verified')): abort(409)
             opening_plate=body.get('opening_plate',False)
             if type(opening_plate)!=bool or opening_plate and (mode!='reel' or notes.strip() or restage or presenter or overrides or refresh_theme or refresh_mascot): abort(400)
             if opening_plate and (info['status'] not in ('approved','needs_visual_review') or
@@ -651,7 +751,7 @@ def action(id,action):
             if notes.strip() and (info['status'] not in ('approved','needs_visual_review') or mode!=info.get('visual') or
                     restage or presenter or overrides or not (p/'plan.json').is_file() or
                     not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified')): abort(409)
-            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage,notes=notes.strip(),refresh_theme=refresh_theme,refresh_mascot=refresh_mascot,opening_plate=opening_plate)
+            return queue_visual(p,info,mode,overrides,presenter=presenter,restage=restage,notes=notes.strip(),refresh_theme=refresh_theme,refresh_mascot=refresh_mascot,opening_plate=opening_plate,production_version=production_version)
         if action=='delete' and info['status']!='running':
             shutil.rmtree(p)
             return {'deleted':True}
@@ -702,7 +802,8 @@ def action(id,action):
             info.pop('production_started',None)
             if (p/'visual-feedback.json').is_file() and not (p/'visual-ready.json').is_file():
                 info['visual_retry_id']=info.get('visual_retry_id',0)+1
-            if info['status']=='quality_blocked' and info['stage'] in ('writer','feed','critic','narration','audio') and not (p/'draft.json').exists() and not (p/'cut1.mp4').exists():
+            if ((info['status']=='quality_blocked' and info['stage'] in ('writer','feed','critic','narration','audio')) or
+                    can_resume_production(p,info)) and not (p/'draft.json').exists() and not (p/'cut1.mp4').exists():
                 restart_script(p,info,info['message'])
                 return info
         elif action=='approve' and info['status']=='needs_visual_review':

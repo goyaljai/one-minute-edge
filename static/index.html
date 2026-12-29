@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>One-Minute Edge · Studio</title><link rel="stylesheet" href="static/style.css?v=41"><script src="static/app.js?v=49" defer></script></head>
-<body><header><div class="bar"><a class="brand" href="./"><i><b></b><b></b><b></b></i>One-Minute Edge</a><nav><a href="./" id="new">Studio</a><button id="runs">Recent runs <span id="count"></span></button><a href="?guide" id="guide-link">How to use</a></nav><div class="status"><span></span><b id="health">Connecting</b></div></div></header>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>One-Minute Edge · Studio</title><link rel="stylesheet" href="static/style.css?v=42"><script src="static/app.js?v=53" defer></script></head>
+<body><header><div class="bar"><a class="brand" href="./"><i><b></b><b></b><b></b></i>One-Minute Edge</a><nav><a href="./" id="new">Studio</a><button id="runs">Recent runs <span id="count"></span></button><a href="?guide" id="guide-link">How to use</a></nav><div class="codex-budget" id="codex-budget" aria-live="polite"><span>Codex · weekly</span><strong id="codex-remaining">Checking…</strong><small id="codex-reset"></small></div><div class="status"><span></span><b id="health">Connecting</b></div></div></header>
 <main><div role="alert" id="error" hidden></div>
 <section id="compose"><form id="brief">
 <div class="hero"><div class="cover"></div><div class="intro"><div class="kicker">Signal Workshop</div><h1>What’s your next video?</h1><label class="prompt"><textarea name="topic" id="topic" placeholder="Give Bit a topic or a full creative brief…" maxlength="4000" required></textarea><span id="chars">0 / 4,000</span></label>
@@ -22,6 +22,7 @@
       <li>Keep <strong>US English · Eric</strong> or change the voice. Tap <strong>Create video</strong>.</li>
     </ol>
     <p class="example">Why does a successful login disappear after refresh? Show the surprise in the first five seconds. Teach a junior engineer how to test whether the session survives a refresh.</p>
+    <p>Runtime requests are creative targets. Studio keeps a complete short under 60 seconds, even when the best natural cut finishes sooner. For a long video request, it makes the first standalone short and shows a series plan on the run page.</p>
   </div>
   <details class="card" open>
     <summary>Choose a voice and pronunciation</summary>
@@ -31,11 +32,11 @@
   <details class="card">
     <summary>Give Studio more direction</summary>
     <p>Open <strong>Creative settings</strong> to set the audience, takeaway and invitation offer. Add reference links, paste source notes or attach up to four text or Markdown files. Leave the lane on <strong>Auto</strong> to let Studio choose an angle.</p>
-    <p>Enter your <strong>App name</strong> and <strong>Google Play listing URL</strong> there. Studio uses the name and link on the ending screen and builds a QR code from the link. Select <strong>Use these app details for future episodes</strong> to keep them for your next brief. The spoken English ending currently says “Download the app from Play Store.”</p>
+    <p>Enter your <strong>App name</strong> and <strong>Google Play listing URL</strong> there. Studio uses the name in the spoken invitation and ending screen, and builds a QR code from the link. Select <strong>Use these app details for future episodes</strong> to keep them for your next brief.</p>
   </details>
   <details class="card">
     <summary>Track production and review</summary>
-    <p>Studio works on one video at a time. You can close the tab and return to <strong>Recent runs</strong>. Each entry shows the generated title and your original brief. Open a run to see recording or rendering progress.</p>
+    <p>Studio works on one video at a time. You can close the tab and return to <strong>Recent runs</strong>. Each entry labels your topic and the video opening separately when they differ. Open a run to see recording or rendering progress.</p>
     <p>Studio checks the script, speech and rendered scenes. It can revise a rejected opening and repair a cut automatically. If it needs a decision, answer the question on the run page.</p>
     <p><strong>Ready for playback</strong> means the Studio checks passed. <strong>Draft</strong> means a concern remains. Open the findings and listen to the flagged line or watch the indicated scene before publishing.</p>
   </details>

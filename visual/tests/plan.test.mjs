@@ -1,7 +1,26 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,visualEvidenceLayer,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+test('timed input keeps prerequisite action visible before the source close-up',()=>{
+  const scene={diagram:{type:'comparison',states:[{frame:18},{frame:38},{frame:74}]},
+    artifact:{phase:'input',revealCue:110}};
+  assert.equal(visualEvidenceLayer(scene,0),'diagram');
+  assert.equal(visualEvidenceLayer(scene,109),'diagram');
+  assert.equal(visualEvidenceLayer(scene,110),'artifact');
+  assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output',revealCue:110}},0),'diagram');
+  assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output',revealCue:110}},110),'artifact');
+});
+test('output close-up waits for the result and yields to a later failure branch',()=>{
+  const scene={diagram:{type:'comparison',states:[{frame:22},{frame:64},{frame:99}]},
+    artifact:{phase:'output',revealCue:64}};
+  assert.equal(visualEvidenceLayer(scene,0),'diagram');
+  assert.equal(visualEvidenceLayer(scene,63),'diagram');
+  assert.equal(visualEvidenceLayer(scene,64),'artifact');
+  assert.equal(visualEvidenceLayer(scene,98),'artifact');
+  assert.equal(visualEvidenceLayer(scene,99),'diagram');
+  assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output'}},0),'artifact');
+});
 test('poster clues retain measured word cues even when the title previews the answer',()=>{
   const source=structuredClone(demo);
   source.width=1080;source.height=1920;
@@ -58,6 +77,40 @@ import {revise} from '../repair.mjs';
 import {timeInvitation} from '../plan.mjs';
 import {restoreDisplay,spokenEnglish} from '../../narration/english.mjs';
 const demo=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+test('one text artifact permits scene-specific verified excerpts and absent minimums',()=>{
+  const source=structuredClone(demo);
+  const text='Maya: Tuesday? Leo: Move it to Thursday.';
+  const common={id:'review',phase:'input',sourceText:text,outputText:'Review Thursday',minimumCharacters:null};
+  source.scenes[1].artifact={...common,excerpt:'Maya: Tuesday?',highlight:'Tuesday'};
+  source.scenes[2].artifact={...common,phase:'output',excerpt:'Leo: Move it to Thursday.',highlight:'Thursday'};
+  assert.equal(plan.parse(source).scenes[1].artifact.minimumCharacters,undefined);
+  const changed=structuredClone(source);
+  changed.scenes[2].artifact.outputText='Different result';
+  assert.throws(()=>plan.parse(changed),/same source and output/);
+});
+test('a repaired source trace retains its v2 identity and initial answer',()=>{
+  const input=structuredClone(demo);
+  input.productionVersion=2;
+  input.scenes[1].diagram={type:'flow',labels:['Answer','Input'],surface:'console',
+    setup:{label:'Trace back from the answer',frame:5},steps:[
+      {label:'Bot: 30 days ← Model input',frame:35},
+      {label:'Model input ← Old policy',frame:75},
+      {label:'Model input ← Old policy · 30 days',frame:90}]};
+  const marked=preserveTraceIdentity(input);
+  assert.equal(marked.scenes[1].diagram.traceBack,true);
+  assert.equal(marked.scenes[1].diagram.traceAnswer,'Bot: 30 days');
+  const repaired=structuredClone(marked);
+  repaired.scenes[1].diagram.setup.label='Which text did the model see?';
+  repaired.scenes[1].diagram.steps[0].label='Retrieved policy text';
+  assert.equal(plan.parse(repaired).scenes[1].diagram.traceAnswer,'Bot: 30 days');
+  const oldRepair=structuredClone(repaired);
+  delete oldRepair.scenes[1].diagram.traceBack;
+  delete oldRepair.scenes[1].diagram.traceAnswer;
+  assert.equal(retainTraceIdentity(oldRepair,input).scenes[1].diagram.traceAnswer,'Bot: 30 days');
+  oldRepair.scenes[1].words[0].text='Different';
+  assert.equal(retainTraceIdentity(oldRepair,input).scenes[1].diagram.traceBack,undefined);
+  assert.equal(preserveTraceIdentity({...input,productionVersion:undefined}).scenes[1].diagram.traceBack,undefined);
+});
 test('a physical process keeps its subject between adjacent flight demonstrations',()=>{
   const flight=structuredClone(demo.scenes[1]);
   flight.diagram.flight='spin';
@@ -941,6 +994,13 @@ test('controller changes both motor pairs before the body begins recovering',()=
   const c=rollMotion(d,40,100),e=rollMotion(d,41,100);
   assert.ok(e.left-c.left>10&&e.left-c.left<=16);
   assert.ok(e.right-c.right<10&&e.right-c.right>=4);
+});
+
+test('a measured level cue still has a visible dip on the preceding frame',()=>{
+  const motion={flight:'tilt',cue:134,levelCue:156,lowSide:'left'};
+  assert.ok(rollMotion(motion,155,189).tilt>=3);
+  assert.equal(rollMotion(motion,156,189).tilt,0);
+  assert.equal(rollMotion(motion,156,189).level,true);
 });
 
 test('measured controller words stage low-side acceleration before high-side slowdown',()=>{

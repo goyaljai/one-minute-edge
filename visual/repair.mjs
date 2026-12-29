@@ -1,6 +1,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {plan,normalizeWorksheets,pacePosterClue,holdPreviewOutcome,stageConceptCloseup} from './plan.mjs';
+import {directV2} from './direction.mjs';
 
 export function revise(original, repairs) {
   const revised=plan.parse(original);
@@ -13,7 +14,7 @@ export function revise(original, repairs) {
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents','relation');
     allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
-    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact');
+    allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact','connected');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
     if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
@@ -72,6 +73,10 @@ export function revise(original, repairs) {
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
     const diagram=scene.diagram;
+    if(fix.connected!==undefined){
+      if(!diagram||typeof fix.connected!=='boolean')throw Error('Connected presentation needs a diagram and a boolean');
+      diagram.connected=fix.connected;
+    }
     if(fix.pulseWords!==undefined){
       if(!diagram?.control||!Array.isArray(fix.pulseWords)||fix.pulseWords.length<1||fix.pulseWords.length>3)
         throw Error('A control needs one to three spoken press cues');
@@ -86,9 +91,19 @@ export function revise(original, repairs) {
         ...(state.accents?{accents:state.accents}:{})}));
     }
     if(fix.control!==undefined){
-      if(!diagram?.control||typeof fix.control!=='string'||!fix.control.trim()||fix.control.length>30)
-        throw Error('Only an existing action control can receive a shorter label');
-      diagram.control=fix.control.trim();
+      if(!diagram)throw Error('An action control needs a diagram');
+      if(fix.control===null){
+        if(diagram.presses?.length)throw Error('A measured press cannot lose its control');
+        delete diagram.control;
+        delete diagram.controlDisabled;
+        delete diagram.disableAfterLastPress;
+      }else{
+        if(typeof fix.control!=='string'||!fix.control.trim()||fix.control.length>30)
+          throw Error('Invalid action control label');
+        if(!diagram.control&&(diagram.type!=='comparison'||fix.controlDisabled!==true||diagram.presses?.length))
+          throw Error('A carried control must be disabled and have no press');
+        diagram.control=fix.control.trim();
+      }
     }
     if(fix.diagonalWord!==undefined)diagram.diagonalCue=at(fix.diagonalWord);
     if(fix.challenge){
@@ -145,7 +160,7 @@ export function revise(original, repairs) {
       diagram.labelCue=at(fix.labelWord);
     }
     if(fix.actionWord!==undefined){
-      if(diagram?.flight!=='controller'||diagram.afterFlight!=='roll')
+      if(!['controller','tilt'].includes(diagram?.flight)||diagram.afterFlight!=='roll')
         throw Error('A motor action cue needs a controller-to-roll scene');
       diagram.actionCue=at(fix.actionWord);
     }
@@ -297,15 +312,33 @@ export function revise(original, repairs) {
     if(diagram?.control&&outcome!==undefined&&diagram.presses?.some(press=>press>outcome))throw Error('Result before action');
   }
   const identities=new Map();
+  const originalPhases=new Map();
+  for(const shot of original.scenes){
+    const item=shot.artifact;
+    if(item){
+      if(!originalPhases.has(item.id))originalPhases.set(item.id,new Set());
+      originalPhases.get(item.id).add(item.phase);
+    }
+  }
+  const revisedPhases=new Map();
   for(const shot of revised.scenes){
     const item=shot.artifact;
     if(!item)continue;
-    const identity=[item.sourceText,item.excerpt,item.outputText,item.highlight??'',item.minimumCharacters??0].join('\u0000');
+    if(!revisedPhases.has(item.id))revisedPhases.set(item.id,new Set());
+    revisedPhases.get(item.id).add(item.phase);
+    const identity=[item.sourceText,item.outputText,item.minimumCharacters??0].join('\u0000');
     if(identities.has(item.id)&&identities.get(item.id)!==identity)
       throw Error('One artifact ID must keep the same source and output across scenes');
     identities.set(item.id,identity);
   }
-  const result=holdPreviewOutcome(pacePosterClue(stageConceptCloseup(normalizeWorksheets(revised))));
+  for(const [id,phases] of originalPhases){
+    if((phases.has('input')||phases.has('processing'))&&phases.has('output')){
+      const next=revisedPhases.get(id)||new Set();
+      if(!(next.has('input')||next.has('processing'))||!next.has('output'))
+        throw Error('Keep the source and completed output for the same artifact ID');
+    }
+  }
+  const result=plan.parse(directV2(holdPreviewOutcome(pacePosterClue(stageConceptCloseup(normalizeWorksheets(revised))))));
   if(JSON.stringify(plan.parse(original))===JSON.stringify(result))throw Error('No meaningful edits');
   return result;
 }

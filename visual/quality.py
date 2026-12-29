@@ -147,13 +147,24 @@ def text_artifact_findings(plan):
     """Catch source artwork that would hide actions or reduce a result to phone microtype."""
     findings=[]
     offset=0
+    phases={}
+    first={}
     for index,scene in enumerate(plan.get('scenes',[])):
         artifact=scene.get('artifact') or {}
         diagram=scene.get('diagram') or {}
         when=f"{offset/plan['fps']:.2f}–{(offset+scene['frames'])/plan['fps']:.2f}"
+        if artifact:
+            name=artifact.get('id')
+            phases.setdefault(name,set()).add(artifact.get('phase'))
+            first.setdefault(name,(index,when))
         if artifact and diagram.get('control'):
             findings.append({'timestamp':when,'evidence':f'Shot {index} places a source artifact over the live {diagram["control"]} control, hiding its measured presses and statuses.',
                              'repair':'Remove artifact from this control shot; retain its diagram and put the same source artifact on the later text transformation shots.'})
+        if artifact.get('phase')=='input':
+            timed=[state.get('frame',0) for state in diagram.get('states',[]) if state.get('frame',0)>0]
+            if timed and (not isinstance(artifact.get('revealCue'),int) or artifact['revealCue']<max(timed)):
+                findings.append({'timestamp':when,'evidence':f'Shot {index} places an input artifact over timed setup states, so the viewer cannot see the action before the input appears.',
+                                 'repair':f'Keep the diagram visible through its setup changes and reveal the input artifact no earlier than local frame {max(timed)}. Use a measured input word cue.'})
         if artifact.get('phase')=='output':
             if plan.get('height')==1920 and artifact.get('view','pair')=='pair' and len(artifact.get('outputText',''))>45:
                 findings.append({'timestamp':when,'evidence':f'Shot {index} places the full sample result and source in two small paired cards at phone size.',
@@ -168,6 +179,12 @@ def text_artifact_findings(plan):
                 findings.append({'timestamp':when,'evidence':f'Shot {index} reveals its matching comparison condition before the diagram highlight cue at local frame {diagram["cue"]}.',
                                  'repair':'Keep the full source and result visible first, then set artifact compareCue to the measured condition word.'})
         offset+=scene['frames']
+    for name,seen in phases.items():
+        if seen.intersection({'input','processing'}) and 'output' not in seen:
+            index,when=first[name]
+            findings.append({'timestamp':when,
+                'evidence':f'Shot {index} shows a readable source artifact {name!r}, but no later shot shows its completed output with the same identity. A result label or expected value alone cannot prove the transformation.',
+                'repair':'Keep the same sourceText, outputText and artifact ID through input and completed output. Preserve a visible control shot between them. After the measured action, show a distinct illustrative output and hold the input, expected value and output long enough to compare at phone size.'})
     return findings
 
 
@@ -180,19 +197,27 @@ def silent_intervals(samples):
 
 
 def classify_visual_pauses(audio_check, plan):
-    """Keep a deliberate short result hold visible in QA without masking longer dropouts."""
+    """Recognize a short result hold only when the planned cue and speech agree."""
     offset=0
     allowed=[]
-    for scene in plan['scenes']:
+    scenes=plan['scenes']
+    for index,scene in enumerate(scenes):
+        scene_start=offset
         offset+=scene['frames']
         frames=scene.get('pauseAfterFrames',0)
         if frames:
             start=(offset-frames)/plan['fps']
             end=offset/plan['fps']
-            allowed.append((start,end,frames/plan['fps']))
+            words=scene.get('words') or []
+            following=(scenes[index+1].get('words') or []) if index+1<len(scenes) else []
+            last_word=(scene_start/plan['fps']+words[-1]['end']) if words else None
+            next_word=(end+following[0]['start']) if following else None
+            allowed.append((start,end,frames/plan['fps'],last_word,next_word))
     held=[gap for gap in audio_check['silences'] if any(
-        gap[0]>=start-.35 and gap[1]<=end+.35 and gap[1]-gap[0]<=duration+.7
-        for start,end,duration in allowed)]
+        gap[0]>=start-.6 and gap[1]<=end+.25 and gap[1]-gap[0]<=duration+.7 and
+        (last_word is None or last_word<=gap[0]+.5) and
+        (next_word is None or next_word>=gap[1]-.1)
+        for start,end,duration,last_word,next_word in allowed)]
     if held:
         audio_check['intentional_visual_pauses']=held
         audio_check['silences']=[gap for gap in audio_check['silences'] if gap not in held]

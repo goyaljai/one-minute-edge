@@ -2,7 +2,7 @@
 
 **Turn a technical question into a short, narrated explainer.** Give Studio a topic, choose a voice, and watch the agents build a vertical MP4. A script critic checks the claim, a director stages the demonstration, and a reviewer can request a second cut.
 
-The [Reel and landscape renderer](visual/README.md) uses Remotion, local artwork and the same timed storyboard. The [voice production workflow](narration/README.md) adds per-project pronunciation controls, matched Hinglish auditions and a separate mastered recording.
+The [Reel and landscape renderer](visual/README.md) uses Remotion, local artwork and the same timed storyboard. [Studio v2 direction](docs/STUDIO-V2.md) covers the connected demonstration, result timing, Bit performance and caption treatment. The [Blender expansion plan](docs/STUDIO-V2-BLENDER-PLAN.md) records the set and prop work, including visual acceptance gates. The [voice production workflow](narration/README.md) adds per-project pronunciation controls, matched Hinglish auditions and a separate mastered recording.
 
 <p align="center">
   <img src="docs/opening.jpg" width="245" alt="Bit points at a green completion alert alongside the actual and estimated training times">

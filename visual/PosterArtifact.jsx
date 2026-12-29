@@ -11,6 +11,51 @@ export function posterObjectForBackdrop(backdrop){
   return objects[backdrop];
 }
 
+function QuadEvidence({clue,frame}){
+  const cue=Number.isInteger(clue?.cue)?clue.cue:45;
+  const reveal=interpolate(frame,[cue,cue+14],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const settle=interpolate(frame,[0,18],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const rotors=[[147,208],[620,208],[147,557],[620,557]];
+  const label={position:'absolute',left:555,width:390,boxSizing:'border-box',padding:'13px 22px',
+    borderRadius:18,fontFamily:'Nunito, Arial, sans-serif',fontWeight:900,fontSize:45,
+    lineHeight:1.08,textAlign:'center',color:'#173D35',background:'#FFFDF7',
+    boxShadow:'0 12px 25px #06141f99',border:'2px solid #a6d0c7'};
+  return <>
+    <div style={{...label,top:722}}>{clue?.before||'Propellers ↻'}</div>
+    <div style={{position:'absolute',left:425,top:785,width:630,height:630,
+      transform:`translateY(${(1-settle)*15}px) rotate(${-12*reveal}deg)`,
+      filter:'drop-shadow(0 24px 17px #07131c99)',pointerEvents:'none'}}>
+      <Img src={staticFile('quad-industrial-top.webp')} style={{width:'100%',height:'100%'}}/>
+      <svg viewBox="0 0 768 768" style={{position:'absolute',inset:0,width:'100%',height:'100%',overflow:'visible'}}>
+        <defs><marker id="quad-rotor-arrow" viewBox="0 0 12 9" markerWidth="22" markerHeight="17"
+          refX="11" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M0 0 L12 4.5 L0 9 Z" fill="#F5A77E"/>
+        </marker></defs>
+        {rotors.map(([x,y],i)=><path key={i}
+          d={`M ${x} ${y-66} A 66 66 0 1 1 ${x-66} ${y}`}
+          fill="none" stroke="#071F27" strokeWidth="22" strokeLinecap="round"/>)}
+        {rotors.map(([x,y],i)=><path key={'arrow-'+i}
+          d={`M ${x} ${y-66} A 66 66 0 1 1 ${x-66} ${y}`}
+          fill="none" stroke="#F5A77E" strokeWidth="10" strokeLinecap="round"
+          markerEnd="url(#quad-rotor-arrow)"/>)}
+      </svg>
+    </div>
+    <svg viewBox="0 0 768 768" style={{position:'absolute',left:425,top:785,width:630,height:630,
+      overflow:'visible',opacity:reveal,pointerEvents:'none'}}>
+      <defs><marker id="quad-frame-arrow" viewBox="0 0 12 9" markerWidth="23" markerHeight="18"
+        refX="11" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L12 4.5 L0 9 Z" fill="#A8D2CA"/>
+      </marker></defs>
+      <path d="M 580 384 A 196 196 0 1 0 384 580" fill="none" stroke="#071F27"
+        strokeWidth="21" strokeLinecap="round"/>
+      <path d="M 580 384 A 196 196 0 1 0 384 580" fill="none" stroke="#A8D2CA"
+        strokeWidth="10" strokeLinecap="round" markerEnd="url(#quad-frame-arrow)"/>
+    </svg>
+    <div style={{...label,top:1435,background:'#F5A77E',borderColor:'#ffd0b3',
+      opacity:reveal,transform:`translateY(${(1-reveal)*13}px)`}}>{clue?.after||'Drone ↺'}</div>
+  </>;
+}
+
 // A phone comparison belongs to the objects in the shot. Floating tags make
 // the evidence hard to read at Reel size and leave the phone itself blank.
 function PhoneEvidence({clue,frame,sourceOnly=false}){
@@ -67,12 +112,13 @@ function PhoneEvidence({clue,frame,sourceOnly=false}){
   </div>;
 }
 
-export function PosterArtifact({backdrop,object:requestedObject,clue,holdFrame,sourceOnly=false}){
+export function PosterArtifact({backdrop,object:requestedObject,clue,holdFrame,sourceOnly=false,premium=false}){
   const object=requestedObject||posterObjectForBackdrop(backdrop);
   const currentFrame=useCurrentFrame();
   const frame=Number.isInteger(holdFrame)?holdFrame:currentFrame;
   if(!object)return null;
   if(object==='phone'&&clue?.kind==='contrast')return <PhoneEvidence clue={clue} frame={frame} sourceOnly={sourceOnly}/>;
+  if(object==='quad'&&premium)return <QuadEvidence clue={clue} frame={frame}/>;
   const arrival=interpolate(frame,[0,24],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   const turn=object==='quad'?frame*.28:2.5*Math.sin(frame*.045);
   const flying=object==='quad';

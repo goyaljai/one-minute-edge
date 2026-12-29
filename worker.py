@@ -14,7 +14,7 @@ class Pause(Exception): pass
 class Block(Exception): pass
 class OpeningBlock(Block): pass
 
-def normalize_visual_repairs(repairs):
+def normalize_visual_repairs(repairs,plan=None,large_views=False):
     """Canonicalize unambiguous agent shorthand before strict plan validation."""
     if not isinstance(repairs,list): return repairs
     result=[]
@@ -23,6 +23,18 @@ def normalize_visual_repairs(repairs):
             result.append(repair)
             continue
         item=dict(repair)
+        if plan and type(item.get('shot'))==int and 0<=item['shot']<len(plan.get('scenes',[])):
+            shot=plan['scenes'][item['shot']]
+            artifact=item.get('artifact')
+            diagram=shot.get('diagram') or {}
+            if isinstance(artifact,dict) and diagram.get('control') and not diagram.get('presses') and 'control' not in item:
+                # An artifact covers the diagram lane. Retire an idle control;
+                # never remove a measured press from the action shot.
+                item['control']=None
+            if (large_views and isinstance(artifact,dict) and artifact.get('phase')=='output' and
+                    artifact.get('view')=='compare' and not any(
+                        s.get('artifact',{}).get('view')=='result' for s in plan['scenes'])):
+                item['artifact']=dict(artifact,view='result')
         if item.get('posterObject') in ('chat','stack'):
             item['posterObject']={'chat':'phone','stack':'folder'}[item['posterObject']]
         clue=item.get('posterClue')
@@ -37,8 +49,12 @@ def needs_source_result_proof(review):
     if not isinstance(findings,list): return False
     report=' '.join(str(item.get(key,'')) for item in findings if isinstance(item,dict)
                     for key in ('evidence','repair'))
-    return bool(re.search(r'\b(?:full|complete|readable)\b.{0,65}\b(?:source|input|excerpt|document|article|claim)\b',report,re.I)
-                and re.search(r'\b(?:output|result|sample|bullet|summary|answer)\b',report,re.I))
+    complete_source=bool(re.search(r'\b(?:full|complete|readable)\b.{0,65}\b(?:source|input|excerpt|document|article|claim)\b',report,re.I)
+                         and re.search(r'\b(?:output|result|sample|bullet|summary|answer)\b',report,re.I))
+    missing_text_result=bool(re.search(r'\b(?:source|input|excerpt|document|article)\b',report,re.I)
+                             and re.search(r'\b(?:artifact|text|document|article|summar(?:y|iz))\b',report,re.I)
+                             and re.search(r'\b(?:missing|never|no|without|lacks)\b.{0,85}\b(?:output|result|summary|sample)\b',report,re.I))
+    return complete_source or missing_text_result
 
 def has_source_result_proof(plan):
     ids={}
@@ -133,13 +149,6 @@ def opening_plate_enabled(packet):
 
 def opening_word_count(text):
     return len(re.findall(r"\b\w+(?:['’]\w+)?\b",text))
-
-def requested_duration_window(brief):
-    """Read an explicit seconds range without inferring one from topic numbers."""
-    for match in re.finditer(r'(?<!\d)(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})\s*(?:seconds?|secs?)\b',brief,re.I):
-        low,high=map(int,match.groups())
-        if 10<=low<=high<=60:return low,high
-    return None
 
 def validate_voice_script_budget(story):
     if story.get('voice')!='rohit' or story.get('language')!='hinglish': return
@@ -239,6 +248,52 @@ def artist_blockers(handoff):
                 result.append(f"Shot {shot}: {issue.strip()}. Repair: {fix.strip() if isinstance(fix,str) else ''}"[:600])
     if not result and handoff.get('render_ready') is False:
         return ['Artist did not confirm that the shot list is ready to render.']
+    return result
+
+def artifact_scene_blockers(shots):
+    """Catch agent-authored text artifacts before the renderer validates them."""
+    result=[]
+    identities={}
+    phases={}
+    first_shot={}
+    compact=lambda value:' '.join(value.split()).casefold()
+    for index,shot in enumerate(shots):
+        scene=shot.get('scene') or {}
+        item=scene.get('artifact')
+        if not isinstance(item,dict):continue
+        issues=[]
+        if item.get('phase') not in ('preview','input','processing','output'):
+            issues.append('use a supported artifact phase: preview, input, processing or output')
+        source,excerpt,output=(item.get(key) for key in ('sourceText','excerpt','outputText'))
+        if not all(isinstance(value,str) and value.strip() for value in (source,excerpt,output)):
+            issues.append('provide nonempty sourceText, excerpt and outputText')
+        else:
+            if compact(excerpt) not in compact(source):issues.append('excerpt must occur verbatim in sourceText')
+            highlight=item.get('highlight')
+            if highlight and (not isinstance(highlight,str) or compact(highlight) not in compact(excerpt)):
+                issues.append('highlight must occur in the visible excerpt')
+            minimum=item.get('minimumCharacters')
+            if minimum is not None and (type(minimum)!=int or minimum<1 or len(source)<minimum):
+                issues.append('minimumCharacters must be a positive cited minimum satisfied by sourceText, or omitted')
+            identity=(source,output,minimum)
+            name=item.get('id')
+            if name in identities and identities[name]!=identity:
+                issues.append('the same artifact ID must retain sourceText, outputText and minimumCharacters across shots')
+            identities.setdefault(name,identity)
+            phases.setdefault(name,set()).add(item.get('phase'))
+            first_shot.setdefault(name,index)
+        if scene.get('control') or scene.get('press_word') is not None:
+            issues.append('artifact hides the live control; remove it from this shot and show it in another shot')
+        if issues:result.append(f"Shot {index}: "+'; '.join(issues)+'.')
+    for name,seen in phases.items():
+        if seen.intersection({'input','processing'}) and 'output' not in seen:
+            first=first_shot[name]
+            target=next((i for i in range(first+1,len(shots)-1)
+                         if not (shots[i].get('scene') or {}).get('control')),None)
+            if target is not None:
+                result.append(f'Shot {first} and Shot {target}: The text transformation shows its source but no completed output with the same artifact ID. Show the resulting artifact after the action, keeping its sourceText and outputText identity.')
+            else:
+                result.append(f'Shot {first}: The text transformation needs a completed output with the same artifact ID after the action.')
     return result
 
 def unstaged_core_shots(shots):
@@ -388,6 +443,44 @@ def finding_beat(finding,beats=None):
             return candidates[0]
     return index
 
+def critic_change_index(finding,changes):
+    """Resolve a critic's ambiguous beat number against the lines it reviewed."""
+    changed={item['beat'] for item in changes}
+    if type(finding.get('beat')) is int and finding['beat'] in changed:
+        return finding['beat']
+    line=str(finding.get('line',''))
+    match=re.match(r'(?:beat\s*)?(\d+)\b',line,re.I)
+    if match:
+        number=int(match[1])
+        candidates=[index for index in (number-1,number) if index in changed]
+        if len(candidates)==1:return candidates[0]
+        if len(candidates)>1:
+            quoted=re.search(r'[“‘\"](.+?)[”’\"]',line)
+            if quoted:
+                phrase=quoted[1].strip().casefold()
+                matched=[item['beat'] for item in changes if item['beat'] in candidates and
+                         any(phrase in str(item.get(key,'')).casefold() for key in ('before','after'))]
+                if len(matched)==1:return matched[0]
+    if len(changed)==1:return next(iter(changed))
+    return None
+
+def narration_payoff_findings(verdict,beats):
+    """Repair the teaching payoff first when a valid question lacks an answer."""
+    findings=verdict.get('findings',[])
+    answer=verdict.get('answer_beat')
+    if (len(beats)<3 or type(answer) is not int or answer<=0 or
+            not findings or any(finding_beat(item)!=0 for item in findings) or
+            '?' not in beats[0]['text']):
+        return findings
+    index=len(beats)-2
+    return [dict(beat=index,evidence='The opening asks: '+beats[0]['text']+' The spoken answer does not yet resolve that promise.',
+                 repair='In this final teaching line, state the practical criterion the demonstration supports. '
+                        'Answer the opening without claiming the example proves universal readiness or success. '
+                        'Preserve the earlier example and all other spoken lines.')]
+
+def speech_repair_key(tag,findings,targets,lines):
+    return hashlib.sha256(json.dumps([tag,findings,targets,lines],sort_keys=True).encode()).hexdigest()[:12]
+
 def question_set(packet,role,output):
     past=packet.setdefault('asked',{}).setdefault(role.split('-')[0],[])
     seen={q.lower().strip(' ?') for q in past+list(packet['answers'])}
@@ -408,6 +501,12 @@ def validate_response(response):
     require(response['status']!='needs_user_input' or response['questions'],'Missing question')
     return response
 
+def defaulted_handoff(role,response,pending_questions):
+    """Use a supplied handoff after a non-intake question takes its safe default."""
+    return (response['status']=='needs_user_input' and not pending_questions and
+            role.split('-')[0] not in ('intake','research','audience') and
+            isinstance(response.get('handoff'),dict) and bool(response['handoff']))
+
 def role_prompt(role,packet,extra):
     core=role.split('-')[0]
     prompt=DEFAULT+'\n'+(PROMPTS/(core+'.v1.txt')).read_text()
@@ -417,7 +516,7 @@ def role_prompt(role,packet,extra):
         prompt+='\nMake the opening concrete enough to follow with sound off. Invite the viewer to notice one action, learn one useful skill, or recognize a meaningful situation. Let the picture establish the subject immediately. Leave a breath for the viewer to notice the clue before explaining it. Use conversational US wording, contractions and short subtitle-friendly clauses. Aim for 105–115 spoken words including the invitation, with at most 17 words in an explanatory beat. Cut repeated setup rather than speeding the voice.'
         prompt+='\nIf the brief asks to show a result before explaining it, plan the next beat too. When the next beat tests the original unresolved state, either narrate a clearly marked preview and replay back to that state, or keep the result for its causal reveal and make the opening a visible mystery. Never silently resolve a condition and then pretend it is still unresolved.'
     if core=='writer' and opening_plate_enabled(packet):
-        prompt+='\nThe first beat renders as a cover opening with Bit, a subject-relevant environment and a large story artifact. It shows no subtitle box or educational diagram. Make that beat one complete, specific question of at most nine spoken words that names the topic. If the brief explicitly names a subject, setting or audience, retain that scope in the visible title while focusing on one teachable mechanism. If the full scope is too broad, make the limited mechanism clear rather than presenting a generic substitute. If the brief contains a concrete contradiction or decision, put that tension in the question or in the first immediately following spoken line, inside five seconds. Avoid broad category questions that delay the actual surprise. Show a large, subject-relevant artifact or a legible evidence contrast in the opening prop while the question is spoken. Beat two can explain it after a short pause. Do not put unique evidence only in the hidden first-beat diagram or use tiny labels beside a blank object.'
+        prompt+='\nThe first beat renders as a cover opening with Bit, a subject-relevant environment and a large story artifact. It shows no subtitle box or educational diagram. Make that beat a complete, specific question that names the topic or viewer goal, at most nine spoken words. Preserve the original audience-facing promise; use the concrete demonstration to answer it rather than substituting the demonstration as the whole topic. The spoken first question and visible headline must promise the same subject and audience. If the brief asks whether a group is ready for a shift, ask about that group and shift first; name the specific feature or failure in beat two. If the brief explicitly names a subject, setting or audience, retain that scope in the visible title while focusing on one teachable mechanism. If the full scope is too broad, make the limited mechanism clear rather than presenting a generic substitute. If the brief contains a concrete contradiction or decision, put that tension in the question or in the first immediately following spoken line, inside five seconds. Avoid broad category questions that delay the actual surprise. Show a large, subject-relevant artifact or a legible evidence contrast in the opening prop while the question is spoken. Beat two can explain it after a short pause. Do not put unique evidence only in the hidden first-beat diagram or use tiny labels beside a blank object.'
     if core=='writer' and packet.get('voice')=='rohit':
         prompt+='\nBudget roughly two spoken words per target second; for a 50-second episode aim for 95–105 words including the invitation. Rohit needs room for pauses and technical terms. Cut repeated setup before cutting the demonstration, and do not speed up the recording to rescue an overlong script.'
     if core=='critic' and packet.get('voice')=='rohit':
@@ -665,7 +764,8 @@ class Run:
                           and isinstance(task.get('shots'),list)
                           and len(handoff['shots'])==len(task['shots'])
                           and all(isinstance(shot,dict) for shot in handoff['shots']))
-        if response['status']!='complete' and not repairable and not candidate and not proposal and not artist_repair and not artist_candidate:
+        if (response['status']!='complete' and not defaulted_handoff(role,response,questions) and
+                not repairable and not candidate and not proposal and not artist_repair and not artist_candidate):
             raise Block(str(response['handoff'])[:650])
         write(result,response['handoff'])
         state(self.path,assumptions=self.packet['assumptions'])
@@ -676,7 +776,7 @@ class Run:
         for attempt in range(3):
             role='artist' if attempt==0 else f'artist-after-repair-{attempt}'
             handoff=self.agent(role,{'request':'Check this complete director shot list against the available rig and props. Return the ordered props and specific fixable blockers, if any. A narrated text transformation needs a recognizable input, action and output with the same identity; a card naming those states without source content is a blocker. Do not demand a rendered film before rendering.','shots':shots,'timed_words':[b['words'] for b in timed]})
-            blockers=artist_blockers(handoff)
+            blockers=artist_blockers(handoff)+artifact_scene_blockers(shots)
             if not blockers:
                 blockers=[f'Shot {index}: The core explanation has no scene action and would render as repeated label cards. Repair: add a supported scene mode with an observable input, action or changed result, tied to the spoken words.'
                           for index in unstaged_core_shots(shots)]
@@ -687,7 +787,7 @@ class Run:
             if attempt==2:
                 raise Block('Artist scene repair did not clear: '+'; '.join(blockers)[:520])
             repair=self.agent(f'director-artist-repair-{attempt+1}',{
-                'request':'Resolve the artist blockers using supported scene controls. For a text transformation, scene.artifact can carry {id,phase,sourceText,excerpt,outputText,highlight,minimumCharacters}; preserve these fields across the relevant shots, changing only phase. Excerpt must occur in sourceText; use the cited minimum input size if the API has one. The renderer labels the output as illustrative. Set actual scene fields and measured word cues; camera prose alone does not render. Preserve unrelated shots, verified claims and narration. Return the complete repaired shots array.',
+                'request':'Resolve the artist blockers using supported scene controls. For a text transformation, scene.artifact can carry {id,phase,sourceText,excerpt,outputText,highlight,minimumCharacters}. Allowed phase values are preview, input, processing, output. Keep sourceText, outputText and any genuine minimumCharacters identical for one artifact ID; each shot may show a different verbatim excerpt and highlight from that source. Omit minimumCharacters when no real API minimum is known. Remove artifact from a shot with a live control or press so that the action stays visible; show the input and output in adjacent shots. The renderer labels the output as illustrative. Set actual scene fields and measured word cues; camera prose alone does not render. Preserve unrelated shots, verified claims and narration. Return the complete repaired shots array.',
                 'shots':shots,'blockers':blockers,'timed_words':[b['words'] for b in timed]})
             revised=repair.get('shots')
             require(isinstance(revised,list) and len(revised)==len(timed),'Incomplete artist scene repair')
@@ -697,8 +797,25 @@ class Run:
     def execute(self):
         p=self.path
         c=self.context
+        if (p/'production-retry.json').is_file():
+            s=read(p/'story.json')
+            c.update(writer=s,research=read(p/'research.json'),audio=read(p/'audio-direction.json'))
+            (p/'production-retry.json').unlink()
+            (p/'visual-overrides.json').unlink(missing_ok=True)
+            (p/'plan.json').unlink(missing_ok=True)
+            return self.produce(s)
         if (p/'visual-overrides.json').is_file():
             return self.render_editorial()
+        if (p/'narration-retry.json').is_file():
+            s=read(p/'story.json')
+            c.update(writer=s,research=read(p/'research.json'),audio=read(p/'audio-direction.json'))
+            (p/'narration-retry.json').unlink()
+            return self.produce(s)
+        if (p/'duration-retry.json').is_file():
+            s=read(p/'story.json')
+            c.update(writer=s,research=read(p/'research.json'),audio=read(p/'audio-direction.json'))
+            (p/'duration-retry.json').unlink()
+            return self.produce(s)
         if self.info.get('verify_selected'):
             return self.select(read(p/'comparison.json'),self.info['winner'],read(p/'review.json').get('defects',[]))
         if (p/'polish.json').is_file():
@@ -790,6 +907,14 @@ class Run:
         def story():
             result=dict(self.packet,**c['writer'],claims=claims)
             result.update(language=self.packet.get('language','english'),voice=self.packet.get('voice'))
+            # A revision can accidentally leave the approved question in `hook`
+            # while replacing the first spoken beat with an explanation. Keep
+            # the writer's own question in the recording, then let the normal
+            # feed, evidence and narration reviews judge the complete story.
+            if (result.get('discovery') and result.get('beats') and
+                    '?' not in result['beats'][0]['text'] and
+                    '?' in result.get('hook','')):
+                result['beats'][0]['text']=result['hook']
             if result.get('camera_mode')=='presenter':
                 for beat in result['beats']:
                     if beat.get('prop')=='none': beat.setdefault('camera_mode','presenter')
@@ -808,6 +933,8 @@ class Run:
                 repair_request='Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text. Keep the latest spoken hook and any earlier feed improvements. When a value is hypothetical, keep the example in speech and use the verified relationship on screen.'
                 if str(error).startswith('Rohit script has '):
                     repair_request+=' Count whitespace-separated spoken words across every beat, including the fixed closing line. Cut to at most 100 words, leaving a real margin under the validation limit; remove secondary detail instead of shaving only one word.'
+                if 'opening narration must ask' in str(error):
+                    repair_request+=' Put the question in beats[0].text itself, with a literal question mark. A question only in title or hook is not spoken. Preserve the opening setup in a later beat if it is needed for the explanation.'
                 c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':repair_request})
                 continue
             feed=self.check_feed(s)
@@ -1072,18 +1199,37 @@ class Run:
                 {'changes':updated,'claims':s['claims'],'language':s['language'],
                  'review':'Verify each replacement in changes against the ledger. Beat indices are zero-based. Check its meaning and conditions before synthesis. Leave timing and visuals to the later checks. Return approved and findings.'})
             if not approval['approved']:
-                self.repair_rejected_lines(s,approval,tag)
+                self.repair_rejected_lines(s,approval,tag,updated)
         write(self.path/'story.json',s)
 
-    def repair_rejected_lines(self,s,approval,tag):
+    def repair_rejected_lines(self,s,approval,tag,changes=None):
         """A second critic must verify any new wording before synthesis."""
         findings=approval['findings']
         blocked=[item for item in findings if item.get('severity','').lower() in ('blocker','block','blocking','major','critical')]
-        targets=[finding_beat(item) for item in blocked]
+        targets=[critic_change_index(item,changes) if changes is not None else finding_beat(item)
+                 for item in blocked]
         lines=approval.get('corrected_lines',[])
         spoken=approval.get('corrected_speech',[])
-        if not targets or None in targets or len(lines)!=len(targets) or (s['language']=='hinglish' and len(spoken)!=len(lines)):
+        if not targets or None in targets or len(set(targets))!=len(targets):
             raise Block(str(findings)[:650])
+        revision=speech_repair_key(tag,findings,targets,[s['beats'][index]['text'] for index in targets])
+        if len(lines)!=len(targets) or (s['language']=='hinglish' and len(spoken)!=len(lines)):
+            # Critics often identify the error and give a repair in prose but
+            # omit corrected_lines. Ask the audio writer for only those lines;
+            # the independent critic below must still approve the wording.
+            proposal=self.agent('audio-critic-lines-'+tag+'-'+revision,{
+                'request':'Rewrite only the listed zero-based beats to fix the critic findings. Keep the original technical claim, example, voice and all other lines. Return replacements [{beat,text,speech,speed,delivery}]. Include every outcome of a stated test: success, wrong result and no result where applicable. Do not declare a test passed merely because some output appeared.',
+                'allowed_beats':targets,'findings':findings,'beats':s['beats'],'claims':s['claims']})
+            replacements=proposal.get('replacements',[])
+            if (not isinstance(replacements,list) or
+                    {item.get('beat') for item in replacements if isinstance(item,dict)}!=set(targets) or
+                    len(replacements)!=len(targets)):
+                raise Block('The scoped critic repair did not supply every flagged line')
+            selected={item['beat']:item for item in replacements}
+            lines=[selected[index]['text'] for index in targets]
+            spoken=[selected[index].get('speech') for index in targets]
+            if s['language']=='hinglish' and not all(isinstance(value,str) and value.strip() for value in spoken):
+                raise Block('The scoped critic repair omitted a Hinglish spoken line')
         for i,index in enumerate(targets):
             require(0<=index<len(s['beats'])-1,'Invalid critic correction')
             beat=s['beats'][index]
@@ -1091,7 +1237,8 @@ class Run:
             if s['language']=='hinglish': beat['speech']=spoken[i]
             if index==0: s['hook']=lines[i]
         validate(s)
-        decision=self.agent('critic-'+tag+'-correction',{'request':'Verify the targeted corrections against the approved evidence. Do not reopen unchanged lines. Use the latest spoken text, not the earlier draft. Return approved and findings.',
+        correction_key=speech_repair_key(revision,[],targets,[s['beats'][index]['text'] for index in targets])
+        decision=self.agent('critic-'+tag+'-correction-'+correction_key,{'request':'Verify the targeted corrections against the approved evidence. Do not reopen unchanged lines. Use the latest spoken text, not the earlier draft. Return approved and findings.',
             'changes':[dict(beat=index,after=s['beats'][index]['text'],speech=s['beats'][index].get('speech'),ids=s['beats'][index]['ids']) for index in targets],
             'claims':s['claims']})
         if not decision['approved']: raise Block(str(decision['findings'])[:650])
@@ -1100,7 +1247,9 @@ class Run:
         """Only spoken lines reach the independent listener, including after pickups."""
         lines=[b['text'] for b in s['beats'][:-1]]
         dialogue={'title':s['title'],'dialogue':lines,'language':s['language']}
-        key=hashlib.sha256(json.dumps(dialogue,sort_keys=True).encode()).hexdigest()[:12]
+        # A narration judgement is only reusable under the same review policy.
+        policy_hash=hashlib.sha256((PROMPTS/'narration.v1.txt').read_bytes()).hexdigest()
+        key=hashlib.sha256(json.dumps([dialogue,policy_hash],sort_keys=True).encode()).hexdigest()[:12]
         result=self.agent('narration-'+key,dialogue)
         require(type(result.get('approved')) is bool,'Missing spoken answer verdict')
         if result.get('approved') is True:
@@ -1118,7 +1267,7 @@ class Run:
             verdict=self.check_narration(s)
             if verdict['approved']: return
             if attempt==2: raise Block(str(verdict['findings'])[:650])
-            self.revise_speech(s,{'defects':verdict['findings']},None,'payoff')
+            self.revise_speech(s,{'defects':narration_payoff_findings(verdict,s['beats'])},None,'payoff')
             (self.path/'speech-pass.json').unlink(missing_ok=True)
             (self.path/'critic-measured.json').unlink(missing_ok=True)
             self.context.pop('reuse_board',None)
@@ -1403,14 +1552,8 @@ class Run:
         window=requested_duration_window(self.packet['topic'])
         closing_frames=timed[-1]['end_frame']-timed[-1]['start_frame']
         final_estimate=measured+(max(0,150-closing_frames)/30 if self.packet.get('visual')=='reel' and self.packet.get('discovery') else 0)
-        if window and not window[0]-.1<=final_estimate<=window[1]+.1:
-            self.stage('critic','Checking the requested video duration')
-            spoken_words=sum(len(beat['text'].split()) for beat in timed)
-            target_words=round(spoken_words+(sum(window)/2-final_estimate)*spoken_words/max(measured,1))
-            direction='Add a useful step to the example or practical test' if final_estimate<window[0] else 'Remove a secondary step'
-            raise Block(f'The video would be {final_estimate:.1f} seconds with {spoken_words} spoken words; the brief requests {window[0]}–{window[1]} seconds. At this narrator’s measured pace, aim for roughly {target_words} words total. {direction}, preserve supported claims, and do not pad the closing card.')
-        c['measured']=self.agent('critic-measured',{'duration':measured,'requested_duration':window,
-            'beats':summary(timed),'request':'Verify the measured script before direction. A visual cue issue should be sent to the director as a note. Only block actual script errors. Honor an explicit duration range in the brief; otherwise the target is a guideline under one minute.'})
+        c['measured']=self.agent('critic-measured',{'duration':final_estimate,'preferred_duration':window,
+            'beats':summary(timed),'request':'Verify the measured story before direction. The requested runtime is a creative target, not a reason to pad, rush or cut a complete lesson. Approve a shorter or longer cut when its promised answer, useful example and natural pauses are complete and it remains under 60 seconds. Block a material storytelling or factual problem, not a runtime difference alone. Send visual cue issues to the director as notes.'})
         if c['measured']['approved'] is not True: raise Block(str(c['measured']['findings'])[:650])
         if 'opening' in c or c.get('reuse_board'):
             shots=[dict(b.get('direction',{}),screen=b['screen'],label=b['label'],prop=b['prop'],
@@ -1623,13 +1766,14 @@ class Run:
                 lines.append(f"{b['start_frame']/b['fps']:.2f}s{cue}\n{b['text']}")
             (p/'recording-guide.txt').write_text('\n\n'.join(lines)+'\n')
         self.stage('review','Checking the rendered scenes and soundtrack')
-        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings,poster_numeric_cue_finding
+        from visual.quality import inspect,opening_clue_finding,code_example_findings,numeric_result_cue_findings,causal_trace_findings,poster_numeric_cue_finding,text_artifact_findings
         report=inspect(p)
         shutil.copyfile(p/'final.mp4',p/'cut1.mp4')
         write(p/'checks1.json',report)
         images=[p/'contact.jpg',p/'opening.jpg']+([p/'boundaries.jpg'] if report['boundary_frames'] else [])+([p/'focus.jpg'] if report.get('focus_frames') else [])
         review=self.agent('editor-visual',{'request':'Review the decoded contact sheet and the scene plan. Identify any visual blockers, incorrect claims, missing cause and effect or timing defects. Return approved and findings. If an exact spoken phrase contradicts the visible event or implies an event that never occurred, return it in spoken_defects as {beat,quote,evidence,repair}; quote must be copied exactly from that zero-based beat. Use this only when a word change is the direct repair, not for a visual-only problem. Keep other visual problems in findings. Judge only what the supplied frames establish. The second sheet shows the first five seconds using checks.opening_frames. The third sheet follows checks.boundary_frames in pairs, before and after each change. When present, the fourth sheet shows larger before/at pairs in checks.focus_frames for a process that updates one row in place; count visible rows there before claiming duplicates. The measured word onset rounded to the nearest frame is the timing authority. As a cold viewer describe what you notice on mute and what you expect to learn from the opening line. Flag a contextless quiz, an unreadable action or an invitation whose promise goes unfulfilled. A cover opening needs a specific subject and a large relevant artifact, uncertainty or contrast that reads at phone size in the first two seconds. The next shot may explain it after the pause. Do not pass a mostly static title and blank prop just because a later shot supplies the clue. In the first five seconds flag an unchanged label card with no visible gap, cause or change. Do not reject an intentionally held physical action that is itself the mystery. An unanswered field needs a readable question or visibly empty state and must remain neutral, never green for success. Reject rows of underscores, ellipses used as fake content, or one sentence split into comparison rows. Check each heading against the active input and visible result at that exact frame; a heading about a later case is misleading. Judge decisive labels at phone size, around 360 pixels wide, not just the full render. Check the evidence stays visible during the planned beat before the closing.',
                                          'story_causality':'Inspect the first cut after a contrast cover. If the completed evidence disappears into a generic unanswered card, flag the lost continuity unless the shot visibly marks a replay. For any trace or explanation, check whether viewers can identify source/input, operation and output in causal order, or a clearly labeled backward investigation. A console list that repeats the answer before showing its source is insufficient. When narration promises a transformed artifact, check a readable source excerpt, the action, and the resulting output from that same artifact. Reject an asserted payoff that is never demonstrated. Check whether an arrow claims causation between two observations that only disagree; use a comparison mark instead. Check the full scene sequence, not just isolated labels.',
+                                         'test_proof':'For a narrated test, verify any prerequisite has a visible result before the next action. Distinguish source input, actual output and expected value. A matching expectation card alone does not establish that a result occurred. Watch the press, pending state, completed result and reading hold in that order; label simulated output as an example.',
                                          'continuity_rule':'A mystery question promises a later answer, not necessarily an immediate visual recovery. If the next beat tests the same unresolved physical state, keeping it low is correct. Never demand a silent recovery that reverses the next test.',
                                          'plan':read(p/'plan.json'),'checks':report},images)
         opening_gap=opening_clue_finding(read(p/'plan.json'))
@@ -1657,6 +1801,11 @@ class Run:
             review['approved']=False
             if not isinstance(review.get('findings'),list): review['findings']=[]
             review['findings'].extend(trace_gaps)
+        artifact_gaps=text_artifact_findings(read(p/'plan.json'))
+        if artifact_gaps:
+            review['approved']=False
+            if not isinstance(review.get('findings'),list): review['findings']=[]
+            review['findings'].extend(artifact_gaps)
         spoken_defects=spoken_visual_defects(review,read(p/'story.json'))
         audio=report['soundtrack']
         approved=(review.get('approved') is True and not spoken_defects and read(p/'speech-check.json').get('verified') is True
@@ -1768,11 +1917,17 @@ class Run:
             role+=f"-resume{self.info['visual_retry_id']}"
         request={'request':'Compare every prior finding with the CURRENT Remotion plan first. A shared renderer or timing fix may already have resolved it; return repairs: [] only when the actual plan now shows the correct physical state. Otherwise correct every concrete remaining finding. Return repairs, an array of objects with zero-based shot and only the fields that must change. Choose fields by diagram type: comparison diagrams use labels, after, accents, afterAccents and changeWord; rotor diagrams use flight, afterFlight, lowSide and switchWord for a physical motion defect. For a sensor-to-actor handoff, use labels and labelWord at the actor’s name, then switchWord at its later physical action; afterTitle and titleWord can change the shot heading at the same actor cue. Rows, colors and headings alone do not change a rotor drawing. Optionally use final (last row state) and finalWord for separate comparison events. Word indices are zero-based within each scene. Do not disclose a result early or reuse an identifier for different events. Keep the title of the first shot, narration, soundtrack, camera, props and character fixed. Use only supported claims.',
                  'plan':plan,'findings':review['findings'],'claims':read(p/'story.json')['claims']}
+        if plan.get('productionVersion')==2:
+            request['v2_direction']='Use connected:true only on a genuine forward causal flow with measured steps. Never connect a comparison or contradiction as cause and effect. Keep the established source and result identity, and preserve approved narration. The renderer handles presenter gestures, depth and caption zones; do not invent new animation controls. If a process action is late, move its stepWord to the recorded action verb and use a separate titleWord for its actor. If a physical result has no readable hold, use finalTitle at the recorded result word and preserve the scene pause. Change only the shots named by the review.'
+            if plan.get('scenes') and plan['scenes'][0].get('openingPlate') and plan['scenes'][0].get('posterObject')=='quad':
+                request['poster_renderer']='The current v2 quad poster renders the large overhead mechanism clear of Bit, four rotor arrows from frame zero, and an opposite frame arrow at the recorded poster clue cue. If every remaining finding only describes the old poster layout, return repairs: [] and let the new render reviewer verify the pixels. Keep the established spoken story and plan.'
         request['story_causality']='When the opening has already shown a completed contrast, the next shot must carry its evidence or explicitly label a replay; a blank question card cannot silently restart it. In a trace or explanation, make the retrieved source or input legible and connect it to the operation and output. For a promised transformation, show the approved input excerpt and its resulting output with a shared identity, not only a label naming the operation. If narration submits the input later, the preceding state is preparing that input, not running the model; change both the prior control state and the artifact status at the measured submission word. If the narrative deliberately traces backward from an answer, label that direction. For two observations that disagree without a causal link, set relation:"contrast" on their two-step flow so the renderer uses a comparison mark rather than an arrow. Use existing scene data and measured word cues; do not reveal a source version before it is spoken.'
-        request['text_artifact_contract']='For a story that transforms saved text, artifact can replace a generic diagram on the transformation shots. Use {id,phase,sourceText,excerpt,outputText,highlight,minimumCharacters,view,revealCue,compareCue,statusStates}. Keep the same id and all text fields identical in each shot; phase, view and timed states may vary. view is pair, source, result or compare. For a phone Reel, source enlarges the input, result enlarges the sample, and compare first shows the full source and result, then enlarges the matching condition at compareCue. Use the scene-local frame of the spoken matching condition, especially when the existing diagram has a later cue. Use sequential close-ups when side-by-side text is unreadable at phone size. If phase output begins before the result is spoken, set revealCue to the scene-local frame of the result word; before that cue the renderer shows processing. statusStates is an optional ordered list of {frame,text} for measured action labels such as sending, running or one result requested. Keep earlier interactive control/status shots as their existing diagrams; artifact would cover those controls. The excerpt must be a verbatim substring of full sourceText, with a cited minimum size satisfied by actual text. Use only approved facts and mark the output illustrative. Use artifact:null to remove it from a shot whose controls must be visible. Keep the narration and soundtrack fixed.'
+        request['text_artifact_contract']='For a story that transforms saved text, artifact can replace a generic diagram on the transformation shots. Use {id,phase,sourceText,excerpt,outputText,highlight,minimumCharacters,view,revealCue,compareCue,statusStates}. Keep the same id, sourceText, outputText and any cited minimumCharacters in each shot; the verbatim excerpt and highlight may change for a closer view of that same source. Allowed phases are preview, input, processing and output. view is pair, source, result or compare. For a phone Reel, source enlarges the input, result enlarges the sample, and compare first shows the full source and result, then enlarges the matching condition at compareCue. Use the scene-local frame of the spoken matching condition, especially when the existing diagram has a later cue. Use sequential close-ups when side-by-side text is unreadable at phone size. If phase output begins before the result is spoken, set revealCue to the scene-local frame of the result word; before that cue the renderer shows processing. statusStates is an optional ordered list of {frame,text} for measured action labels such as sending, running or one result requested. Keep earlier interactive control/status shots as their existing diagrams; artifact would cover those controls. The excerpt must be a verbatim substring of full sourceText. Omit minimumCharacters unless the API has a cited minimum size satisfied by actual text. Use only approved facts and mark the output illustrative. Use artifact:null to remove it from a shot whose controls must be visible. Keep the narration and soundtrack fixed.'
         proof_required=needs_source_result_proof(review)
+        if has_source_result_proof(plan):
+            request['existing_artifact_proof']='Preserve at least one input and one completed output for each established artifact ID. Do not remove the pair to expose timed diagram states. The current renderer shows the diagram before an input or result revealCue, shows the artifact at that cue, and returns to the diagram for a later timed comparison or failure branch. Keep the exact source and illustrative output distinct. If a control must be carried into a later shot, add it only as disabled with no press.'
         if proof_required:
-            request['source_result_proof']='MANDATORY for this review: short comparison rows cannot satisfy the request for a complete readable source and sample result. Set artifact on at least one input/processing shot and one output shot, with the same id, sourceText, excerpt and outputText. Keep the excerpt visible through the local operation and beside the result. Merely renaming card rows fails validation. Use the same approved claim and an explicitly illustrative source and output.'
+            request['source_result_proof']='MANDATORY for this review: short comparison rows cannot satisfy the request for a complete readable source and sample result. Set artifact on at least one input/processing shot and one output shot, with the same id, sourceText and outputText. Each displayed excerpt must be a verbatim part of that shared sourceText. Keep a readable excerpt visible through the local operation and beside the result. Merely renaming card rows fails validation. Use the same approved claim and an explicitly illustrative source and output.'
         delay_required=needs_delayed_artifact_result(review)
         if delay_required:
             request['result_timing_proof']='MANDATORY: the sample/result was visible before its spoken cue. On the first output artifact shot set revealCue to the scene-local frame of the measured word in word_cues. Before that frame the artifact must show processing. A title cue or short diagram row does not delay the artifact itself.'
@@ -1780,7 +1935,7 @@ class Run:
         if large_views_required:
             request['phone_readability']='MANDATORY: the article and sample were too small at phone size. Use artifact view:"source" for a legible input close-up and view:"result" for a legible full sample close-up. Use view:"compare" where the narration compares their matching condition. Do not leave both as tiny paired cards.'
         if not has_visible_interactive_controls(plan):
-            request['control_visibility']='MANDATORY: artifact replaces the diagram lane. On any shot with a live diagram.control or measured press, remove artifact with artifact:null so the control and its status remain visible. Put the artifact on the subsequent transformation shots. Do not hide a press behind the source card.'
+            request['control_visibility']='MANDATORY: artifact replaces the diagram lane. Keep a measured press visible on its action shot; use artifact:null there. On a later result shot with an old disabled control and no presses, use control:null to retire the stale button before adding an output artifact. Never remove a control that has measured presses.'
         if (p/'visual-feedback.json').is_file():
             request['instruction']='Do not regress an earlier fix. For comparison cards, audit the full row and color sequence. For physical rotor scenes, repair the aircraft state itself; a heading-only patch cannot fix a wrong diagram. Omit titleWord unless the finding identifies a faulty headline cue. A question and its answer are different events. Preserve the exact existing titleCue frame when revising rows or units.'
         # A reviewer may count punctuation as a token. Supply the authoritative
@@ -1827,7 +1982,7 @@ class Run:
             try:
                 name=role+('', '-retry', '-layout')[attempt]
                 if attempt==2:
-                    request['validation_error']='A description or empty array cannot be rendered. Return executable repairs for the named shots using existing fields. If the defect is a rotor drawing, use flight stages and lowSide, not comparison rows or headings alone. A comparison surface replacement can replace its icon with a readable board. Keep controls and routes unchanged.'
+                    request['validation_error']=(request.get('validation_error','')+' A description or empty array cannot be rendered. Return executable repairs for the named shots using existing fields. If the defect is a rotor drawing, use flight stages and lowSide, not comparison rows or headings alone. A comparison surface replacement can replace its icon with a readable board. Preserve measured presses and routes.').strip()
                 response=self.agent(name,request,images)
             except Block as error:
                 if attempt==2: raise
@@ -1847,7 +2002,7 @@ class Run:
                     continue
                 write(p/'plan-repaired.json',plan)
                 return
-            result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(normalize_visual_repairs(response['repairs'])).encode(),cwd=ROOT,capture_output=True,timeout=20)
+            result=subprocess.run(['node',ROOT/'visual/repair.mjs',p],input=json.dumps(normalize_visual_repairs(response['repairs'],plan,large_views_required)).encode(),cwd=ROOT,capture_output=True,timeout=20)
             warning=result.stderr.decode(errors='replace')[:1800]
             if not result.returncode:
                 revised=read(p/'plan-repaired.json')
@@ -1855,7 +2010,20 @@ class Run:
                         (not delay_required or has_delayed_artifact_result(revised)) and
                         (not large_views_required or has_large_text_views(revised)) and
                         has_visible_interactive_controls(revised)): break
-                warning='Keep complete source/result proof, a measured result revealCue, readable source/result close-ups, and visible live controls. Short card labels cannot substitute.'
+                missing=[]
+                if proof_required and not has_source_result_proof(revised):
+                    missing.append('show one artifact ID on input and output shots')
+                if delay_required and not has_delayed_artifact_result(revised):
+                    missing.append('set the output artifact revealCue after the measured result word')
+                if large_views_required and not has_large_text_views(revised):
+                    missing.append('use artifact view:"source" on input and view:"result" on completed output; compare alone is too small')
+                for index,shot in enumerate(revised.get('scenes',[])):
+                    diagram=shot.get('diagram') or {}
+                    if shot.get('artifact') and diagram.get('control'):
+                        advice=('use artifact:null to preserve its measured press' if diagram.get('presses') else
+                                'use control:null to remove this idle control, or move the artifact')
+                        missing.append(f'Shot {index} hides control {diagram["control"]!r}; {advice}')
+                warning='; '.join(missing) or 'Keep all supported source, timing, readability and control evidence.'
             if attempt==2:
                 if (proof_required or delay_required or large_views_required or
                         not has_visible_interactive_controls(revised if not result.returncode else plan)): raise Block(warning)
@@ -1946,7 +2114,7 @@ class Run:
 
     def queue_visual_repair(self):
         # Limit follow-ups and avoid retrying a rejected plan indefinitely.
-        if self.info.get('repair_depth',int(bool(self.info.get('automatic_repair'))))>=2: return
+        if self.info.get('repair_depth',int(bool(self.info.get('automatic_repair'))))>=3: return
         p=self.path
         report=read(p/('comparison.json' if (p/'comparison.json').is_file() else 'review.json'))
         audio=report['soundtrack']
@@ -2282,7 +2450,9 @@ def loop():
                 script_issue=isinstance(e,OpeningBlock) or info['stage'] in ('writer','feed','critic','narration','audio')
                 if script_issue and recover_blocked_opening(path):
                     continue
-                if script_issue and not (path/'draft.json').exists() and not (path/'cut1.mp4').exists() and info.get('script_retry',0)<3:
+                if ((script_issue and not (path/'draft.json').exists() and not (path/'cut1.mp4').exists() and
+                        (info.get('script_retry',0)<3 or can_resume_narration(path,info) or can_resume_duration(path,info))) or
+                        can_resume_production(path,info)):
                     with locked():
                         restart_script(path,info,str(e))
                 else:

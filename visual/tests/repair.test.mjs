@@ -2,6 +2,25 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {revise} from '../repair.mjs';
+import {plan} from '../plan.mjs';
+
+test('flight can show the gyro label after the gust and motor action before recovery',()=>{
+  const base={version:1,width:1080,height:1920,fps:30,mascot:'blender',
+    layers:{lighting:true,parallax:true,captions:true},scenes:[
+      {type:'explanation',frames:130,environment:'lab',reason:'Measure a gust',camera:'locked',title:'Wind moves the drone',
+        words:[{text:'gust',start:.3,end:.6},{text:'gyro',start:1.4,end:1.7}],
+        diagram:{type:'balance',labels:['Gust','Gyro senses roll'],flight:'balanced',afterFlight:'gust',lowSide:'left',cue:20}},
+      {type:'detail',frames:170,environment:'lab',reason:'Correct the roll',camera:'locked',title:'Correct the roll',
+        words:[{text:'controller',start:.2,end:.5},{text:'speeds',start:.8,end:1.1},{text:'left',start:1.7,end:2},
+          {text:'brings',start:3.5,end:3.8},{text:'level',start:4.5,end:4.8}],
+        diagram:{type:'rotors',labels:['Dipped','Recovery'],flight:'tilt',afterFlight:'roll',lowSide:'left',cue:100,levelCue:140}}
+    ]};
+  const result=revise(base,[{shot:0,labelWord:1},{shot:1,actionWord:1,switchWord:3,levelWord:4}]);
+  assert.equal(result.scenes[0].diagram.labelCue,42);
+  assert.equal(result.scenes[1].diagram.actionCue,24);
+  assert.equal(result.scenes[1].diagram.cue,105);
+  assert.ok(plan.safeParse(result).success);
+});
 
 test('one text source can carry a preview, process and sample result',()=>{
   const source=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
@@ -13,9 +32,10 @@ test('one text source can carry a preview, process and sample result',()=>{
     outputText:'Offline summaries work when the feature is ready.',highlight:'ready feature',minimumCharacters:401};
   const repaired=revise(source,[{shot:0,artifact:{...base,phase:'preview'}},
     {shot:1,artifact:{...base,phase:'processing',view:'source',statusStates:[{frame:12,text:'Sending input'}]}},
-    {shot:2,artifact:{...base,phase:'output',view:'result',revealCue:20}}]);
+    {shot:2,artifact:{...base,phase:'output',excerpt:'local summaries need a ready feature',view:'result',revealCue:20}}]);
   assert.equal(repaired.scenes[0].artifact.phase,'preview');
   assert.equal(repaired.scenes[2].artifact.id,'Article A');
+  assert.equal(repaired.scenes[2].artifact.excerpt,'local summaries need a ready feature');
   assert.equal(repaired.scenes[2].artifact.revealCue,20);
   assert.throws(()=>revise(source,[{shot:2,artifact:{...base,phase:'output',revealCue:999}}]));
   assert.throws(()=>revise(source,[{shot:2,artifact:{...base,phase:'output',view:'compare',compareCue:999}}]));
@@ -24,6 +44,34 @@ test('one text source can carry a preview, process and sample result',()=>{
   assert.throws(()=>revise(source,[{shot:0,artifact:{...base,phase:'preview',sourceText:'Too short'}}]));
   assert.throws(()=>revise(source,[{shot:0,artifact:{...base,phase:'preview'}},
     {shot:1,artifact:{...base,phase:'processing',sourceText:'Another '+text}}]));
+});
+test('a result artifact may replace an idle control but never a measured press',()=>{
+  const source=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  source.width=1080;source.height=1920;
+  source.scenes[1].diagram={type:'comparison',labels:['Pending','Expected'],control:'Summarize',controlDisabled:true,presses:[]};
+  const result=revise(source,[{shot:1,control:null}]);
+  assert.equal(result.scenes[1].diagram.control,undefined);
+  assert.equal(result.scenes[1].diagram.controlDisabled,undefined);
+  source.scenes[1].diagram.presses=[20];
+  source.scenes[1].diagram.controlDisabled=false;
+  assert.throws(()=>revise(source,[{shot:1,control:null}]),/measured press/);
+});
+test('a passive result shot can carry a disabled action without inventing a press',()=>{
+  const source=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  source.scenes[1].diagram={type:'comparison',labels:['Pending','Expected'],presses:[]};
+  const result=revise(source,[{shot:1,control:'Summarize',controlDisabled:true}]);
+  assert.equal(result.scenes[1].diagram.control,'Summarize');
+  assert.equal(result.scenes[1].diagram.controlDisabled,true);
+  assert.deepEqual(result.scenes[1].diagram.presses,[]);
+  assert.throws(()=>revise(source,[{shot:1,control:'Summarize'}]),/disabled/);
+});
+test('a visual repair cannot erase both sides of an established source to output proof',()=>{
+  const source=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  const text='The saved document says the meeting moved to Thursday.';
+  const artifact={id:'document-a',sourceText:text,excerpt:'meeting moved to Thursday',outputText:'Meeting: Thursday'};
+  source.scenes[1].artifact={...artifact,phase:'input'};
+  source.scenes[2].artifact={...artifact,phase:'output'};
+  assert.throws(()=>revise(source,[{shot:1,artifact:null},{shot:2,artifact:null}]),/source and completed output/);
 });
 
 test('a contrast poster keeps its meaning while older poster clues remain valid',()=>{

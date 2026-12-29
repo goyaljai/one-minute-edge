@@ -1,10 +1,27 @@
 import unittest, tempfile, copy, time, json, os, subprocess
 from pathlib import Path
 from unittest.mock import patch
-import media, worker, studio
+import media, worker, studio, codex_quota
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_codex_weekly_usage_selects_real_week_window_without_account_details(self):
+        data={'accountId':'private','rateLimits':{
+            'primary':{'windowDurationMins':300,'usedPercent':80,'resetsAt':1100},
+            'secondary':{'windowDurationMins':10080,'usedPercent':42,'resetsAt':1900}}}
+        self.assertEqual(codex_quota.weekly_window(data,now=1000),
+                         {'status':'ready','remainingPercent':58,'resetsAt':1900,'checkedAt':1000})
+        self.assertEqual(codex_quota.weekly_window({'rateLimits':{'primary':data['rateLimits']['primary']}},now=1000),
+                         {'status':'unavailable'})
+
+    def test_nonessential_director_question_keeps_complete_handoff(self):
+        response={'status':'needs_user_input','handoff':{'shots':[{'screen':'A'}]},
+                  'questions':[{'question':'Should I pad the approved recording?'}]}
+        self.assertTrue(worker.defaulted_handoff('director',response,[]))
+        self.assertFalse(worker.defaulted_handoff('director',response,response['questions']))
+        self.assertFalse(worker.defaulted_handoff('intake',response,[]))
+        self.assertFalse(worker.defaulted_handoff('director',{**response,'handoff':{}},[]))
+
     def test_complete_text_source_review_requires_a_shared_input_and_output(self):
         review={'findings':[{'evidence':'The complete source excerpt is missing from the demonstration.'},
                             {'repair':'Keep the same input beside a readable sample result.'}]}
@@ -16,6 +33,7 @@ class Contracts(unittest.TestCase):
         self.assertFalse(worker.has_source_result_proof({'scenes':[{'artifact':{'id':'A','phase':'input'}},
                                                                  {'artifact':{'id':'B','phase':'output'}}]}))
         self.assertFalse(worker.needs_source_result_proof({'findings':[{'evidence':'The rotor spins backward.'}]}))
+        self.assertTrue(worker.needs_source_result_proof({'findings':[{'evidence':'The source excerpt is visible, but the summary never shows a separate output artifact.'}]}))
         early={'findings':[{'evidence':'The sample bullet is already visible before the first result word.'}]}
         self.assertTrue(worker.needs_delayed_artifact_result(early))
         self.assertFalse(worker.has_delayed_artifact_result({'scenes':[{'artifact':{'phase':'output'}}]}))
@@ -29,6 +47,36 @@ class Contracts(unittest.TestCase):
         self.assertFalse(worker.has_large_text_views({'scenes':[{'artifact':{'view':'pair'}}]}))
         self.assertTrue(worker.has_large_text_views({'scenes':[{'artifact':{'view':'source'}},
                                                                {'artifact':{'view':'result'}}]}))
+
+    def test_narration_scope_mismatch_repairs_teaching_payoff_before_opening(self):
+        beats=[{'text':'Are developers ready for local AI?'},
+               {'text':'Run one offline test.'},{'text':'Measure memory and latency.'},
+               {'text':'Download the app.'}]
+        verdict={'approved':False,'answer_beat':1,'findings':[{'beat':0,'repair':'The test does not establish readiness.'}]}
+        targeted=worker.narration_payoff_findings(verdict,beats)
+        self.assertEqual(targeted[0]['beat'],2)
+        self.assertIn('criterion',targeted[0]['repair'])
+        verdict['findings']=[{'beat':2,'repair':'A result condition is missing.'}]
+        self.assertEqual(worker.narration_payoff_findings(verdict,beats),verdict['findings'])
+
+    def test_rejected_narration_retries_from_its_accepted_story(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            for name in ('story.json','research.json','audio-direction.json'):
+                studio.write(p/name,{})
+            studio.write(p/'narration-review.json',{'approved':False})
+            info={'stage':'critic','status':'quality_blocked','script_retry':8}
+            self.assertTrue(studio.can_resume_narration(p,info))
+            studio.restart_script(p,info,'The answer does not resolve the question.')
+            self.assertTrue((p/'story.json').exists())
+            self.assertTrue((p/'narration-retry.json').exists())
+            self.assertEqual(info['payoff_retry'],1)
+            self.assertEqual(info['status'],'queued')
+
+    def test_spoken_repair_cache_changes_with_finding_and_actual_line(self):
+        key=worker.speech_repair_key('payoff',[{'beat':2,'repair':'Name the condition'}],[2],['Original'])
+        self.assertNotEqual(key,worker.speech_repair_key('payoff',[{'beat':2,'repair':'Name the condition'}],[2],['Revised']))
+        self.assertNotEqual(key,worker.speech_repair_key('payoff',[{'beat':2,'repair':'Name the exception'}],[2],['Original']))
 
     def test_artifact_preflight_exposes_hidden_control_small_result_and_early_reveal(self):
         from visual.quality import text_artifact_findings
@@ -46,6 +94,30 @@ class Contracts(unittest.TestCase):
         plan['scenes'][1]['diagram']['cue']=57
         self.assertIn('comparison condition',text_artifact_findings(plan)[0]['evidence'])
         plan['scenes'][1]['artifact']['compareCue']=57
+        self.assertEqual(text_artifact_findings(plan),[])
+
+    def test_text_transformation_requires_visible_output_after_input(self):
+        from visual.quality import text_artifact_findings
+        plan={'fps':30,'height':1920,'scenes':[
+            {'frames':90,'artifact':{'id':'A','phase':'input','sourceText':'Tuesday','outputText':'Thursday'}},
+            {'frames':90,'diagram':{'control':'Summarize'}},
+            {'frames':90,'diagram':{'labels':['Expected Thursday','Example Thursday']}}]}
+        findings=text_artifact_findings(plan)
+        self.assertEqual(len(findings),1)
+        self.assertIn('completed output',findings[0]['evidence'])
+        self.assertTrue(worker.needs_source_result_proof({'findings':findings}))
+        plan['scenes'][2]['artifact']={'id':'A','phase':'output','sourceText':'Tuesday',
+                                      'outputText':'Thursday','view':'result','revealCue':25}
+        self.assertEqual(text_artifact_findings(plan),[])
+
+    def test_input_artifact_waits_for_timed_setup_states(self):
+        from visual.quality import text_artifact_findings
+        plan={'fps':30,'height':1920,'scenes':[
+            {'frames':90,'diagram':{'states':[{'frame':15,'rows':['First']},{'frame':45,'rows':['Ready']}]},
+             'artifact':{'id':'A','phase':'input','sourceText':'Input','outputText':'Result','revealCue':30}},
+            {'frames':90,'artifact':{'id':'A','phase':'output','sourceText':'Input','outputText':'Result','revealCue':20,'view':'result'}}]}
+        self.assertIn('timed setup states',text_artifact_findings(plan)[0]['evidence'])
+        plan['scenes'][0]['artifact']['revealCue']=45
         self.assertEqual(text_artifact_findings(plan),[])
 
     def test_prepress_text_does_not_flash_for_six_frames(self):
@@ -73,13 +145,64 @@ class Contracts(unittest.TestCase):
         self.assertIsNone(worker.requested_duration_window('Compare 40 results across 8 hours'))
         self.assertIsNone(worker.requested_duration_window('A 75–90 second video exceeds the reel limit'))
 
+    def test_long_video_request_is_not_silently_converted_to_a_short(self):
+        self.assertEqual(studio.long_output_request_seconds('Give me 10 hours of video on drones.'),36000)
+        self.assertEqual(studio.long_output_request_seconds('Create a 90-minute video on drones.'),5400)
+        self.assertEqual(studio.long_output_request_seconds('I want a video 1.5 hours long.'),5400)
+        self.assertIsNone(studio.long_output_request_seconds('Make a short video about my 10 hours of experiments.'))
+        self.assertIsNone(studio.long_output_request_seconds('Summarize 10 hours of video in a short Reel.'))
+
+    def test_measured_duration_retry_reuses_verified_voice_without_padding(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            studio.write(p/'packet.json',{'topic':'Make a 45–50 second video about 166 runs',
+                                          'visual':'reel','discovery':True})
+            story={'beats':[{'text':'First question?'},{'text':'The useful explanation goes here.'},
+                            {'text':'See you next time.'}]}
+            studio.write(p/'story.json',story)
+            for name in ('research.json','audio-direction.json'):studio.write(p/name,{})
+            studio.write(p/'audio.json',{'duration':40})
+            studio.write(p/'storyboard.json',[{'start_frame':0,'end_frame':100},
+                                             {'start_frame':100,'end_frame':1100},
+                                             {'start_frame':1100,'end_frame':1200}])
+            studio.write(p/'speech-check.json',{'verified':True})
+            info={'stage':'critic','status':'quality_blocked','script_retry':8}
+            repair=studio.duration_repair_context(p,info)
+            self.assertEqual(repair['preferred_window'],[45,50])
+            self.assertEqual(repair['mode'],'review_measured')
+            self.assertTrue(studio.can_resume_duration(p,info))
+            studio.restart_script(p,info,'The measured video is too short.')
+            self.assertEqual(info['duration_retry'],1)
+            self.assertEqual(studio.read(p/'duration-retry.json'),repair)
+            self.assertEqual(studio.read(p/'story.json'),story)
+            self.assertFalse(studio.can_resume_duration(p,{'stage':'critic','duration_retry':2}))
+            studio.write(p/'critic-measured.json',{'approved':False,'findings':['Missing teaching step']})
+            self.assertFalse(studio.can_resume_duration(p,{'stage':'critic'}))
+
+    def test_director_retry_keeps_verified_audio_and_story(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)
+            for name in ('story.json','research.json','audio-direction.json','audio.json'):
+                studio.write(p/name,{'accepted':True})
+            studio.write(p/'speech-check.json',{'verified':True})
+            info={'stage':'director','status':'quality_blocked','script_retry':8}
+            self.assertTrue(studio.can_resume_production(p,info))
+            studio.restart_script(p,info,'An optional question blocked the shot list.')
+            self.assertEqual(info['production_retry'],1)
+            self.assertEqual(info['status'],'queued')
+            self.assertTrue((p/'production-retry.json').exists())
+            self.assertTrue((p/'story.json').exists())
+            self.assertTrue((p/'audio.json').exists())
+            self.assertFalse(studio.can_resume_production(p,{'stage':'director','production_retry':2}))
+
     def test_automatic_repairs_share_a_two_cut_and_active_time_budget(self):
         with patch('studio.time.time',return_value=1000):
             fresh={'status':'running','production_started':900,'episode_processing_used':120}
             self.assertEqual(studio.processing_used(fresh),220)
             self.assertEqual(studio.remaining_episode_seconds(fresh),2480)
             self.assertTrue(studio.automatic_budget_available(fresh))
-            self.assertFalse(studio.automatic_budget_available({**fresh,'auto_repair_count':2}))
+            self.assertTrue(studio.automatic_budget_available({**fresh,'auto_repair_count':2}))
+            self.assertFalse(studio.automatic_budget_available({**fresh,'auto_repair_count':3}))
             self.assertFalse(studio.automatic_budget_available({**fresh,'episode_processing_used':2700}))
             finished={**fresh,'status':'quality_blocked','production_finished':920,'updated':999}
             self.assertEqual(studio.processing_used(finished),140)
@@ -159,6 +282,24 @@ class Contracts(unittest.TestCase):
         checked=classify_visual_pauses(audio,plan)
         self.assertEqual(checked['intentional_visual_pauses'],[(8.46,9.56)])
         self.assertEqual(checked['silences'],[(12.0,13.7)])
+
+    def test_visual_pause_qa_accepts_natural_tail_around_planned_result_hold(self):
+        from visual.quality import classify_visual_pauses
+        plan={'fps':30,'scenes':[{'frames':1105,'pauseAfterFrames':12,
+                    'words':[{'end':35.93}]},
+                    {'frames':150,'words':[{'start':.16}]}]}
+        checked=classify_visual_pauses({'silences':[(35.88,36.98),(37.7,39.1)]},plan)
+        self.assertEqual(checked['intentional_visual_pauses'],[(35.88,36.98)])
+        self.assertEqual(checked['silences'],[(37.7,39.1)])
+
+    def test_critic_line_number_resolves_against_changed_beats(self):
+        from worker import critic_change_index
+        changes=[{'beat':5,'before':'old','after':'new'}]
+        self.assertEqual(critic_change_index({'line':'Beat 5, old wording'},changes),5)
+        self.assertEqual(critic_change_index({'line':'Beat 6, new wording'},changes),5)
+        self.assertIsNone(critic_change_index({'line':'Beat 5'},[{'beat':4},{'beat':5}]))
+        two=[{'beat':4,'after':'First outcome'},{'beat':5,'after':'Second outcome'}]
+        self.assertEqual(critic_change_index({'line':'Beat 5, “Second outcome”'},two),5)
 
     def test_code_result_review_flags_raw_values_after_typeof_without_invalidating_old_plans(self):
         from visual.quality import code_example_findings
@@ -367,6 +508,37 @@ class Contracts(unittest.TestCase):
         self.assertEqual(worker.artist_blockers(handoff),
                          ['Shot 5: The result is hidden. Repair: Reveal it at word 8'])
         self.assertIn('ready to render',worker.artist_blockers({'render_ready':False,'blockers':[]} )[0])
+
+    def test_artist_preflight_repairs_invalid_artifact_without_changing_other_shots(self):
+        source='Maya: Tuesday? Leo: Move it to Thursday.'
+        artifact={'id':'review','phase':'submit','sourceText':source,'excerpt':'Leo: Thursday',
+                  'outputText':'Review Thursday','highlight':'Thursday','minimumCharacters':None}
+        original=[{'screen':'Opening'}, {'screen':'Input','scene':{'artifact':{**artifact,'phase':'input'}}},
+                  {'screen':'Action','scene':{'artifact':artifact,'control':'Summarize'}},
+                  {'screen':'Result','scene':{}}, {'screen':'Closing'}]
+        blockers=worker.artifact_scene_blockers(original)
+        self.assertTrue(any('Shot 1' in item and 'verbatim' in item for item in blockers))
+        self.assertTrue(any('Shot 2' in item and 'live control' in item for item in blockers))
+        self.assertTrue(any('Shot 3' in item and 'completed output' in item for item in blockers))
+        repaired=[{'screen':'Changed opening'},
+                  {'screen':'Input','scene':{'artifact':{**artifact,'phase':'input','excerpt':'Leo: Move it to Thursday.'}}},
+                  {'screen':'Action','scene':{'control':'Summarize'}},
+                  {'screen':'Result','scene':{'artifact':{**artifact,'phase':'output','excerpt':'Leo: Move it to Thursday.'}}},
+                  {'screen':'Closing'}]
+        self.assertEqual(worker.artifact_scene_blockers(repaired),[])
+        self.assertEqual(worker.keep_unflagged_shots(original,repaired,blockers)[0],original[0])
+
+    def test_visual_repair_normalizes_only_an_idle_control_and_required_large_result(self):
+        plan={'scenes':[{'diagram':{'control':'Summarize','presses':[]}}]}
+        artifact={'id':'A','phase':'output','view':'compare'}
+        result=worker.normalize_visual_repairs([{'shot':0,'artifact':artifact}],plan,True)
+        self.assertIsNone(result[0]['control'])
+        self.assertEqual(result[0]['artifact']['view'],'result')
+        self.assertEqual(artifact['view'],'compare')
+        plan['scenes'][0]['diagram']['presses']=[20]
+        pressed=worker.normalize_visual_repairs([{'shot':0,'artifact':artifact}],plan,True)
+        self.assertNotIn('control',pressed[0])
+        self.assertEqual(worker.normalize_visual_repairs([{'shot':0,'artifact':artifact}],plan,False)[0]['artifact']['view'],'compare')
 
     def test_audio_pickup_does_not_reart_direct_when_inheriting_remake_notes(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1370,6 +1542,26 @@ class Portal(unittest.TestCase):
         self.client=studio.app.test_client()
         self.h={'X-Studio':'1'}
 
+    def test_long_form_request_queues_a_short_and_exposes_scope_notice(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Give me 10 hours of video about drones.'},headers=self.h)
+        self.assertEqual(result.status_code,201)
+        self.assertEqual(result.json['status'],'queued')
+        self.assertIn('series plan',result.json['scope_notice'])
+        packet=studio.read(studio.RUNS/result.json['id']/'packet.json')
+        self.assertEqual(packet['long_output_seconds'],36000)
+        self.assertEqual(packet['target_seconds'],50)
+        self.assertEqual(self.client.get('/api/jobs/'+result.json['id']).json['scope_notice'],result.json['scope_notice'])
+
+    def test_codex_usage_requires_studio_session_and_only_returns_weekly_summary(self):
+        self.assertEqual(self.client.get('/api/codex-usage').status_code,401)
+        self.client.set_cookie('studio','test-token')
+        with patch('codex_quota.current',return_value={'status':'ready','remainingPercent':58,'resetsAt':1900,'checkedAt':1000}):
+            result=self.client.get('/api/codex-usage')
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json['remainingPercent'],58)
+        self.assertNotIn('accountId',result.json)
+
     def test_queued_episode_can_run_next_without_deleting_other_jobs(self):
         self.client.set_cookie('studio','test-token')
         older=self.client.post('/api/jobs',data={'topic':'Older queued work'},headers=self.h).json
@@ -1388,6 +1580,24 @@ class Portal(unittest.TestCase):
         self.assertEqual(self.client.post('/api/jobs/'+pilot['id']+'/priority',json={'rank':3},headers=self.h).status_code,400)
         cleared=self.client.post('/api/jobs/'+pilot['id']+'/priority',json={'rank':0},headers=self.h)
         self.assertNotIn('focus_rank',cleared.json)
+
+    def test_failed_artist_run_retries_from_verified_recording(self):
+        self.client.set_cookie('studio','test-token')
+        job=self.client.post('/api/jobs',data={'topic':'Explain an on-device AI workflow'},headers=self.h).json
+        p=studio.RUNS/job['id']
+        for name in ('story.json','research.json','audio-direction.json','audio.json'):
+            studio.write(p/name,{'accepted':True})
+        studio.write(p/'speech-check.json',{'verified':True})
+        studio.write(p/'visual-overrides.json',{})
+        info=studio.read(p/'state.json')
+        info.update(status='failed',stage='artist',message='The artist plan could not render')
+        studio.write(p/'state.json',info)
+        result=self.client.post('/api/jobs/'+job['id']+'/retry',json={},headers=self.h)
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json['status'],'queued')
+        self.assertEqual(result.json['production_retry'],1)
+        self.assertTrue((p/'production-retry.json').exists())
+        self.assertTrue((p/'audio.json').exists())
 
     def test_terminal_run_freezes_active_time_when_downloaded_later(self):
         self.client.set_cookie('studio','test-token')
@@ -1592,6 +1802,27 @@ class Portal(unittest.TestCase):
         self.assertEqual(studio.read(path/'state.json')['revision'],child.json['id'])
         self.assertEqual(self.client.get('/api/jobs/'+path.name).json['latest_revision'],child.json['id'])
 
+    def test_v2_upgrade_is_explicit_linked_and_idempotent(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'A saved lesson','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='needs_visual_review',winner=1)
+        studio.write(path/'storyboard.json',[])
+        studio.write(path/'plan.json',{'scenes':[]})
+        (path/'mix.wav').write_bytes(b'original audio')
+        url='/api/jobs/'+path.name+'/visual'
+        self.assertEqual(self.client.post(url,json={'production_version':2},headers=self.h).status_code,409)
+        studio.write(path/'speech-check.json',{'verified':True})
+        for invalid in (True,3,'2'):
+            self.assertEqual(self.client.post(url,json={'production_version':invalid},headers=self.h).status_code,400)
+        first=self.client.post(url,json={'production_version':2},headers=self.h)
+        self.assertEqual(first.status_code,201)
+        child=studio.RUNS/first.json['id']
+        self.assertEqual(studio.read(child/'packet.json')['production_version'],2)
+        self.assertEqual((child/'mix.wav').read_bytes(),b'original audio')
+        self.assertNotIn('production_version',studio.read(path/'packet.json'))
+        self.assertEqual(self.client.post(url,json={'production_version':2},headers=self.h).json['id'],child.name)
+
     def test_title_plate_revision_does_not_ask_the_visual_agent_to_erase_rows(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Example','visual':'reel'},headers=self.h)
@@ -1679,7 +1910,7 @@ class Portal(unittest.TestCase):
         self.assertEqual(self.client.get(url).json['revision_message'],'Automatic repair · Final · 318 of 900 frames')
         self.assertEqual(self.client.post(url+'/improve',headers=self.h).json['id'],child.name)
         self.assertEqual(len(studio.jobs()),2)
-        studio.state(child,repair_depth=2)
+        studio.state(child,repair_depth=3)
         worker.Run(child).queue_visual_repair()
         self.assertEqual(len(studio.jobs()),2)
 
@@ -1687,7 +1918,7 @@ class Portal(unittest.TestCase):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Wind and balance','visual':'reel'},headers=self.h)
         path=studio.RUNS/result.json['id']
-        studio.state(path,status='quality_blocked',auto_repair_count=2)
+        studio.state(path,status='quality_blocked',auto_repair_count=3)
         studio.write(path/'review.json',{'findings':[{'evidence':'Incorrect timing'}],
                                           'soundtrack':{'silences':[],'clipped_samples':0}})
         studio.write(path/'speech-check.json',{'verified':True})

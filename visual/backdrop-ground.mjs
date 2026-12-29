@@ -6,3 +6,10 @@ export const bitGround=Object.freeze({
   reading:1570,stage:1690,studio:1650,terrace:1650,
   workbench:1550,workspace:1575,
 });
+
+// Authored presenter footprints are measured against the foreground props in
+// each portrait plate. Keep Bit on an unobstructed part of the same surface.
+// Other backdrops use the normal scene-directed placement.
+export const bitLanding=Object.freeze({
+  operations:Object.freeze({left:620,center:620,right:620}),
+});

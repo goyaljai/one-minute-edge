@@ -8,9 +8,32 @@ const library=url.searchParams.has('runs')
 const guide=url.searchParams.has('guide')&&!library&&!id
 let current, timer, chosen
 function fail(e){$('#error').textContent=e.message;$('#error').hidden=false}
+function showCodexUsage(info){
+  const box=$('#codex-budget'),value=$('#codex-remaining'),reset=$('#codex-reset')
+  if(info?.status==='ready'&&Number.isInteger(info.remainingPercent)){
+    const remaining=Math.max(0,Math.min(100,info.remainingPercent))
+    box.dataset.state=remaining<=15?'low':'ready'
+    value.textContent=remaining+'% left'
+    const date=info.resetsAt?new Date(info.resetsAt*1000):null
+    reset.textContent=date&&!Number.isNaN(date.getTime())?'Resets '+date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Reset time unavailable'
+    box.title='Codex account weekly allowance. '+reset.textContent+'. Refreshed every two minutes.'
+  }else{
+    box.dataset.state='unavailable'
+    value.textContent='Unavailable'
+    reset.textContent='Check Codex usage'
+    box.title='Codex did not return a current weekly allowance. Check ChatGPT Settings → Usage.'
+  }
+}
+async function refreshCodexUsage(){
+  try{showCodexUsage(await request('api/codex-usage'))}
+  catch{showCodexUsage({status:'unavailable'})}
+}
 async function request(endpoint,body){
   const r=await fetch(endpoint,{method:body?'POST':'GET',body,headers:{'X-Studio':'1'}})
-  if(!r.ok) throw Error(({401:'Open your private studio link to continue.',403:'This link has expired. Open your private studio link again.',404:'This run is no longer available.',413:'The upload is too large.',429:'The production queue is full.',400:'Check the topic, fields and attachments.'})[r.status]||'The studio returned an error. Try again.')
+  if(!r.ok){
+    const detail=(await r.clone().json().catch(()=>null))?.error
+    throw Error(detail||({401:'Open your private studio link to continue.',403:'This link has expired. Open your private studio link again.',404:'This run is no longer available.',413:'The upload is too large.',429:'The production queue is full.',400:'Check the topic, fields and attachments.'})[r.status]||'The studio returned an error. Try again.')
+  }
   return r.json()
 }
 $('#options').onclick=()=>{
@@ -147,14 +170,19 @@ function briefTitle(j){
   return first.length<=96?first:first.slice(0,94).replace(/\s+\S*$/,'')+'…'
 }
 function episodeTitle(j){
+  // The original brief is the promise; a generated example is the opening.
+  if(j.topic?.split(/\r?\n/)[0].trim().length<=96)return briefTitle(j)
   const heading=j.timed_out?null:j.story?.title||j.title
   return heading&&heading.length<=65?heading:briefTitle(j)
 }
+function videoOpening(j){return (j.story?.title||j.title||'').trim()}
 function rows(jobs){
   return jobs.map(j=>{
     const title=episodeTitle(j)
     const brief=briefTitle(j)
-    const original=title===brief?'':'<small>Original topic: '+esc(brief)+'</small>'
+    const opening=videoOpening(j)
+    const original=opening&&opening!==title?'<small>Video opening: '+esc(opening)+'</small>':
+      title===brief?'':'<small>Original topic: '+esc(brief)+'</small>'
     const englishRemake=j.active_language==='english'&&j.language==='hinglish'
     const status=englishRemake?(j.active_status==='queued'?'English queued':'English in production'):j.active_revision?(j.active_status==='queued'?'Revision queued':'Revising'):statuses[j.status]
     return '<a class="row" href="?run='+j.id+'"><strong>'+esc(title)+original+'</strong><span class="tag">'+status+'</span><span>›</span></a>'
@@ -221,7 +249,8 @@ function render(j){
   const next=followup?'<a class="next-cut" href="?run='+esc(followup)+'">'+(repaired?'Watch corrected video':j.remake?'View remake':j.revision_message?'Track repair':'View latest cut')+'</a>':''
   const role=j.status==='queued'?'In queue':labels[j.stage]||'Preparing the video'
   const source=j.source?'<a class="original" href="?run='+esc(j.source)+'">Original video</a>':''
-  $('#summary').innerHTML='<div class="tools"><a href="./">← New episode</a><span class="tag">'+statuses[j.status]+'</span>'+source+'</div><h1>'+esc(title)+'</h1><p>'+esc(role)+' · <span id="elapsed"></span> · Updated '+new Date(j.updated*1000).toLocaleTimeString()+'</p>'+(warn?'<div class="warn">'+draftWarning(j)+'</div>':'')
+  const opening=videoOpening(j)
+  $('#summary').innerHTML='<div class="tools"><a href="./">← New episode</a><span class="tag">'+statuses[j.status]+'</span>'+source+'</div><h1>'+esc(title)+'</h1>'+(opening&&opening!==title?'<p class="muted">Video opening: '+esc(opening)+'</p>':'')+(j.scope_notice?'<p class="production-note">'+esc(j.scope_notice)+'</p>':'')+'<p>'+esc(role)+' · <span id="elapsed"></span> · Updated '+new Date(j.updated*1000).toLocaleTimeString()+'</p>'+(warn?'<div class="warn">'+draftWarning(j)+'</div>':'')
   clock()
   let panel=done&&!hasCut?next:''
   if(!done&&!j.questions.length){
@@ -263,6 +292,8 @@ function render(j){
     }).join('')
     panel+='<details class="card"><summary>Visual plan · '+j.visual_plan.scenes.length+' scenes</summary><form id="visual-plan">'+plans+(done?'<button class="primary">Render new version</button>':'')+'</form></details>'
     if(done&&hasCut&&j.speech?.verified)panel+='<button id="restage">Refresh the visual direction</button>'
+    if(j.visual_plan.productionVersion===2)panel+='<p class="muted">Studio v2 · directed motion and presentation</p>'
+    else if(done&&hasCut&&j.visual==='reel'&&j.speech?.verified&&!followup)panel+='<button id="upgrade-v2">Create Studio v2 version</button>'
     if(done&&hasCut&&j.visual==='reel'&&j.speech?.verified&&!warn&&!followup)panel+='<button id="refresh-theme">Match the opening to this topic</button>'
     if(done&&hasCut&&j.visual==='reel'&&j.story?.discovery&&j.speech?.verified&&!j.visual_plan.scenes[0]?.openingPlate&&!warn&&!followup)panel+='<button id="opening-plate">Create title-only opening</button>'
     if(done&&hasCut&&j.speech?.verified&&!warn&&!followup)panel+='<details class="card"><summary>Refine a scene</summary><form id="scene-notes"><label>What should change on screen?<textarea name="notes" rows="3" required maxlength="1200" placeholder="Describe the scene and what is unclear."></textarea></label><button class="primary">Revise visuals with this voice</button></form></details>'
@@ -327,6 +358,7 @@ function render(j){
     action('answer',Object.fromEntries(j.questions.map((q,i)=>[q.question,e.target.elements[i].value])))
   }
   if($('#approve')) $('#approve').onclick=()=>action('approve')
+  if($('#upgrade-v2')) $('#upgrade-v2').onclick=()=>action('visual',{production_version:2})
   document.querySelectorAll('[data-cut]').forEach(b=>b.onclick=()=>{chosen=Number(b.dataset.cut);render(j)})
   let details=hasCut&&done?agents(j):''
   if(j.review){
@@ -450,6 +482,8 @@ async function init(){
     await request('session',location.hash.slice(1))
     history.replaceState(null,'',location.pathname+location.search)
   }
+  refreshCodexUsage()
+  setInterval(refreshCodexUsage,120000)
   if(guide){
     $('#compose').hidden=true
     $('#panel').hidden=true

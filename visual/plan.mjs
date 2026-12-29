@@ -119,6 +119,33 @@ export function rotateSceneBackdrops(input,topic){
   }
   return plan.parse(result);
 }
+export function preserveTraceIdentity(input){
+  const result=plan.parse(input);
+  if(result.productionVersion!==2)return result;
+  for(const shot of result.scenes){
+    const diagram=shot.diagram;
+    if(!diagram||diagram.traceBack||diagram.type!=='flow'||diagram.surface!=='console'||
+       !diagram.steps?.length||!/(?:trace back|backtrace|backward trace)/i.test(diagram.setup?.label??'')||
+       !diagram.steps[0].label.includes('←'))continue;
+    diagram.traceBack=true;
+    diagram.traceAnswer=diagram.steps[0].label.split('←')[0].trim();
+  }
+  return plan.parse(result);
+}
+export function retainTraceIdentity(input,ancestor){
+  const result=plan.parse(input);
+  const prior=preserveTraceIdentity(ancestor);
+  if(result.productionVersion!==2)return result;
+  for(const [index,shot] of result.scenes.entries()){
+    const before=prior.scenes[index];
+    if(!before?.diagram?.traceBack||!shot.diagram||shot.diagram.traceBack||
+      shot.diagram.type!==before.diagram.type||shot.diagram.surface!==before.diagram.surface||
+      shot.words.map(word=>word.text).join(' ')!==before.words.map(word=>word.text).join(' '))continue;
+    shot.diagram.traceBack=true;
+    shot.diagram.traceAnswer=before.diagram.traceAnswer;
+  }
+  return plan.parse(result);
+}
 export function diversifyEvidenceSurfaces(input){
   const result=plan.parse(input);
   if(result.height!==1920||!result.reelStyle)return result;
@@ -311,6 +338,9 @@ const diagram = z.object({
     replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative(),replacePrevious:z.boolean().optional()})).min(2).max(3).optional(),
   relation:z.literal('contrast').optional(),
+  connected:z.boolean().optional(),
+  traceBack:z.boolean().optional(),
+  traceAnswer:brief.max(36).optional(),
   purpose:z.literal('worksheet').optional(),
   setup:z.object({label:brief.max(36),frame:z.number().int().nonnegative()}).optional(),
   branch:z.boolean().optional(),
@@ -327,7 +357,7 @@ const textArtifact=z.object({
   id:z.string().trim().min(1).max(14),phase:z.enum(['preview','input','processing','output']),
   sourceText:z.string().trim().min(1).max(1600),excerpt:z.string().trim().min(1).max(140),
   outputText:z.string().trim().min(1).max(160),highlight:z.string().trim().min(1).max(32).optional(),
-  minimumCharacters:z.number().int().min(1).max(1600).optional(),
+  minimumCharacters:z.preprocess(value=>value===null?undefined:value,z.number().int().min(1).max(1600).optional()),
   view:z.enum(['pair','source','result','compare']).optional(),
   revealCue:z.number().int().nonnegative().optional(),
   compareCue:z.number().int().nonnegative().optional(),
@@ -383,9 +413,9 @@ export const scene=z.object({
   if(s.diagram?.afterFlight&&(!s.diagram.flight||s.diagram.cue===undefined))
     ctx.addIssue({code:'custom',message:'A flight transition needs a measured cue'});
   if(s.diagram?.labelCue!==undefined&&(!s.diagram.afterFlight||s.diagram.labels.length!==2||
-    s.diagram.labelCue>s.diagram.cue))
-    ctx.addIssue({code:'custom',message:'A flight stage label must precede its physical change'});
-  if(s.diagram?.actionCue!==undefined&&(s.diagram.flight!=='controller'||
+    s.diagram.labelCue>=s.frames||s.diagram.afterFlight!=='gust'&&s.diagram.labelCue>s.diagram.cue))
+    ctx.addIssue({code:'custom',message:'A flight stage label must precede the physical change, except a gust followed by its measured sensor explanation'});
+  if(s.diagram?.actionCue!==undefined&&(!['controller','tilt'].includes(s.diagram.flight)||
     s.diagram.afterFlight!=='roll'||s.diagram.actionCue>s.diagram.cue))
     ctx.addIssue({code:'custom',message:'A controller action must precede its body response'});
   if(['tilt','boost'].includes(s.diagram?.flight)||['tilt','boost'].includes(s.diagram?.afterFlight)){
@@ -446,6 +476,8 @@ export const scene=z.object({
   if(steps?.[0]?.replacePrevious)ctx.addIssue({code:'custom',message:'The first process state cannot replace a prior state'});
   if(s.diagram?.relation&&!(s.diagram.type==='flow'&&steps?.length===2&&!s.diagram.branch))
     ctx.addIssue({code:'custom',message:'A contrast needs exactly two timed observations'});
+  if(s.diagram?.connected&&!(s.diagram.type==='flow'&&steps?.length>=2&&!s.diagram.branch&&!s.diagram.relation&&!s.diagram.purpose&&!steps.some(step=>step.replacePrevious)))
+    ctx.addIssue({code:'custom',message:'A connected process requires explicit forward steps, without a contrast or replacement'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
   if((s.finalTitle||s.finalTitleCue!==undefined)&&(!s.finalTitle||
       s.finalTitleCue===undefined||s.finalTitleCue>=s.frames||s.finalTitleCue<=(s.titleCue??s.diagram?.cue??0)))
@@ -458,6 +490,7 @@ export const plan=z.object({
   mascot:z.enum(['illustrated','rive','blender']).default('illustrated'),
   reelStyle:z.literal('editorial').optional(),
   depthStyle:z.boolean().optional(),
+  productionVersion:z.literal(2).optional(),
   theme:z.object({color:z.number().int().min(0).max(359),backdrop:z.enum(Object.keys(backdrops))}).optional(),
   layers:z.object({lighting:z.boolean(),parallax:z.boolean(),captions:z.boolean()}).default({lighting:true,parallax:true,captions:true})
 }).refine(p=>p.scenes.every((s,i)=>(!s.openingFocus&&!s.openingPlate)||i===0&&p.height===1920),'Opening treatment is reserved for the first Reel shot')
@@ -466,7 +499,7 @@ export const plan=z.object({
     for(const shot of p.scenes){
       const item=shot.artifact;
       if(!item)continue;
-      const identity=[item.sourceText,item.excerpt,item.outputText,item.highlight??'',item.minimumCharacters??0].join('\u0000');
+      const identity=[item.sourceText,item.outputText,item.minimumCharacters??0].join('\u0000');
       if(seen.has(item.id)&&seen.get(item.id)!==identity)return false;
       seen.set(item.id,identity);
     }
@@ -485,6 +518,22 @@ export function headingAt(scene,frame){
      frame>=(scene.diagram.cue??Infinity)&&rollMotion(scene.diagram,frame,scene.frames).level)return '';
   if(scene.afterTitle&&frame>=(scene.titleCue??scene.diagram?.cue??scene.frames))return scene.afterTitle;
   return scene.title;
+}
+
+export function visualEvidenceLayer(scene,frame){
+  if(!scene.artifact)return scene.diagram?'diagram':null;
+  const cue=scene.artifact.revealCue;
+  if(scene.diagram&&Number.isInteger(cue)&&cue>0){
+    if((scene.artifact.phase==='input'||scene.artifact.phase==='output')&&frame<cue)
+      return 'diagram';
+    // The verified output gets its own close-up. A later, explicitly timed
+    // comparison or failure branch takes the board back for the last beat.
+    if(scene.artifact.phase==='output'){
+      const last=scene.diagram.states?.at(-1)?.frame??scene.diagram.finalCue;
+      if(Number.isInteger(last)&&last>cue&&frame>=last)return 'diagram';
+    }
+  }
+  return 'artifact';
 }
 
 // A process step may update a state already on screen. Keep its visual slot
@@ -564,7 +613,7 @@ export function rollMotion(diagram,frame,frames){
   const answer=asking&&frame>=challenge.answer;
   const nextBoost=answer?6*(frame-challenge.answer):0;
   return {
-    tilt:12*(1-progress)**2,level:frame>=level,
+    tilt:12*(1-progress)**.4,level:frame>=level,
     highlight:asking?(answer?challenge.side:null):frame<level?(diagram.lowSide??'right'):null,
     left:frame*10+(sign<0?lowBoost:-highBoost)+(challenge?.side==='left'?nextBoost:-nextBoost),
     right:frame*10+(sign>0?lowBoost:-highBoost)+(challenge?.side==='right'?nextBoost:-nextBoost)
@@ -825,6 +874,7 @@ export function fromStoryboard(beats,title){
         step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
         if(b.scene.relation==='contrast'&&steps.length===2&&!b.scene.branch)diagram.relation='contrast';
+        if(b.scene.connected===true&&!diagram.relation&&!b.scene.branch)diagram.connected=true;
         const setup=b.scene.setup;
         const setupFrame=cue(setup?.word);
         if(typeof setup?.label==='string'&&setup.label.trim()&&setup.label.length<=36&&

@@ -66,9 +66,10 @@ export function AnimatedSubtitle({cues, settings: overrides, canvasHeight}) {
         {page.rows.map((row, index) => (
           <div key={index} style={{display: 'flex', justifyContent: 'center', gap, height: rowHeight}}>
             {row.map((word, i) => {
-              const selected = word === words[active];
+              const selected = word === words[active] &&
+                (settings.emphasisOnly!==true || keyWord(word));
               const accent = selected && emphasized;
-              const pop = accent ? 1 + .065 * Math.sin(Math.PI * progress) : 1;
+              const pop = accent && settings.emphasisOnly!==true ? 1 + .065 * Math.sin(Math.PI * progress) : 1;
               const slide = i && selected ? -Math.min(size * 0.12, gap + 2) * (1 - ease) : 0;
               return (
                 <span key={i} style={{position: 'relative', width: word.width, display: 'grid', placeItems: 'center'}}>

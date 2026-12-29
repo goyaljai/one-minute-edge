@@ -56,6 +56,26 @@ body{font-family:Roboto,Arial,sans-serif;background:radial-gradient(ellipse at t
 .row strong{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .row strong small{display:block;font-size:.92em;font-weight:400;line-height:1.35;margin-top:5px}
 .row .tag{flex-shrink:0}
+#codex-budget{margin-left:auto;min-width:146px;padding:6px 11px;border:1px solid #3b4b56;border-radius:11px;background:#1b2831;line-height:1.14;text-align:right;white-space:nowrap}
+#codex-budget span{display:block;color:#9eafba;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+#codex-budget strong{display:block;color:#91e3c9;font-size:16px;font-weight:800}
+#codex-budget small{display:block;color:#a9bac6;font-size:10px;line-height:1.2;margin-top:2px}
+#codex-budget[data-state="low"]{border-color:#aa713c;background:#302720}
+#codex-budget[data-state="low"] strong{color:#ffcb91}
+#codex-budget[data-state="unavailable"] strong{color:#b9c2ca}
+.bar{gap:clamp(16px,3vw,44px)}.status{margin-left:0}
+@media(max-width:700px){
+  .bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;height:auto;padding:9px 0}
+  .brand{grid-column:1;grid-row:1;font-size:16px;gap:8px}
+  .brand i{width:31px;height:31px}
+  #codex-budget{grid-column:2;grid-row:1;min-width:0;margin:0;padding:5px 7px}
+  #codex-budget span{font-size:9px}
+  #codex-budget strong{font-size:14px}
+  #codex-budget small{font-size:9px;max-width:126px;white-space:normal}
+  .bar nav{grid-column:1/-1;grid-row:2;width:100%;height:38px;gap:14px}
+  .bar nav a,.bar nav button{height:38px;font-size:12px}
+  .bar .status{display:none}
+}
 #guide{max-width:840px;margin:auto}
 #guide h1{font-size:clamp(28px,5vw,44px);line-height:1.1;letter-spacing:-.03em}
 #guide h2{font-size:22px}

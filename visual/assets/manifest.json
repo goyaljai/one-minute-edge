@@ -568,6 +568,42 @@
       "provider": "ImageGen",
       "model": null,
       "description": "Grounded technical analysis room with open wall and tactile desk"
+    },
+    {
+      "id": "quad-industrial-side.webp",
+      "type": "prop",
+      "identity": "quad-industrial-side",
+      "file": "quad-industrial-side.webp",
+      "version": 2,
+      "status": "approved",
+      "sha256": "3aef1893c5cec21511fd46d12c29efabe42bf6f3dcb1823768f2be5646caa579",
+      "dimensions": [
+        768,
+        768
+      ],
+      "dependencies": [],
+      "source": "visual/blender/quad_mechanism.py",
+      "provider": "Blender",
+      "model": "4.0.2",
+      "description": "Text-free industrial quadrotor side view, matching Remotion rotor geometry"
+    },
+    {
+      "id": "quad-industrial-top.webp",
+      "type": "prop",
+      "identity": "quad-industrial-top",
+      "file": "quad-industrial-top.webp",
+      "version": 2,
+      "status": "approved",
+      "sha256": "b7963ff687bd8656915f579bbf43ba4195ab57c86ad685eaf96901bd8af1e0fc",
+      "dimensions": [
+        768,
+        768
+      ],
+      "dependencies": [],
+      "source": "visual/blender/quad_mechanism.py",
+      "provider": "Blender",
+      "model": "4.0.2",
+      "description": "Text-free industrial quadrotor top view, matching Remotion rotor geometry"
     }
   ]
 }

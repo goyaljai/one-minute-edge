@@ -24,6 +24,7 @@ def args():
     parser.add_argument('--frame-end', type=int)
     parser.add_argument('--frame-step', type=int, default=1)
     parser.add_argument('--mouthless', action='store_true', help='Leave the face clear for narration-timed Remotion visemes')
+    parser.add_argument('--directed', action='store_true', help='Aim the eyes toward the teaching object during pointing')
     parser.add_argument('--size', type=int, default=640)
     parser.add_argument('--samples', type=int, default=24)
     parser.add_argument('--engine', choices=('cycles', 'eevee'), default='cycles')
@@ -241,7 +242,7 @@ def build():
     return root, head, arms, mouth, smile, celebration_smile
 
 
-def pose(root, head, arms, mouth, smile, celebration_smile, action, frame, mouthless=False):
+def pose(root, head, arms, mouth, smile, celebration_smile, action, frame, mouthless=False, directed=False):
     phase = frame * math.tau / 72
     def ease(start, end):
         t = max(0, min(1, (frame - start) / (end - start)))
@@ -322,6 +323,11 @@ def pose(root, head, arms, mouth, smile, celebration_smile, action, frame, mouth
         head.rotation_euler[1] = -.13 * reach
         head.rotation_euler[2] = -.06 * reach
         head.rotation_euler[0] -= .09 * reach
+        if directed:
+            for eye in bpy.data.objects:
+                if eye.name.startswith(('pupil', 'eye glint')):
+                    eye.location.x += .065 * reach
+                    eye.location.z += .045 * reach
     elif action == 'think':
         arrival = ease(3, 21)
         arms['right']['shoulder'].rotation_euler[1] = -.48 - .53 * arrival
@@ -367,7 +373,7 @@ if __name__ == '__main__':
     frames = range(cfg.frame, cfg.frame_end + 1, cfg.frame_step) if cfg.frame_end else [cfg.frame]
     for frame in frames:
         root, head, arms, mouth, smile, celebration_smile = build()
-        pose(root, head, arms, mouth, smile, celebration_smile, cfg.action, frame, cfg.mouthless)
+        pose(root, head, arms, mouth, smile, celebration_smile, cfg.action, frame, cfg.mouthless, cfg.directed)
         scene.render.filepath = cfg.output.format(frame=frame)
         if cfg.save_blend and frame == cfg.frame:
             bpy.ops.wm.save_as_mainfile(filepath=cfg.save_blend)

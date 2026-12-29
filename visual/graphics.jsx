@@ -23,7 +23,7 @@ function Rotor({x,y,dir,frame}){
   </g>
 }
 
-function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
+function FlightDiagram({diagram,focus,motionOffset=0,words=[],v2=false}){
   const frame=useCurrentFrame();
   const {durationInFrames}=useVideoConfig();
   const wordCue=pattern=>{const word=words.find(part=>pattern.test(part.text));return word?Math.round(word.start*30):undefined};
@@ -62,6 +62,7 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
   const airDown=inAssembly&&airCue!==undefined&&frame>=airCue;
   const previewing=phase==='spin'&&previewCue!==undefined&&frame>=previewCue;
   const proposedBalance=diagram.flight==='spin'&&diagram.afterFlight==='balanced'&&changed;
+  const carryingYaw=v2&&diagram.flight==='assembly'&&phase==='assembly'&&motionOffset>0;
   const coastCue=diagram.coastCue??durationInFrames;
   const coastEnd=diagram.coastEnd??durationInFrames;
   const coastTravel=Math.min(frame,coastCue)*.12+
@@ -69,16 +70,17 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
     Math.max(0,frame-coastEnd)*.012;
   const angle=asking?(challenge.side==='left'?-12:12)*ease(frame,challenge.frame,challenge.frame+6):
     horizonStory&&['balanced','flow'].includes(phase)?8*(1-ease(frame,reference.horizonCue,reference.levelCue)):
-    proposedBalance?-.16*(motionOffset+diagram.cue):coasting?-coastTravel:
+    proposedBalance?-.16*(motionOffset+diagram.cue):carryingYaw?-.16*spinTime:coasting?-coastTravel:
     spinning?-.16*spinTime:phase==='gust'?(lowLeft?-12:12)*ease(t,0,.35):
     ['tilt','controller','boost'].includes(phase)?(lowLeft?-12:12):roll?roll.tilt*(lowLeft?-1:1):0;
   const drift=phase==='flow'&&horizonStory?60*ease(frame,diagram.cue??0,durationInFrames-1):0;
   const rise=phase==='lift'?54*ease(frame,start,start+35):
     phase==='boost'?30*ease(frame,start,start+35):0;
-  const hubs=side?[[-92,-63],[92,-63],[-92,4],[92,4]]:[[-92,-92],[92,-92],[-92,92],[92,92]];
+  const hubs=side?(v2?[[-104,-66],[104,-66],[-104,5],[104,5]]:[[-92,-63],[92,-63],[-92,4],[92,4]]):
+    (v2?[[-104,-77],[104,-77],[-104,82],[104,82]]:[[-92,-92],[92,-92],[-92,92],[92,92]]);
   const actionActive=diagram.actionCue===undefined||frame>=diagram.actionCue;
-  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level attitude':proposedBalance?'Opposing pairs':phase==='boost'?'Equal lift • same tilt':phase==='controller'?(actionActive?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):diagram.labels[0]):airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[frame>=(diagram.labelCue??diagram.cue??durationInFrames)&&diagram.afterFlight?1:0];
-  return <svg width="100%" height="100%" viewBox={focus?"130 0 500 420":"0 0 760 420"} aria-label={caption}>
+  const caption=asking?(answer?challenge.side==='left'?'Left pair':'Right pair':challenge.side==='left'?'Left side drops':'Right side drops'):roll?.level?'Level attitude':proposedBalance?'Opposing pairs':phase==='boost'?'Equal lift • same tilt':phase==='controller'?(actionActive?(frame>=slowCue?'Low faster · high slower':'Lift the low side'):diagram.labels[0]):phase==='tilt'&&diagram.actionCue!==undefined&&actionActive&&frame<(diagram.labelCue??durationInFrames)?'Motor speed increases':airDown?'Air down from all four':bladeChanged?'Opposite-pitch blades':diagram.labels[frame>=(diagram.labelCue??diagram.cue??durationInFrames)&&diagram.afterFlight?1:0];
+  return <svg width="100%" height="100%" viewBox={focus?(v2?"165 25 430 335":"130 0 500 420"):"0 0 760 420"} aria-label={caption}>
     <defs><linearGradient id="flight-surface" x2="0" y2="1"><stop stopColor="#244550"/><stop offset="1" stopColor="#102934"/></linearGradient></defs>
     {!focus&&<g><rect x="2" y="7" width="756" height="409" rx="28" fill="#081d25"/>
     <rect x="2" y="1" width="756" height="403" rx="28" fill="url(#flight-surface)" stroke="#52717a"/></g>}
@@ -89,14 +91,17 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
       <path d="M367 49l13-17 13 17" strokeWidth="5" strokeLinejoin="round"/>
     </g>}
     <g transform={'translate('+(380+drift)+' '+(207-rise)+') rotate('+angle+')'}>
-      <image href={staticFile(side?'quad-side.png':'quad.png')} x="-170" y="-170" width="340" height="340"/>
+      <image href={staticFile(v2?(side?'quad-industrial-side.webp':'quad-industrial-top.webp'):
+        side?'quad-side.png':'quad.png')} x="-170" y={v2&&side?"-190":"-170"} width="340" height="340"/>
       {!side&&<path d="M0 -67l-20 35h40z" fill="#ffea00" stroke="#13222a" strokeWidth="4"/>}
       {hubs.map(([x,y],i)=>{
         const clockwise=spinning||inAssembly&&!assemblyChanged||i===0||i===3;
         const physicalSide=x<0?'left':'right';
         const low=asking?physicalSide===challenge.side:physicalSide===(lowLeft?'left':'right');
-        const turn=inAssembly?0:(roll?roll[physicalSide]:spinning?spinTime*10:frame*(phase==='boost'?15:10))*(clockwise?1:-1);
-          const boosted=roll?roll.highlight===physicalSide&&actionActive:phase==='controller'&&low&&actionActive;
+        const speedGain=phase==='tilt'&&diagram.actionCue!==undefined&&low&&actionActive?Math.max(0,frame-diagram.actionCue)*9:0;
+        const turn=inAssembly?0:(roll?roll[physicalSide]:spinning?spinTime*10:frame*(phase==='boost'?15:10)+speedGain)*(clockwise?1:-1);
+          const boosted=roll?roll.highlight===physicalSide&&actionActive:
+            ['controller','tilt'].includes(phase)&&diagram.actionCue!==undefined&&low&&actionActive;
         const color=clockwise?'#FFDA8A':'#8AE2D4';
         return <g key={i} transform={'translate('+x+' '+y+')'}>
           <image href={staticFile('blade.png')} x="-71" y="-71" width="142" height="142" transform={'scale(1 '+(side?.4:1)+') rotate('+turn+')'}/>
@@ -135,6 +140,12 @@ function FlightDiagram({diagram,focus,motionOffset=0,words=[]}){
     </g>}
     {phase==='gust'&&<path transform={lowLeft?'translate(760 0) scale(-1 1)':undefined} d="M47 168H184L165 151M184 168L165 185" fill="none" stroke="#8AE2D4" strokeWidth="8"/>}
     {phase==='flow'&&!inAssembly&&<path d="M60 356H700" strokeDasharray="20 32" strokeDashoffset={-elapsed*2} strokeWidth="5" stroke="#8AE2D4"/>}
+    {focus&&phase==='tilt'&&diagram.actionCue!==undefined&&actionActive&&<g>
+      <rect x="175" y={v2?302:343} width="410" height="52" rx="15" fill="#102934" stroke="#F5A77E" strokeWidth="3"/>
+      <text {...label} x="380" y={v2?337:378} fontSize={Math.min(27,740/(diagram.labels[1]?.length??20))} fill={paper}>
+        {frame<(diagram.labelCue??durationInFrames)?'Motor speed increases':diagram.labels[1]}
+      </text>
+    </g>}
     {!focus&&<text {...label} x="380" y="399" fontSize={Math.min(33,660/caption.length)} fill={paper}>{caption}</text>}
   </svg>;
 }
@@ -259,7 +270,7 @@ function ComparisonText({row,icon,dark=false}){
   </g>;
 }
 
-function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,active,disabled,hits=[],frame=0}){
+function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,active,disabled,hits=[],frame=0,v2=false}){
   const metrics=surface==='metrics'&&measurementRows(rows);
   if(metrics)return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
@@ -309,7 +320,7 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
         <rect x={x+98} y="39" width="92" height="10" rx="5" fill="#173D35"/>
         <circle cx={x+32} cy="72" r="7" fill={color}/>
         <path d={`M${x+52} 72h150`} stroke="#B7CBC2" strokeWidth="5" strokeLinecap="round"/>
-        <rect x={x+30} y={control?126:112} width="228" height={control?158:184} rx="20" fill={color} opacity=".58"/>
+        <rect x={x+30} y={control?126:112} width="228" height={control?158:184} rx="20" fill={color} opacity={v2?1:.58}/>
         <path d={`M${x+30} ${control?299:316}h228`} stroke="#C5D5CF" strokeWidth="4"/>
         {identified?<>
           <text {...label} x={x+144} y="109" fontSize="30" fill="#326057">{identified[1]}</text>
@@ -384,7 +395,8 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
         {timeline&&<circle cx="84" cy={y+60} r="21" fill={color} stroke={ink} strokeWidth="4"/>}
         {receipt&&<path d={'M50 '+(y+28)+'h64v64h-64z M50 '+(y+48)+'h64 M82 '+(y+28)+'v20'} stroke="#49706C" strokeWidth="4" fill="none"/>}
         {i===1&&<path d={'M'+x+' '+(y-17)+'H704'} stroke={consoleView?'#40606A':'#BCCDC8'} strokeWidth="2"/>}
-        <rect x={x} y={y} width={w} height="120" rx="13" fill={color} opacity={consoleView?.13:.42}/>
+        {v2&&<rect x={x+4} y={y+6} width={w} height="120" rx="13" fill="#071E2933"/>}
+        <rect x={x} y={y} width={w} height="120" rx="13" fill={color} opacity={v2?(consoleView?.25:1):consoleView?.13:.42}/>
         <rect x={x} y={y} width="10" height="120" rx="5" fill={color}/>
         {lines.map((line,k)=><text key={k} {...label} fill={tone} fontFamily={consoleView?'monospace':label.fontFamily}
           x={x+w/2} y={y+60+size*(.34+(k-(lines.length-1)/2)*1.12)} fontSize={size}>{line}</text>)}
@@ -393,7 +405,7 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
   </svg>;
 }
 
-export function ComparisonBoard({diagram,editorial=false}){
+export function ComparisonBoard({diagram,editorial=false,v2=false}){
   const f=useCurrentFrame();
   const changed=f>=(diagram.cue??0);
   const settled=diagram.final&&f>=diagram.finalCue;
@@ -405,7 +417,37 @@ export function ComparisonBoard({diagram,editorial=false}){
   const disabled=controlIsDisabled(diagram,f);
   const active=hits.length>0&&f-hits.at(-1)<7;
   if(diagram.surface)return <EvidenceBoard surface={diagram.surface} rows={rows} initialRows={diagram.labels} accents={accents} editorial={editorial}
-    control={diagram.control} active={active} disabled={disabled} hits={hits} frame={f}/>;
+    control={diagram.control} active={active} disabled={disabled} hits={hits} frame={f} v2={v2}/>;
+  if(v2&&rows.length===2&&!diagram.route&&diagram.layout!=='pair')return <svg width="100%" height="100%" viewBox="0 0 864 650">
+    <defs><linearGradient id="board-depth" x2=".8" y2="1"><stop stopColor="#2A5158"/><stop offset="1" stopColor="#102C38"/></linearGradient></defs>
+    <rect x="15" y="24" width="834" height="607" rx="34" fill="#061D29"/>
+    <rect x="8" y="12" width="834" height="607" rx="34" fill="url(#board-depth)" stroke="#719393" strokeWidth="2"/>
+    <path d="M42 16H806" stroke="#CCE3D8" strokeOpacity=".5" strokeWidth="3"/>
+    {diagram.icon&&<image href={staticFile(diagram.icon+'.png')} x="39" y="27" width="67" height="58"/>}
+    <path d="M126 56H782" stroke="#688B8D" strokeOpacity=".65" strokeWidth="3"/>
+    {rows.map((row,index)=>{
+      const y=108+index*177;
+      const lines=row.split('\n').flatMap(line=>splitLabel(line,28));
+      const size=Math.min(48,1080/Math.max(...lines.map(line=>line.length)),124/(1.12*lines.length));
+      const fill=incompleteComparisonLabel(row)?surfaces.neutral:(surfaces[accents?.[index]]??surfaces[comparisonFallbackAccent(row,diagram.labels[index],editorial)]);
+      const marker=surfaces[identifiers?.[index]];
+      return <g key={index}>
+        <rect x="43" y={y+8} width="770" height="151" rx="22" fill="#051A2666"/>
+        <rect x="37" y={y} width="770" height="151" rx="22" fill={fill}/>
+        <path d={`M63 ${y+3}H781`} stroke="#FFFDF7" strokeOpacity=".65" strokeWidth="3"/>
+        {marker&&<circle cx="68" cy={y+75} r="12" fill={marker} stroke={ink} strokeWidth="3"/>}
+        {lines.map((line,i)=><text key={i} {...label} x="423" y={y+75+size*(.35+(i-(lines.length-1)/2)*1.12)} fontSize={size}>{line}</text>)}
+      </g>;
+    })}
+    {diagram.control&&<g>
+      <rect x="171" y="512" width="512" height="90" rx="24" fill="#061B2688"/>
+      <rect x="165" y={active?511:503} width="512" height="90" rx="24" fill={disabled?'#BAC9CC':active?'#F5A77E':'#FFFDF7'}/>
+      <text {...label} fill={disabled?'#354655':ink} x="421" fontSize="35">
+        {splitLabel(diagram.control,22).map((line,i,lines)=><tspan key={i} x="421" y={(active?8:0)+(lines.length===1?559:540+i*35)}>{line}</tspan>)}
+      </text>
+      {active&&<circle cx="636" cy="549" r={10+3*(f-hits.at(-1))} fill="none" stroke={ink} strokeWidth="3"/>}
+    </g>}
+  </svg>;
   const top=diagram.icon||diagram.route?114:24;
   const height=((diagram.control?306:401)-top)/rows.length;
   const dense=comparisonTooDense(diagram);
@@ -507,20 +549,26 @@ function DecisionDiagram({steps,accents}){
   </svg>;
 }
 
-function BacktraceDiagram({diagram,evidence}){
+function BacktraceDiagram({diagram,evidence,v2=false}){
   const frame=useCurrentFrame();
   const steps=diagram.steps;
   const part=(label,side)=>String(label).split('←')[side==='right'?1:0]?.trim()||'';
-  const answer=part(steps[0].label,'left');
+  const answer=diagram.traceAnswer||part(steps[0].label,'left');
   const model=part(steps[0].label,'right')||'Model input';
+  const modelStep=step=>(part(step.label,'right')||step.label).trim();
+  const modelValue=diagram.traceBack?(frame<steps[0].frame?diagram.setup?.label??'Model input':
+    frame<steps[1].frame?modelStep(steps[0]):frame<steps.at(-1).frame?
+      modelStep(steps[1]):modelStep(steps.at(-1))):model;
   const sourceStep=steps[1];
   const last=steps.at(-1);
   const sourceLabel=frame>=last.frame?last.label:sourceStep.label;
   const source=(part(sourceLabel,'right')||sourceLabel).replace(/^source:\s*/i,'');
   const enterAt=cue=>frame<cue?0:.55+.45*ease(frame,cue,cue+9);
-  const modelIn=enterAt(steps[0].frame);
+  const modelIn=enterAt(diagram.traceBack?diagram.setup?.frame??steps[0].frame:steps[0].frame);
+  const modelActive=enterAt(steps[0].frame);
   const sourceIn=enterAt(sourceStep.frame);
   const valueIn=enterAt(last.frame);
+  const sourceTrace=ease(frame,last.frame,last.frame+22);
   const current=evidence?.before||'';
   const text=(value,x,y,max,size=31,color=ink,available=150)=>{
     const lines=splitLabel(value,max);
@@ -529,6 +577,48 @@ function BacktraceDiagram({diagram,evidence}){
         textLength={Math.min(available,line.length*size*.55)} lengthAdjust="spacingAndGlyphs">{line}</tspan>)}
     </text>;
   };
+  if(v2)return <svg width="100%" height="100%" viewBox="0 0 864 650" aria-label="Trace an answer back to its source">
+    <defs>
+      <linearGradient id="trace-v2-body" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#214B50"/><stop offset="1" stopColor="#0B2834"/></linearGradient>
+      <linearGradient id="trace-v2-sheet" x1="0" x2=".9" y1="0" y2="1"><stop stopColor="#FFFDF7"/><stop offset="1" stopColor="#E5E8DE"/></linearGradient>
+    </defs>
+    <rect x="14" y="12" width="836" height="626" rx="35" fill="#071E28" stroke="#557C7F" strokeWidth="2"/>
+    <text x="58" y="57" fill="#B8DED2" fontFamily="Nunito, Arial" fontWeight="900" fontSize="27" letterSpacing="2">TRACE THE ANSWER</text>
+    <rect x="60" y="98" width="744" height="137" rx="28" fill="#041721"/>
+    <rect x="54" y="90" width="744" height="137" rx="28" fill="url(#trace-v2-body)" stroke="#78A7A3" strokeWidth="3"/>
+    <rect x="82" y="116" width="91" height="88" rx="16" fill="#09242F" stroke="#9BC5BC" strokeWidth="3"/>
+    <rect x="112" y="124" width="31" height="4" rx="2" fill="#9BC5BC"/>
+    <circle cx="128" cy="189" r="4" fill="#9BC5BC"/>
+    <text x="204" y="135" fill="#A7D5CA" fontFamily="Nunito, Arial" fontWeight="900" fontSize="25" letterSpacing="1">ANSWER</text>
+    {text(answer,499,187,22,54,'#FFD0AA',555)}
+    <path d="M432 230V260m-11 -10 11 11 11-11" stroke="#F5A77E" strokeWidth="6" fill="none" strokeLinecap="round" opacity={modelIn}/>
+    <rect x="97" y="279" width="675" height="114" rx="24" fill="#041721"/>
+    <rect x="90" y="270" width="675" height="114" rx="24" fill="#DDEDE5" stroke="#8AB6A8" strokeWidth="3"/>
+    <circle cx="148" cy="327" r="29" fill="#173D35"/>
+    <circle cx="148" cy="327" r={12+4*modelActive} fill={modelActive?'#F5A77E':'#A7B8AD'}/>
+    <text x="205" y="314" fill="#4A756D" fontFamily="Nunito, Arial" fontWeight="900" fontSize="24" letterSpacing="1">MODEL INPUT</text>
+    {modelIn>0&&text(modelValue,478,359,36,modelValue.length>25?33:42,ink,525)}
+    <path d="M432 386V419m-11 -11 11 11 11-11" stroke="#F5A77E" strokeWidth="6" fill="none" strokeLinecap="round" opacity={sourceIn}/>
+    <rect x="67" y="439" width="744" height="184" rx="21" fill="#041721"/>
+    <rect x="60" y="430" width="744" height="184" rx="21" fill="url(#trace-v2-sheet)" stroke="#D2DCCF" strokeWidth="3"/>
+    <path d="M90 471H772" stroke="#CBD9CF" strokeWidth="4"/>
+    <text x="90" y="462" fill="#4B746C" fontFamily="Nunito, Arial" fontWeight="900" fontSize="25" letterSpacing="1">SOURCE DOCUMENT</text>
+    {!sourceIn&&<text x="432" y="557" fill="#9CB9AF" fontFamily="Nunito, Arial" fontWeight="900" fontSize="67" textAnchor="middle">?</text>}
+    {sourceIn>0&&<g opacity={sourceIn}>
+      <rect x="88" y="485" width="688" height="62" rx="12" fill={valueIn>.5?'#F5A77E':'#D7E8DB'}/>
+      {text(source,432,528,32,43,ink,646)}
+    </g>}
+    {current&&<g><rect x="90" y="551" width="684" height="52" rx="12" fill="#173D35"/>
+      <text x="432" y="589" fill="#D4EEE3" fontFamily="Nunito, Arial" fontWeight="900" fontSize="37" textAnchor="middle"
+        textLength={Math.min(640,(9+current.length)*37*.55)} lengthAdjust="spacingAndGlyphs">CURRENT: {current}</text></g>}
+    {valueIn>0&&<g opacity={valueIn}>
+      <path d="M804 510H825V164H798" fill="none" stroke="#456D70" strokeWidth="5" strokeLinecap="round"/>
+      <path d="M804 510H825V164H798" fill="none" stroke="#F5A77E" strokeWidth="7" strokeLinecap="round"
+        pathLength="1" strokeDasharray="1" strokeDashoffset={1-sourceTrace}/>
+      {sourceTrace>0&&sourceTrace<1&&<circle cx="825" cy={510-346*sourceTrace} r="9" fill="#FFFDF7" stroke="#F5A77E" strokeWidth="4"/>}
+      {sourceTrace>=1&&<circle cx="825" cy="164" r="9" fill="#F5A77E"/>}
+    </g>}
+  </svg>;
   return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <defs>
       <linearGradient id="trace-phone" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#264E5D"/><stop offset="1" stopColor="#071B2A"/></linearGradient>
@@ -689,9 +779,9 @@ function ProcessDiagram({steps,surface,accents,purpose,setup,relation}){
   </svg>;
 }
 
-export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,traceEvidence=null}){
+export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,traceEvidence=null,v2=false}){
   const f=useCurrentFrame();
-  if(diagram.flight)return <FlightDiagram diagram={diagram} focus={focus} motionOffset={motionOffset} words={words}/>;
+  if(diagram.flight)return <FlightDiagram diagram={diagram} focus={focus} motionOffset={motionOffset} words={words} v2={v2}/>;
   if(diagram.subjectFlight==='coast'&&diagram.type==='flow'&&diagram.steps)
     return <PhysicalFlightProcess diagram={diagram} motionOffset={motionOffset}/>;
   if(diagram.setup&&diagram.surface!=='console'&&f>=diagram.setup.frame&&f<diagram.steps[0].frame){
@@ -703,15 +793,15 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,t
   }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
   if(diagram.type==='flow'&&diagram.steps?.length>=2&&diagram.surface==='console'&&
-      /\b(?:trace back|backtrace|backward trace)\b/i.test(diagram.setup?.label||'')&&
-      diagram.steps.some(step=>step.label.includes('←')))
-    return <BacktraceDiagram diagram={diagram} evidence={traceEvidence}/>;
+      (diagram.traceBack||/\b(?:trace back|backtrace|backward trace)\b/i.test(diagram.setup?.label||'')&&
+      diagram.steps.some(step=>step.label.includes('←'))))
+    return <BacktraceDiagram diagram={diagram} evidence={traceEvidence} v2={v2}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}
     surface={diagram.relation==='contrast'?undefined:diagram.surface} accents={diagram.accents}
     purpose={diagram.purpose} setup={diagram.setup} relation={diagram.relation}/>;
   if(diagram.type==='flow'&&diagram.labels.length===2)return <ProcessDiagram
     steps={diagram.labels.map(name=>({label:name,frame:0}))} accents={diagram.accents}/>;
-  if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;
+  if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial} v2={v2}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
   if(['rotors','balance'].includes(diagram.type))return <RotorDiagram diagram={diagram}/>;
   const labels=diagram.labels;
