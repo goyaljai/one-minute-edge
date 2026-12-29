@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,controlIsDisabled,processRowsAt} from './plan.mjs';
+import {transmissionAt,routeScope,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,controlIsDisabled,processRowsAt} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -240,16 +240,27 @@ function Transmission({route,frame}){
   const {visible:sending,returning,progress:travel,lost}=transmissionAt(route,frame);
   // An unstarted route must not imply that a conditional branch was chosen.
   if(!sending)return null;
+  const onDevice=routeScope(route)==='device';
   const location=returning?488-(route.lost?111:216)*travel:272+216*travel;
   return <g>
+    {onDevice&&<g>
+      <rect x="19" y="3" width="722" height="106" rx="20" fill="#E8F1EB" stroke="#83AAA0" strokeWidth="3"/>
+      <text x="380" y="101" textAnchor="middle" fill="#326057" fontSize="14" fontWeight="900" fontFamily="Nunito, Arial">ON THIS DEVICE</text>
+    </g>}
     <rect x="46" y="15" width="46" height="76" rx="10" fill={ink}/>
     <rect x="51" y="22" width="36" height="59" rx="5" fill={paper}/>
     <path d="M60 85H78" stroke={paper} strokeWidth="3" strokeLinecap="round"/>
     <EndpointName x={175} name={route.from}/>
     <EndpointName x={585} name={route.to}/>
-    {[0,1,2].map(i=><g key={i}>
+    {onDevice?<g>
+      <rect x="672" y="28" width="48" height="48" rx="9" fill={ink}/>
+      <rect x="683" y="39" width="26" height="26" rx="4" fill={surfaces.mint}/>
+      {[0,1,2].map(i=><g key={i} stroke={ink} strokeWidth="4" strokeLinecap="round">
+        <path d={`M${680+i*14} 22v6 M${680+i*14} 76v6`}/>
+      </g>)}
+    </g>:[0,1,2].map(i=><g key={i}>
       <rect x="669" y={19+i*24} width="52" height="20" rx="5" fill={ink}/>
-      <circle cx="710" cy={29+i*24} r="4" fill={sending?surfaces.mint:surfaces.neutral}/>
+      <circle cx="710" cy={29+i*24} r="4" fill={surfaces.mint}/>
     </g>)}
     <path d="M272 53H488" stroke="#93B2AD" strokeWidth="4" strokeDasharray="7 9"/>
     {sending&&<g transform={'translate('+location+' 53)'}>

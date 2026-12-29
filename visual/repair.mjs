@@ -319,11 +319,11 @@ export function revise(original, repairs) {
     }
     if(fix.route===null)delete diagram.route;
     else if(fix.route){
-      const {from,to,sendWord,replyStartWord,replyWord,arrivalAtCut,lost}=fix.route;
+      const {from,to,sendWord,replyStartWord,replyWord,arrivalAtCut,lost,scope}=fix.route;
       if(arrivalAtCut!==undefined&&(arrivalAtCut!==true||replyWord!==undefined||replyStartWord===undefined||lost))
         throw Error('A cut arrival needs a return cue and no other arrival');
       diagram.route={from,to,send:at(sendWord),replyStart:replyStartWord===undefined?undefined:at(replyStartWord),
-        reply:arrivalAtCut?scene.frames-1:replyWord===undefined?undefined:at(replyWord),lost};
+        reply:arrivalAtCut?scene.frames-1:replyWord===undefined?undefined:at(replyWord),lost,scope};
     }
     for(const key of ['before','labels','after','final','accents','beforeAccents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers']){
       if(fix[key]===undefined)continue;

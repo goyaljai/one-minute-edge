@@ -344,7 +344,8 @@ const diagram = z.object({
   disableAfterLastPress:z.boolean().optional(),
   enableCue:z.number().int().nonnegative().optional(),
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
-    replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
+    replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional(),
+    scope:z.enum(['device','network']).optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative(),replacePrevious:z.boolean().optional()})).min(2).max(3).optional(),
   relation:z.literal('contrast').optional(),
   connected:z.boolean().optional(),
@@ -694,6 +695,14 @@ export function transmissionAt(route,frame){
   return {visible:frame>=route.send,returning,progress:t*t*(3-2*t),lost:!!(route.lost&&returning&&t===1)};
 }
 
+export function routeScope(route){
+  if(route.scope)return route.scope;
+  // Older plans have no scope. Recognize only explicit on-device model names;
+  // every other endpoint keeps the existing network presentation.
+  return /\b(?:local\s+(?:slm|llm|model|inference)|on[- ]device|on (?:this )?(?:phone|device|pixel|android|iphone))\b/iu.test(route.to)
+    ?'device':'network';
+}
+
 export function speechMotion(beat,rate){
   const origin=beat.start_frame/rate;
   const duration=(beat.end_frame-beat.start_frame)/rate;
@@ -895,7 +904,8 @@ export function fromStoryboard(beats,title){
         if(send!==undefined&&(!route.lost||reply!==undefined)&&(reply===undefined||reply>send)&&
           [route.from,route.to].every(v=>typeof v==='string'&&v.trim()&&v.length<=16)){
           const replyStart=cue(route.reply_start_word);
-          diagram.route={from:route.from,to:route.to,send,reply,lost:route.lost===true};
+          diagram.route={from:route.from,to:route.to,send,reply,lost:route.lost===true,
+            ...(route.scope?{scope:route.scope}:{})};
           if(replyStart>send&&replyStart<reply)diagram.route.replyStart=replyStart;
         }
       }

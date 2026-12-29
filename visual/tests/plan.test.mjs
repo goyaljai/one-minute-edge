@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,visualEvidenceLayer,hypotheticalSampleAt,directEmphasis,comparisonAccents,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,routeScope,headingAt,visualEvidenceLayer,hypotheticalSampleAt,directEmphasis,comparisonAccents,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
 test('the final spoken result replaces an earlier timed card state',()=>{
   const diagram={labels:['B · New note','Offline'],cue:10,
     after:['B · Pending','Ready or unavailable?'],afterAccents:['yellow','neutral'],
@@ -28,6 +28,14 @@ test('a possible reply appears only after its cue and remains illustrative',()=>
   assert.equal(hypotheticalSampleAt({...artifact,view:'source'},89),false);
   assert.equal(hypotheticalSampleAt({...artifact,view:'source'},90),true);
   assert.equal(hypotheticalSampleAt({...artifact,phase:'input'},90),false);
+});
+test('a route distinguishes on-device computation from a network endpoint',()=>{
+  assert.equal(routeScope({to:'Local SLM'}),'device');
+  assert.equal(routeScope({to:'On-device model'}),'device');
+  assert.equal(routeScope({to:'SLM on Pixel'}),'device');
+  assert.equal(routeScope({to:'API server'}),'network');
+  assert.equal(routeScope({to:'Local SLM',scope:'network'}),'network');
+  assert.equal(routeScope({to:'Model',scope:'device'}),'device');
 });
 test('input heading waits for the evidence rather than promising it early',()=>{
   const scene={frames:150,title:'Prepare the offline test',afterTitle:'Saved text excerpt',titleCue:94,
