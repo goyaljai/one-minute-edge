@@ -154,7 +154,7 @@ function rows(jobs){
   return jobs.map(j=>{
     const title=episodeTitle(j)
     const brief=briefTitle(j)
-    const original=title===brief?'':'<small>'+esc(brief)+'</small>'
+    const original=title===brief?'':'<small>Original topic: '+esc(brief)+'</small>'
     const englishRemake=j.active_language==='english'&&j.language==='hinglish'
     const status=englishRemake?(j.active_status==='queued'?'English queued':'English in production'):j.active_revision?(j.active_status==='queued'?'Revision queued':'Revising'):statuses[j.status]
     return '<a class="row" href="?run='+j.id+'"><strong>'+esc(title)+original+'</strong><span class="tag">'+status+'</span><span>›</span></a>'
