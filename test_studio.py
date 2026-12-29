@@ -390,6 +390,13 @@ class Contracts(unittest.TestCase):
         worker.validate_voice_script_budget(story)
         worker.validate_voice_script_budget(dict(story,voice='eric'))
 
+    def test_rohit_recording_checks_remaining_episode_time_before_tts(self):
+        with self.assertRaises(worker.ProductionLimit):
+            worker.require_recording_budget('rohit',719,2)
+        worker.require_recording_budget('rohit',720,2)
+        worker.require_recording_budget('rohit',100,0)
+        worker.require_recording_budget('eric',100,8)
+
     def test_opening_plate_changes_only_opted_in_reel_prompts(self):
         packet={'language':'english','voice':'eric','visual':'reel','discovery':True,'opening_plate':True}
         self.assertTrue(worker.opening_plate_enabled(packet))

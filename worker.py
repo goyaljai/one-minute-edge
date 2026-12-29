@@ -95,6 +95,12 @@ def validate_voice_script_budget(story):
     require(spoken<=maximum,
             f'Rohit script has {spoken} spoken words; limit {maximum} for the requested duration. Cut repeated setup and secondary details before recording.')
 
+def require_recording_budget(voice,remaining_seconds,changed_lines):
+    """Leave time for CPU speech generation and the first checked render."""
+    if voice!='rohit' or changed_lines<=0:return
+    reserve=480+120*changed_lines
+    if remaining_seconds<reserve: raise ProductionLimit
+
 def normalize_discovery_closing(story,writer):
     """Give the critic and the rendered film the same configured closing."""
     if not story.get('discovery') or not story.get('beats'):
@@ -1205,9 +1211,12 @@ class Run:
                     s['pronunciations']=pronunciations(s,c['audio'])
                     write(p/'story.json',s)
                     recorded=read(p/'storyboard.json') if (p/'storyboard.json').exists() else []
-                    if not ((p/'speech-check.json').exists() and (p/'audio.json').exists() and
-                            [(b['text'],b.get('speech'),b['speed'],b.get('delivery')) for b in recorded]==
-                            [(b['text'],b.get('speech'),b['speed'],b.get('delivery')) for b in s['beats']]):
+                    old_lines=[(b['text'],b.get('speech'),b['speed'],b.get('delivery')) for b in recorded]
+                    new_lines=[(b['text'],b.get('speech'),b['speed'],b.get('delivery')) for b in s['beats']]
+                    complete=(p/'speech-check.json').exists() and (p/'audio.json').exists()
+                    if not (complete and old_lines==new_lines):
+                        changed=sum(left!=right for left,right in zip(old_lines,new_lines)) if complete and len(old_lines)==len(new_lines) else len(new_lines)
+                        require_recording_budget(s.get('voice'),self.deadline-time.monotonic(),max(1,changed))
                         narrate(p,s)
                     if s.get('language')=='hinglish':
                         evidence=read(p/'speech-check.json')
