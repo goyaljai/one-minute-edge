@@ -599,6 +599,12 @@ function DecisionDiagram({steps,accents}){
   const frame=useCurrentFrame();
   const [question,...outcomes]=steps;
   if(frame<question.frame)return null;
+  if(frame<outcomes[0].frame)return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <ellipse cx="380" cy="293" rx="286" ry="16" fill="#03191D" opacity=".22"/>
+    <rect x="84" y="139" width="592" height="141" rx="25" fill="#173D35"/>
+    <rect x="84" y="126" width="592" height="141" rx="25" fill={paper} stroke="#7EA79A" strokeWidth="2"/>
+    <g transform="translate(-26 123)"><StepLabel name={question.label} y={73}/></g>
+  </svg>;
   return <svg width="100%" height="100%" viewBox="0 0 760 420">
     <rect width="760" height="420" rx="28" fill={paper}/>
     <rect x="84" y="24" width="592" height="98" rx="22" fill="#DDEEE9"/>
