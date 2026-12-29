@@ -1,6 +1,6 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
-import {transmissionAt,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,controlIsDisabled,processRowsAt} from './plan.mjs';
+import {transmissionAt,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,controlIsDisabled,processRowsAt} from './plan.mjs';
 
 const ink='#10293A', paper='#FFFDF7', green='#167566', orange='#D55427';
 const surfaces={blue:'#AFD8F6',gold:'#FFDC8A',red:'#FFA89C',green:'#A4E1B3',mint:'#A1E5C8',yellow:'#F9E298',neutral:'#E1EDE8'};
@@ -473,11 +473,7 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
 
 export function ComparisonBoard({diagram,editorial=false,v2=false}){
   const f=useCurrentFrame();
-  const changed=f>=(diagram.cue??0);
-  const settled=diagram.final&&f>=diagram.finalCue;
-  const state=diagram.states?.filter(item=>item.frame<=f).at(-1);
-  const rows=state?.rows??(diagram.before&&f<diagram.beforeCue?diagram.before:settled?diagram.final:changed&&diagram.after?diagram.after:diagram.labels);
-  const accents=state?.accents??comparisonAccents(diagram,f);
+  const {rows,accents,changed,settled}=comparisonViewAt(diagram,f);
   const identifiers=settled&&diagram.finalIdentifiers?diagram.finalIdentifiers:changed&&diagram.afterIdentifiers?diagram.afterIdentifiers:diagram.identifiers;
   const hits=(diagram.presses??[]).filter(frame=>frame<=f);
   const disabled=controlIsDisabled(diagram,f);

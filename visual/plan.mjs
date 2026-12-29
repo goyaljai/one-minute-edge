@@ -649,6 +649,19 @@ export function comparisonAccents(diagram,frame){
   return diagram.accents;
 }
 
+export function comparisonViewAt(diagram,frame){
+  const changed=frame>=(diagram.cue??0);
+  const settled=Boolean(diagram.final&&frame>=diagram.finalCue);
+  const state=diagram.states?.filter(item=>item.frame<=frame).at(-1);
+  // The final spoken outcome wins even when the last intermediate card state
+  // remains active. Otherwise a valid finalCue never reaches the screen.
+  const rows=settled?diagram.final:state?.rows??
+    (diagram.before&&frame<diagram.beforeCue?diagram.before:
+      changed&&diagram.after?diagram.after:diagram.labels);
+  const accents=settled?comparisonAccents(diagram,frame):state?.accents??comparisonAccents(diagram,frame);
+  return {rows,accents,changed,settled};
+}
+
 export function controlIsDisabled(diagram,frame){
   const last=Math.max(...(diagram.presses??[]),-Infinity);
   return Boolean(diagram.controlDisabled||frame<(diagram.enableCue??0)||

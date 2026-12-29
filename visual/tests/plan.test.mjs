@@ -1,7 +1,17 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,visualEvidenceLayer,directEmphasis,comparisonAccents,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,visualEvidenceLayer,directEmphasis,comparisonAccents,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+test('the final spoken result replaces an earlier timed card state',()=>{
+  const diagram={labels:['B · New note','Offline'],cue:10,
+    after:['B · Pending','Ready or unavailable?'],afterAccents:['yellow','neutral'],
+    states:[{frame:20,rows:['B · Pending','Ready or unavailable?'],accents:['yellow','neutral']}],
+    finalCue:60,final:['B · Pending','Model · Ready'],finalAccents:['yellow','mint']};
+  assert.deepEqual(comparisonViewAt(diagram,59).rows,['B · Pending','Ready or unavailable?']);
+  assert.deepEqual(comparisonViewAt(diagram,60).rows,['B · Pending','Model · Ready']);
+  assert.deepEqual(comparisonViewAt(diagram,60).accents,['yellow','mint']);
+  assert.deepEqual(comparisonViewAt(diagram,90).rows,['B · Pending','Model · Ready']);
+});
 test('timed input keeps prerequisite action visible before the source close-up',()=>{
   const scene={diagram:{type:'comparison',states:[{frame:18},{frame:38},{frame:74}]},
     artifact:{phase:'input',revealCue:110}};
