@@ -558,6 +558,11 @@ export function visualEvidenceLayer(scene,frame){
   return 'artifact';
 }
 
+export function hypotheticalSampleAt(artifact,frame){
+  return artifact?.phase==='processing'&&artifact.view==='pair'&&
+    Number.isInteger(artifact.compareCue)&&frame>=artifact.compareCue;
+}
+
 // A process step may update a state already on screen. Keep its visual slot
 // instead of displaying the pending and completed versions simultaneously.
 export function processRowsAt(steps,frame){

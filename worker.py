@@ -1606,6 +1606,8 @@ class Run:
                 raise Block('Visual plan rejected before rendering: '+issue)
             if self.packet.get('visual')=='reel':
                 self.direct_opening()
+            self.apply_silent_feedback()
+            if self.packet.get('visual')=='reel':
                 findings=visual_preflight_findings(read(p/'plan.json'))
                 if findings:
                     try:
@@ -1672,6 +1674,22 @@ class Run:
                 except Exception as error:
                     write(p/'silent-remake-error.json',{'error':str(error)[:500]})
             return
+
+    def apply_silent_feedback(self):
+        """Apply a checked draft's visual findings before encoding its successor."""
+        p=self.path
+        feedback=p/'visual-feedback.json'
+        if not feedback.is_file(): return
+        report=read(feedback)
+        if not report.get('findings'): return
+        marker=p/'silent-feedback-applied.json'
+        repaired=p/'plan-repaired.json'
+        if not marker.is_file():
+            self.revise_visual_plan(report,'editor-visual-silent-feedback')
+            require(repaired.is_file(),'Silent visual feedback produced no plan')
+            write(marker,{'complete':True})
+        require(repaired.is_file(),'Missing repaired silent visual plan')
+        shutil.copyfile(repaired,p/'plan.json')
 
     def export_silent(self):
         """Slow an existing visual cut with captions burned in, without TTS."""

@@ -1,6 +1,7 @@
 import React from 'react';
 import {interpolate,useCurrentFrame} from 'remotion';
 import {typedSourceText} from './typed-source.mjs';
+import {hypotheticalSampleAt} from './plan.mjs';
 
 function lines(text,width){
   const words=text.trim().replace(/\s+/g,' ').split(' ');
@@ -46,6 +47,8 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
   const preview=phase==='preview';
   const result=phase==='output';
   const working=phase==='processing';
+  const possible=hypotheticalSampleAt(artifact,frame);
+  const showingOutput=result||possible;
   const state=(artifact.statusStates||[]).filter(item=>item.frame<=frame).at(-1);
   const status=state?.text||(working?'Summarizing locally':phase==='input'?'Saved article':'Waiting for local result');
   // A scene cut should never expose an empty stage while the sentence starts.
@@ -176,18 +179,18 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
       </text>
     </g>
     <g opacity={show}>
-      <path d="M439 245H486" stroke={working?'#F5A77E':'#A8CFC2'} strokeWidth="8" strokeLinecap="round"/>
-      <path d="M470 229L490 245L470 261" fill="none" stroke={working?'#F5A77E':'#A8CFC2'} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/>
-      {working&&<circle cx={446+28*pulse} cy="245" r="8" fill="#FFFDF7"/>}
+      <path d="M439 245H486" stroke={working&&!possible?'#F5A77E':'#A8CFC2'} strokeWidth="8" strokeLinecap="round"/>
+      <path d="M470 229L490 245L470 261" fill="none" stroke={working&&!possible?'#F5A77E':'#A8CFC2'} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/>
+      {working&&!possible&&<circle cx={446+28*pulse} cy="245" r="8" fill="#FFFDF7"/>}
     </g>
     <g transform={`translate(0 ${-10*(1-show)})`} opacity={show}>
       <rect x="502" y="21" width="380" height="433" rx="31" fill="url(#artifact-phone)" stroke="#799C9A" strokeWidth="5"/>
-      <rect x="523" y="54" width="338" height="372" rx="19" fill={result?'#FFF8ED':'#173741'}/>
+      <rect x="523" y="54" width="338" height="372" rx="19" fill={showingOutput?'#FFF8ED':'#173741'}/>
       <rect x="633" y="31" width="116" height="7" rx="4" fill="#8AACAA"/>
-      <text x="551" y="100" fill={result?'#29685C':'#B5D8CE'} fontSize={result?Math.min(18,290/(.62*(artifact.id.length+9))):19} fontWeight="900" fontFamily="Nunito, Arial">
-        {result?`RESULT · ${artifact.id.toUpperCase()}`:working?status.toUpperCase():'OFFLINE SUMMARY?'}
+      <text x="551" y="100" fill={showingOutput?'#29685C':'#B5D8CE'} fontSize={showingOutput?Math.min(18,290/(.62*(artifact.id.length+9))):19} fontWeight="900" fontFamily="Nunito, Arial">
+        {possible?'POSSIBLE REPLY':result?`RESULT · ${artifact.id.toUpperCase()}`:working?status.toUpperCase():'OFFLINE SUMMARY?'}
       </text>
-      {result?<>
+      {showingOutput?<>
         <rect x="542" y="124" width="300" height="244" rx="17" fill="#F5A77E"/>
         <text x="560" y="166" fill="#173D35" fontSize={outputSize} fontWeight="900" fontFamily="Nunito, Arial">
           {outputLines.map((row,i)=><tspan key={i} x="560" y={166+i*outputStep}>{row}</tspan>)}
@@ -203,8 +206,8 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
         <circle cx="690" cy="270" r="5" fill="#F5A77E" opacity={working?1-pulse:.4}/>
         <circle cx="740" cy="270" r="5" fill="#F5A77E" opacity={working?pulse:.4}/>
       </>}
-      <text x="692" y="405" textAnchor="middle" fill={result?'#526D63':'#A5C8C1'} fontSize="20" fontWeight="800" fontFamily="Nunito, Arial">
-        {result?'Illustrative output':'Same saved input'}
+      <text x="692" y="405" textAnchor="middle" fill={showingOutput?'#526D63':'#A5C8C1'} fontSize="20" fontWeight="800" fontFamily="Nunito, Arial">
+        {possible?'Illustrative · not observed':result?'Illustrative output':'Same saved input'}
       </text>
     </g>
   </svg>;

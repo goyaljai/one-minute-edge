@@ -567,6 +567,23 @@ class Contracts(unittest.TestCase):
         scenes[2]['diagram']['route']={'from':'App','to':'Model','send':8}
         self.assertIsNone(card_dominance_finding(plan))
 
+    def test_silent_improvement_applies_reviewed_visual_feedback_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)
+            studio.write(path/'plan.json',{'scenes':[{'title':'Pending'}]})
+            studio.write(path/'visual-feedback.json',{'findings':[{'evidence':'The result is hidden.'}]})
+            run=worker.Run.__new__(worker.Run)
+            run.path=path
+            calls=[]
+            def repair(report,role):
+                calls.append(role)
+                studio.write(path/'plan-repaired.json',{'scenes':[{'title':'Result visible'}]})
+            run.revise_visual_plan=repair
+            run.apply_silent_feedback()
+            run.apply_silent_feedback()
+            self.assertEqual(calls,['editor-visual-silent-feedback'])
+            self.assertEqual(studio.read(path/'plan.json')['scenes'][0]['title'],'Result visible')
+
     def test_blocked_but_complete_art_repair_gets_independent_artist_check(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)

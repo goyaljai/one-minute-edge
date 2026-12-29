@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
-import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,visualEvidenceLayer,directEmphasis,comparisonAccents,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
+import {fromStoryboard,plan,attachCaptions,shiftCuesForPauses,directPresenter,speechMotion,transmissionAt,headingAt,visualEvidenceLayer,hypotheticalSampleAt,directEmphasis,comparisonAccents,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,backdrops,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,holdClosingInvitation,controlIsDisabled,processRowsAt} from '../plan.mjs';
 test('the final spoken result replaces an earlier timed card state',()=>{
   const diagram={labels:['B · New note','Offline'],cue:10,
     after:['B · Pending','Ready or unavailable?'],afterAccents:['yellow','neutral'],
@@ -20,6 +20,13 @@ test('timed input keeps prerequisite action visible before the source close-up',
   assert.equal(visualEvidenceLayer(scene,110),'artifact');
   assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output',revealCue:110}},0),'diagram');
   assert.equal(visualEvidenceLayer({...scene,artifact:{phase:'output',revealCue:110}},110),'artifact');
+});
+test('a possible reply appears only after its cue and remains illustrative',()=>{
+  const artifact={phase:'processing',view:'pair',compareCue:90,outputText:'Sample reply'};
+  assert.equal(hypotheticalSampleAt(artifact,89),false);
+  assert.equal(hypotheticalSampleAt(artifact,90),true);
+  assert.equal(hypotheticalSampleAt({...artifact,view:'source'},90),false);
+  assert.equal(hypotheticalSampleAt({...artifact,phase:'input'},90),false);
 });
 test('input heading waits for the evidence rather than promising it early',()=>{
   const scene={frames:150,title:'Prepare the offline test',afterTitle:'Saved text excerpt',titleCue:94,
