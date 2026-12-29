@@ -1514,8 +1514,9 @@ class Run:
                 if not info.get('revision') or not (RUNS/info['revision']/'state.json').is_file():
                     queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects},automatic=True)
                 else:
-                    state(p,status='quality_blocked',stage='review',winner=1,
-                          message='A narration correction is queued. This cut remains a draft.')
+                    info.update(status='quality_blocked',stage='review',winner=1,
+                                message='A narration correction is queued. This cut remains a draft.',updated=time.time())
+                    write(p/'state.json',info)
             return
         if not self.info.get('automatic_repair') and not approved and review.get('findings') and not audio['silences'] and not audio['clipped_samples'] and read(p/'speech-check.json').get('verified'):
             try:
@@ -1717,8 +1718,9 @@ class Run:
                 if not info.get('revision') or not (RUNS/info['revision']/'state.json').is_file():
                     queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects},automatic=True)
                 else:
-                    state(p,status='quality_blocked',stage='review',winner=2,
-                          message='A narration correction is queued. This cut remains a draft.')
+                    info.update(status='quality_blocked',stage='review',winner=2,
+                                message='A narration correction is queued. This cut remains a draft.',updated=time.time())
+                    write(p/'state.json',info)
             return
         if passed:
             shutil.copyfile(revised/'plan.json',p/'plan.json')
@@ -1745,7 +1747,8 @@ class Run:
         with locked():
             info=read(p/'state.json')
             if not automatic_budget_available(info):
-                state(p,message='Automatic repair budget reached. The last checked cut remains a draft.')
+                info.update(message='Automatic repair budget reached. The last checked cut remains a draft.',updated=time.time())
+                write(p/'state.json',info)
                 return
             if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:
                 return

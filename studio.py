@@ -40,6 +40,19 @@ def write(path,data):
             os.fchown(tmp.fileno(),owner.st_uid,owner.st_gid)
     os.replace(tmp.name,path)
 
+def create_run_dir(path):
+    path.mkdir(mode=0o700)
+    if os.geteuid()==0:
+        owner=path.parent.stat()
+        os.chown(path,owner.st_uid,owner.st_gid)
+
+def finalize_run_owner(path):
+    """Make copied run inputs readable by the service after an admin repair."""
+    if os.geteuid()==0:
+        owner=path.stat()
+        for item in path.iterdir():
+            if item.is_file(): os.chown(item,owner.st_uid,owner.st_gid)
+
 @contextmanager
 def locked():
     with (DATA/'state.lock').open('a') as lock:
@@ -294,7 +307,7 @@ def create():
         if sum(read(p/'state.json')['status'] in ('queued','running') for p in jobs())>=QUEUE_LIMIT: abort(429)
         id=secrets.token_hex(16)
         path=RUNS/id
-        path.mkdir(mode=0o700)
+        create_run_dir(path)
         packet['run_id']=id
         write(path/'packet.json',packet)
         info=dict(id=id,topic=topic,language=language,voice=voice,created=time.time(),updated=time.time(),status='queued',stage='intake',message='Waiting for the studio',history=[],questions=[],assumptions=[])
@@ -341,7 +354,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
         report=read(p/'review-verification.json')
     new_id=secrets.token_hex(16)
     path=RUNS/new_id
-    path.mkdir(mode=0o700)
+    create_run_dir(path)
     try:
         packet.update(run_id=new_id,voice=story['voice'],assumptions=[],asked={})
         write(path/'packet.json',packet)
@@ -388,6 +401,7 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
                           episode_processing_used=processing_used(info))
         if info.get('visual'):result['visual']=info['visual']
         write(path/'state.json',result)
+        finalize_run_owner(path)
         info[link]=new_id
         if audio_review is not None:
             if info['status'] in ('approved','needs_visual_review'):
@@ -433,7 +447,7 @@ def queue_remake(p,info,notes,automatic=False,language=None):
         packet.pop('voice_production',None)
     new_id=secrets.token_hex(16)
     target=RUNS/new_id
-    target.mkdir(mode=0o700)
+    create_run_dir(target)
     try:
         packet.update(run_id=new_id,asked={},assumptions=[],review_notes=notes)
         write(target/'packet.json',packet)
@@ -446,6 +460,7 @@ def queue_remake(p,info,notes,automatic=False,language=None):
                           auto_repair_count=info.get('auto_repair_count',0)+1,
                           episode_processing_used=processing_used(info))
         write(target/'state.json',result)
+        finalize_run_owner(target)
         info['remake']=new_id
         if replacing:
             info.update(status='superseded',message='Replaced by a new version of this brief.')
@@ -479,7 +494,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
     if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     new_id=secrets.token_hex(16)
     target=RUNS/new_id
-    target.mkdir(mode=0o700)
+    create_run_dir(target)
     try:
         for name in ('story.json','storyboard.json','mix.wav','master.wav','speech-check.json','timing.json','narration-review.json','research.json','plan.json','narration.mp3','voice-production.json','voice.json'):
             if (p/name).is_file(): shutil.copyfile(p/name,target/name)
@@ -529,6 +544,7 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if opening_plate:
             result.update(presenter_update=True,message='Composing the title-only opening')
         write(target/'state.json',result)
+        finalize_run_owner(target)
         if repair:
             info.update(revision=new_id,message='Studio is correcting the flagged scenes. The draft is available to watch and download.')
         else:

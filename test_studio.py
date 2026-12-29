@@ -1384,6 +1384,18 @@ class Portal(unittest.TestCase):
         worker.Run(child).queue_visual_repair()
         self.assertEqual(len(studio.jobs()),2)
 
+    def test_exhausted_visual_repair_budget_returns_without_blocking_worker(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Wind and balance','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',auto_repair_count=2)
+        studio.write(path/'review.json',{'findings':[{'evidence':'Incorrect timing'}],
+                                          'soundtrack':{'silences':[],'clipped_samples':0}})
+        studio.write(path/'speech-check.json',{'verified':True})
+        worker.Run(path).queue_visual_repair()
+        self.assertIn('budget reached',studio.read(path/'state.json')['message'])
+        self.assertEqual(len(studio.jobs()),1)
+
     def test_verified_render_checkpoint_retries_once(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'A practical test','visual':'reel'},headers=self.h)
