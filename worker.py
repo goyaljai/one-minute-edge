@@ -494,8 +494,8 @@ class Run:
             if prior.get('discovery') and prior.get('beats'):
                 self.packet['_existing_closing']=prior['beats'][-1]['text']
         self.info=read(path/'state.json')
-        started=self.info.setdefault('production_started',time.time())
-        self.deadline=time.monotonic()+2700-(time.time()-started)
+        self.info.setdefault('production_started',time.time())
+        self.deadline=time.monotonic()+remaining_episode_seconds(self.info)
         self.history=self.info['history']
         self.context={}
         self.script_suffix=f"-retry{self.info['script_retry']}" if self.info.get('script_retry') else ''
@@ -1512,7 +1512,7 @@ class Run:
             with locked():
                 info=read(p/'state.json')
                 if not info.get('revision') or not (RUNS/info['revision']/'state.json').is_file():
-                    queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects})
+                    queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects},automatic=True)
                 else:
                     state(p,status='quality_blocked',stage='review',winner=1,
                           message='A narration correction is queued. This cut remains a draft.')
@@ -1700,13 +1700,22 @@ class Run:
             verdict['findings'].append(opening_gap)
         audio=checks['soundtrack']
         spoken_defects=spoken_visual_defects(verdict,read(p/'story.json'))
-        passed=verdict.get('approved') is True and not spoken_defects and not audio['silences'] and not audio['clipped_samples']
+        original_spoken={(d['beat'],d['quote']) for d in spoken_visual_defects(review,read(p/'story.json'))}
+        new_visual_regressions=[d for d in spoken_defects if (d['beat'],d['quote']) not in original_spoken]
+        if new_visual_regressions:
+            verdict['visual_regressions']=sorted({d['beat'] for d in new_visual_regressions})
+            verdict.setdefault('findings',[]).extend({
+                'timestamp':'After visual repair','evidence':d['evidence'],
+                'repair':'Restore the established spoken event order in this shot. Keep the approved narration.'}
+                for d in new_visual_regressions)
+            spoken_defects=[d for d in spoken_defects if (d['beat'],d['quote']) in original_spoken]
+        passed=verdict.get('approved') is True and not spoken_defects and not new_visual_regressions and not audio['silences'] and not audio['clipped_samples']
         write(p/'comparison.json',dict(verdict,approved=passed,soundtrack=audio))
         if spoken_defects and read(p/'speech-check.json').get('verified'):
             with locked():
                 info=read(p/'state.json')
                 if not info.get('revision') or not (RUNS/info['revision']/'state.json').is_file():
-                    queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects})
+                    queue_revision(p,info,audio_review={'approved':False,'defects':spoken_defects},automatic=True)
                 else:
                     state(p,status='quality_blocked',stage='review',winner=2,
                           message='A narration correction is queued. This cut remains a draft.')
@@ -1717,6 +1726,7 @@ class Run:
             shutil.copyfile(revised/'opening.jpg',p/'opening.jpg')
             if (revised/'boundaries.jpg').is_file(): shutil.copyfile(revised/'boundaries.jpg',p/'boundaries.jpg')
         state(p,status='needs_visual_review' if passed else 'quality_blocked',stage='review',winner=2,score=None,
+              auto_repair_count=self.info.get('auto_repair_count',0)+1,
               message='Corrected cut ready for playback.' if passed else 'Draft ready. Check the remaining findings.')
 
         if not passed:
@@ -1734,6 +1744,9 @@ class Run:
         if not read(p/'speech-check.json').get('verified'): return
         with locked():
             info=read(p/'state.json')
+            if not automatic_budget_available(info):
+                state(p,message='Automatic repair budget reached. The last checked cut remains a draft.')
+                return
             if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:
                 return
             queue_visual(p,info,self.packet['visual'],{},repair=True)
@@ -1892,7 +1905,7 @@ class Run:
                         info=read(p/'state.json')
                         info.update(winner=winner,score=result,verify_selected=False)
                         if not info.get('revision') or not (RUNS/info['revision']/'state.json').is_file():
-                            queue_revision(p,info,audio_review=verdict)
+                            queue_revision(p,info,audio_review=verdict,automatic=True)
                             return
         status='quality_blocked' if blocked else 'needs_visual_review'
         message='Review found issues. Download as a draft.' if blocked else 'Studio selected the best cut. Ready to watch and download.'

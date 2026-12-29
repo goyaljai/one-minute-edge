@@ -15,6 +15,21 @@ app.config.update(MAX_CONTENT_LENGTH=12*1024*1024,MAX_FORM_MEMORY_SIZE=256*1024)
 ROLES = ['intake','research','audience','writer','critic','audio','director','artist','editor','render','review','comparison']
 TERMINAL = {'failed','quality_blocked','needs_visual_review','approved'}
 QUEUE_LIMIT = 16
+AUTO_REPAIR_LIMIT = 2
+EPISODE_ACTIVE_SECONDS = 2700
+
+def processing_used(info):
+    """Cumulative active production time; queue wait does not consume budget."""
+    started=info.get('production_started')
+    current=max(0,time.time()-started) if isinstance(started,(int,float)) else 0
+    return info.get('episode_processing_used',0)+current
+
+def remaining_episode_seconds(info):
+    return EPISODE_ACTIVE_SECONDS-processing_used(info)
+
+def automatic_budget_available(info):
+    return (info.get('auto_repair_count',0)<AUTO_REPAIR_LIMIT and
+            remaining_episode_seconds(info)>0)
 def read(path):
     return json.loads(path.read_text())
 def write(path,data):
@@ -301,12 +316,18 @@ def recording_source(p,info):
         info=read(p/'state.json')
     return None
 
-def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,recheck=False):
+def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,recheck=False,automatic=False):
     """Create a revision while the caller holds the job lock."""
     id=p.name
     link='remake' if remake else 'revision'
     if info.get(link) and (RUNS/info[link]/'state.json').is_file():
-        return read(RUNS/info[link]/'state.json')
+        previous=read(RUNS/info[link]/'state.json')
+        if previous['status']!='failed': return previous
+    if automatic and not automatic_budget_available(info):
+        info.update(status='quality_blocked',stage='review',
+                    message='Automatic repair budget reached. The last checked cut remains a draft.')
+        write(p/'state.json',info)
+        return info,200
     if audio_review is None and sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     packet=read(p/'packet.json')
     story=read(p/'story.json')
@@ -362,6 +383,9 @@ def queue_revision(p,info,opening=False,notes='',audio_review=None,remake=False,
         result=dict(id=new_id,topic=packet['topic'],title=story['title'],voice=packet['voice'],
                     language=packet['language'],created=now,updated=now,status='queued',stage='writer' if opening else 'audio',
                     message='Queued to rewrite the opening' if opening else 'Queued to improve the draft',history=[],questions=[],assumptions=[],source=id)
+        if automatic:
+            result.update(auto_repair_count=info.get('auto_repair_count',0)+1,
+                          episode_processing_used=processing_used(info))
         if info.get('visual'):result['visual']=info['visual']
         write(path/'state.json',result)
         info[link]=new_id
@@ -388,9 +412,14 @@ def restart_script(p,info,error):
 
 def queue_remake(p,info,notes,automatic=False,language=None):
     id=p.name
-    # A story-level remake starts from the original brief and preserves the prior cut.
     if info.get('remake') and (RUNS/info['remake']/'state.json').is_file():
-        return read(RUNS/info['remake']/'state.json')
+        previous=read(RUNS/info['remake']/'state.json')
+        if previous['status']!='failed': return previous
+    if automatic and not automatic_budget_available(info):
+        info.update(status='quality_blocked',message='Automatic repair budget reached. The original brief and last checked cut remain available.')
+        write(p/'state.json',info)
+        return info,200
+    # A story-level remake starts from the original brief and preserves the prior cut.
     replacing=info['status']=='queued'
     if not replacing and sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     packet=read(p/'packet.json')
@@ -413,7 +442,9 @@ def queue_remake(p,info,notes,automatic=False,language=None):
                     message='Reworking the original brief',history=[],questions=[],assumptions=[],
                     source=id,visual=info['visual'])
         if automatic:
-            result.update(automatic_remake=True,message='Reworking the opening from the review')
+            result.update(automatic_remake=True,message='Reworking the opening from the review',
+                          auto_repair_count=info.get('auto_repair_count',0)+1,
+                          episode_processing_used=processing_used(info))
         write(target/'state.json',result)
         info['remake']=new_id
         if replacing:
@@ -436,6 +467,14 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if not (p/'plan.json').is_file() or not (p/'mix.wav').is_file(): abort(409)
         if not (p/'review.json').is_file(): abort(409)
         report=read(p/('comparison.json' if (p/'comparison.json').is_file() else 'review.json'))
+        if (p/'comparison.json').is_file() and not report.get('visual_regressions'):
+            before=read(p/'review.json')
+            prior={(d.get('beat'),d.get('quote')) for d in before.get('spoken_defects',[])
+                   if isinstance(d,dict)}
+            regressed=sorted({d['beat'] for d in report.get('spoken_defects',[])
+                if isinstance(d,dict) and type(d.get('beat')) is int and
+                   (d['beat'],d.get('quote')) not in prior})
+            if regressed:report=dict(report,visual_regressions=regressed)
         if not (report.get('findings') or report.get('soundtrack',{}).get('silences')) or not (p/'speech-check.json').is_file() or not read(p/'speech-check.json').get('verified'): abort(409)
     if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     new_id=secrets.token_hex(16)
@@ -451,6 +490,13 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if info['status']=='quality_blocked' and (p/'comparison.json').is_file() and (p/'plan-repaired.json').is_file():
             shutil.copyfile(p/'plan-repaired.json',target/'plan.json')
             shutil.copyfile(p/'comparison.json',target/'visual-feedback.json')
+            if repair and report.get('visual_regressions'):
+                current=read(target/'plan.json')
+                original=read(p/'plan.json')
+                for index in report['visual_regressions']:
+                    if len(current['scenes'])==len(original['scenes']) and 0<=index<len(current['scenes']):
+                        current['scenes'][index]=original['scenes'][index]
+                write(target/'plan.json',current)
         if repair:
             write(target/'visual-feedback.json',report)
             if report.get('soundtrack',{}).get('silences'):
@@ -474,7 +520,10 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if restage:
             result.update(restage=True,message='Directing the demonstration from the recorded dialogue')
         if repair:
-            result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,message='Fixing the scenes flagged in review')
+            result.update(automatic_repair=True,repair_depth=info.get('repair_depth',0)+1,
+                          auto_repair_count=info.get('auto_repair_count',0)+1,
+                          episode_processing_used=processing_used(info),
+                          message='Fixing the scenes flagged in review')
         if notes:
             result.update(presenter_update=True,message='Refining the visuals from viewer feedback')
         if opening_plate:
@@ -634,12 +683,15 @@ def detail(id):
     p=runpath(id)
     info=visible_job(p)
     if info.get('revision'):
-        # Follow the bounded repair chain so a shared link always points to the newest cut.
+        # Follow the complete linked version chain for a stable episode URL.
         child=info
-        for _ in range(3):
+        seen={id}
+        for _ in range(32):
             if not child.get('revision'): break
+            if child['revision'] in seen: break
             path=RUNS/child['revision']/'state.json'
             if not path.is_file(): break
+            seen.add(child['revision'])
             child=read(path)
             info['latest_revision']=child['id']
             info['revision_status']=child['status']

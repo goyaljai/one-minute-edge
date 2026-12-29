@@ -272,6 +272,17 @@ function render(j){
   }else if(done&&hasCut){
     panel+='<div class="tools"><button id="editorial">Create a landscape version</button><button id="reel">Create a Reel</button></div>'
   }
+  if(j.latest_episode){
+    const latest=j.latest_episode
+    const key='cut'+(latest.winner||1)+'.mp4'
+    const file=latest.files?.[key]||latest.files?.['cut1.mp4']
+    if(file){
+      const draft=latest.status==='quality_blocked'||latest.status==='failed'
+      panel='<div class="card player latest-version"><div class="tools"><h2>Latest version</h2><span class="tag">'+esc(statuses[latest.status]||latest.status)+'</span></div>'+
+        (draft?'<p>Review this draft before publishing.</p>':'')+
+        '<video playsinline controls preload="metadata" src="'+esc(file)+'"></video><div class="tools"><a href="'+esc(file)+'?download=1" download>Download latest MP4</a><a href="?run='+esc(latest.id)+'">Open version details</a></div></div>'+panel
+    }
+  }
   $('#preview').innerHTML=panel
   if($('#remake-form'))$('#remake-form').onsubmit=e=>{
     e.preventDefault()
@@ -396,12 +407,21 @@ function render(j){
 async function refresh(){
   try{
     const j=await request('api/jobs/'+id)
-    if(current?.revision_message&&j.revision_message&&current.latest_revision===j.latest_revision&&current.status===j.status){
+    if(j.latest_revision&&j.latest_revision!==j.id){
+      const latest=await request('api/jobs/'+j.latest_revision)
+      if(['approved','needs_visual_review','quality_blocked','failed'].includes(latest.status)&&
+          (latest.files?.['cut'+(latest.winner||1)+'.mp4']||latest.files?.['cut1.mp4'])){
+        j.latest_episode={id:latest.id,status:latest.status,winner:latest.winner,files:latest.files}
+      }
+    }
+    const latestKey=x=>x?.latest_episode?.id+'|'+x?.latest_episode?.status+'|'+Object.keys(x?.latest_episode?.files||{}).join(',')
+    const sameLatest=latestKey(current)===latestKey(j)
+    if(current?.revision_message&&j.revision_message&&current.latest_revision===j.latest_revision&&current.status===j.status&&sameLatest){
       // Updating a repair must not restart the viewer's draft playback.
       current=j
       const message=$('#summary .warn p')
       if(message)message.textContent=j.revision_message
-    }else if(!current||current.latest_revision!==j.latest_revision||current.revision!==j.revision||current.revision_status!==j.revision_status||current.remake!==j.remake||current.revision_message!==j.revision_message||current.status!==j.status||current.message!==j.message||episodeTitle(current)!==episodeTitle(j)||current.history.length!==j.history.length||Object.keys(current.files).length!==Object.keys(j.files).length){
+    }else if(!current||!sameLatest||current.latest_revision!==j.latest_revision||current.revision!==j.revision||current.revision_status!==j.revision_status||current.remake!==j.remake||current.revision_message!==j.revision_message||current.status!==j.status||current.message!==j.message||episodeTitle(current)!==episodeTitle(j)||current.history.length!==j.history.length||Object.keys(current.files).length!==Object.keys(j.files).length){
       if(current?.winner!==j.winner) chosen=j.winner||1
       current=j
       render(j)

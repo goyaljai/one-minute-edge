@@ -5,6 +5,15 @@ import media, worker, studio
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_automatic_repairs_share_a_two_cut_and_active_time_budget(self):
+        with patch('studio.time.time',return_value=1000):
+            fresh={'production_started':900,'episode_processing_used':120}
+            self.assertEqual(studio.processing_used(fresh),220)
+            self.assertEqual(studio.remaining_episode_seconds(fresh),2480)
+            self.assertTrue(studio.automatic_budget_available(fresh))
+            self.assertFalse(studio.automatic_budget_available({**fresh,'auto_repair_count':2}))
+            self.assertFalse(studio.automatic_budget_available({**fresh,'episode_processing_used':2700}))
+
     def test_visual_repair_keeps_its_plan_after_an_audio_pickup(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
@@ -1109,6 +1118,51 @@ class Portal(unittest.TestCase):
         self.assertIn(future.name,[j['id'] for j in self.client.get(url).json])
         self.assertEqual(len(self.client.get('/api/jobs').json),5)
         self.assertEqual(self.client.get('/api/jobs/'+archived.name).status_code,200)
+
+    def test_shared_episode_link_reaches_latest_version_beyond_three_repairs(self):
+        self.client.set_cookie('studio','test-token')
+        created=self.client.post('/api/jobs',data={'topic':'One episode','visual':'reel'},headers=self.h)
+        root=studio.RUNS/created.json['id']
+        parent=root
+        for number in range(5):
+            child=studio.RUNS/(format(number+1,'032x'))
+            child.mkdir()
+            previous=studio.read(parent/'state.json')
+            studio.write(child/'state.json',dict(previous,id=child.name,source=parent.name,
+                status='quality_blocked',message='Draft ready',revision=None))
+            studio.state(parent,revision=child.name)
+            parent=child
+        self.assertEqual(self.client.get('/api/jobs/'+root.name).json['latest_revision'],parent.name)
+
+    def test_visual_repair_preserves_good_scenes_and_reverts_a_new_regression(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Drone example','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        original=json.loads(Path('visual/presets/drone-plan.json').read_text())
+        repaired=copy.deepcopy(original)
+        original['scenes'][1]['title']='Held dip'
+        repaired['scenes'][1]['title']='Premature recovery'
+        repaired['scenes'][2]['title']='Better equal-lift view'
+        studio.write(path/'plan.json',original)
+        studio.write(path/'plan-repaired.json',repaired)
+        studio.write(path/'review.json',{'approved':False,'findings':[],'spoken_defects':[]})
+        studio.write(path/'comparison.json',{'approved':False,
+            'findings':[{'timestamp':'8s','evidence':'Recovery starts before the sentence ends.'}],
+            'spoken_defects':[{'beat':1,'quote':'stays low','evidence':'Visual changed early',
+                'repair':'Fix the visual sequence'}],
+            'soundtrack':{'silences':[],'clipped_samples':0}})
+        studio.write(path/'speech-check.json',{'verified':True})
+        (path/'mix.wav').write_bytes(b'audio')
+        studio.state(path,status='quality_blocked',production_started=time.time()-20)
+        with studio.locked():
+            child,_=studio.queue_visual(path,studio.read(path/'state.json'),'reel',{},repair=True)
+        child_path=studio.RUNS/child['id']
+        plan=studio.read(child_path/'plan.json')
+        self.assertEqual(plan['scenes'][1]['title'],'Held dip')
+        self.assertEqual(plan['scenes'][2]['title'],'Better equal-lift view')
+        self.assertEqual(child['auto_repair_count'],1)
+        self.assertGreater(child['episode_processing_used'],0)
+        self.assertEqual(studio.read(child_path/'visual-feedback.json')['visual_regressions'],[1])
 
     def test_store_defaults_and_episode_override(self):
         self.client.set_cookie('studio','test-token')
