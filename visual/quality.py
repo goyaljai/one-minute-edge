@@ -74,9 +74,12 @@ def causal_trace_findings(plan):
         diagram=scene.get('diagram') or {}
         steps=diagram.get('steps') or []
         title=str(scene.get('title','')).lower()
+        setup=str((diagram.get('setup') or {}).get('label','')).lower()
+        reverse_marked=bool(re.search(r'\b(?:reverse|backtrace|backward|trace back)\b',title+' '+setup) or
+            any('←' in step.get('label','') for step in steps))
         if (len(steps)>=2 and diagram.get('type')=='flow' and diagram.get('surface')=='console' and
                 re.search(r'\b(?:trace|debug|investigat\w*)\b',title) and
-                not re.search(r'\b(?:reverse|backtrace|backward)\b',title) and
+                not reverse_marked and
                 re.match(r'\s*(?:bot|answer|output|response|result)\b',steps[0].get('label',''),re.I) and
                 any(re.search(r'\b(?:input|source|policy|retrieved|request)\b',step.get('label',''),re.I)
                     for step in steps[1:])):

@@ -99,6 +99,9 @@ class Contracts(unittest.TestCase):
         plan['scenes'][0]['diagram']['steps'].reverse()
         plan['scenes'][0]['title']='Backward policy trace'
         self.assertEqual(causal_trace_findings(plan),[])
+        plan['scenes'][0]['title']='Policy trace'
+        plan['scenes'][0]['diagram']['setup']={'label':'Trace back from the answer'}
+        self.assertEqual(causal_trace_findings(plan),[])
 
     def test_visual_preflight_combines_independent_findings(self):
         from visual.quality import visual_preflight_findings
@@ -377,6 +380,15 @@ class Contracts(unittest.TestCase):
         self.assertIn('five-second sequence',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
         self.assertIn('title may be read verbatim',worker.role_prompt('feed',packet,{'request':{'headline':'Resume'}}))
         self.assertIn('without an invented numerical surprise',worker.role_prompt('critic',packet,{}))
+
+    def test_rohit_word_budget_catches_overlong_script_before_tts(self):
+        story={'voice':'rohit','language':'hinglish','target_seconds':50,
+               'beats':[{'text':' '.join(['word']*111)}]}
+        with self.assertRaisesRegex(ValueError,'limit 110'):
+            worker.validate_voice_script_budget(story)
+        story['beats'][0]['text']=' '.join(['word']*105)
+        worker.validate_voice_script_budget(story)
+        worker.validate_voice_script_budget(dict(story,voice='eric'))
 
     def test_opening_plate_changes_only_opted_in_reel_prompts(self):
         packet={'language':'english','voice':'eric','visual':'reel','discovery':True,'opening_plate':True}

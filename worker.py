@@ -86,6 +86,15 @@ def opening_plate_enabled(packet):
 def opening_word_count(text):
     return len(re.findall(r"\b\w+(?:['’]\w+)?\b",text))
 
+def validate_voice_script_budget(story):
+    if story.get('voice')!='rohit' or story.get('language')!='hinglish': return
+    target=story.get('target_seconds',50)
+    if not isinstance(target,(int,float)) or not 20<=target<=60: target=50
+    maximum=min(110,round(target*2.2))
+    spoken=sum(len(beat['text'].split()) for beat in story['beats'])
+    require(spoken<=maximum,
+            f'Rohit script has {spoken} spoken words; limit {maximum} for the requested duration. Cut repeated setup and secondary details before recording.')
+
 def normalize_discovery_closing(story,writer):
     """Give the critic and the rendered film the same configured closing."""
     if not story.get('discovery') or not story.get('beats'):
@@ -720,6 +729,7 @@ class Run:
                 from media import spell_example_numbers
                 for beat in s['beats']: spell_example_numbers(beat)
                 validate(s)
+                validate_voice_script_budget(s)
                 validate_opening_plate(s,self.packet)
             except ValueError as error:
                 if attempt==4: raise Block(str(error))
