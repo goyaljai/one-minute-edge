@@ -4,6 +4,19 @@ import {readFileSync} from 'node:fs';
 import {revise} from '../repair.mjs';
 import {plan} from '../plan.mjs';
 
+test('a rejected cover question can be corrected without changing its spoken opening',()=>{
+  const source=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  source.width=1080;source.height=1920;
+  source.scenes[0].openingPlate=true;
+  const spoken=source.scenes[0].words.map(word=>word.text);
+  const revised=revise(source,[{shot:0,title:'Why Does This Drone Turn Backward?'}]);
+  assert.equal(revised.scenes[0].title,'Why Does This Drone Turn Backward?');
+  assert.deepEqual(revised.scenes[0].words.map(word=>word.text),spoken);
+  assert.throws(()=>revise(source,[{shot:0,title:'The Drone Turns Backward'}]),/opening cover/);
+  delete source.scenes[0].openingPlate;
+  assert.throws(()=>revise(source,[{shot:0,title:'Why Does This Drone Turn Backward?'}]),/opening cover/);
+});
+
 test('a visual repair can make one device readable without changing its rows',()=>{
   const source=plan.parse({version:1,width:1080,height:1920,fps:30,scenes:[{
     type:'explanation',frames:90,environment:'workspace',reason:'Phone test',camera:'locked',

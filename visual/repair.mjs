@@ -17,7 +17,12 @@ export function revise(original, repairs) {
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact','connected','layout','surfaceAfter','surfaceWord');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
     if(unknown.length)throw Error('Repair outside the visual contract: '+unknown.join(', '));
-    if(fix.shot===0&&fix.title&&fix.title!==scene.title) throw Error('Keep the approved opening');
+    // The spoken opening is approved, but the cover headline is artwork. A
+    // visual reviewer must be able to correct that headline without remaking
+    // the narration or spending another cut on an unrepairable finding.
+    if(fix.shot===0&&fix.title&&fix.title!==scene.title&&
+       (!scene.openingPlate||fix.title.length>90||!/^\S[^\r\n]*\?$/u.test(fix.title.trim())))
+      throw Error('An opening cover repair needs one short question');
     if(fix.environment){
       scene.environment=fix.environment;
       scene.backdrop=fix.environment;
