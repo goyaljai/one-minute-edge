@@ -22,8 +22,8 @@ function PhoneEvidence({clue,frame}){
   const source=split(clue.before);
   const answer=split(clue.after);
   const reveal=interpolate(frame,[clue.cue,clue.cue+12],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
-  const mismatch=interpolate(frame,[clue.cue+25,clue.cue+34],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
-  const focus=interpolate(frame,[clue.cue+25,clue.cue+33,clue.cue+46],[1,1.07,1.025],
+  const mismatch=interpolate(frame,[clue.cue+11,clue.cue+19],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const focus=interpolate(frame,[clue.cue+11,clue.cue+19,clue.cue+34],[1,1.07,1.025],
     {extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   const settle=interpolate(frame,[0,18],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
   const note={fontFamily:'Nunito, Arial, sans-serif',fontWeight:900,letterSpacing:'.08em',fontSize:26};
@@ -67,9 +67,10 @@ function PhoneEvidence({clue,frame}){
   </div>;
 }
 
-export function PosterArtifact({backdrop,object:requestedObject,clue}){
+export function PosterArtifact({backdrop,object:requestedObject,clue,holdFrame}){
   const object=requestedObject||posterObjectForBackdrop(backdrop);
-  const frame=useCurrentFrame();
+  const currentFrame=useCurrentFrame();
+  const frame=Number.isInteger(holdFrame)?holdFrame:currentFrame;
   if(!object)return null;
   if(object==='phone'&&clue?.kind==='contrast')return <PhoneEvidence clue={clue} frame={frame}/>;
   const arrival=interpolate(frame,[0,24],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});

@@ -507,6 +507,60 @@ function DecisionDiagram({steps,accents}){
   </svg>;
 }
 
+function BacktraceDiagram({diagram,evidence}){
+  const frame=useCurrentFrame();
+  const steps=diagram.steps;
+  const part=(label,side)=>String(label).split('←')[side==='right'?1:0]?.trim()||'';
+  const answer=part(steps[0].label,'left');
+  const model=part(steps[0].label,'right')||'Model input';
+  const sourceStep=steps[1];
+  const last=steps.at(-1);
+  const source=part(frame>=last.frame?last.label:sourceStep.label,'right')||sourceStep.label;
+  const modelIn=ease(frame,steps[0].frame,steps[0].frame+9);
+  const sourceIn=ease(frame,sourceStep.frame,sourceStep.frame+9);
+  const valueIn=ease(frame,last.frame,last.frame+9);
+  const current=evidence?.before||'';
+  const text=(value,x,y,max,width=31,color=ink)=>{
+    const lines=splitLabel(value,max);
+    const size=Math.min(width,Math.floor(310/Math.max(...lines.map(line=>line.length),1)));
+    return <text x={x} y={y} fill={color} fontFamily="Nunito, Arial" fontSize={size} fontWeight="900" textAnchor="middle">
+      {lines.map((line,i)=><tspan key={i} x={x} dy={i?size*1.14:0}>{line}</tspan>)}
+    </text>;
+  };
+  return <svg width="100%" height="100%" viewBox="0 0 760 420">
+    <defs>
+      <linearGradient id="trace-phone" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#264E5D"/><stop offset="1" stopColor="#071B2A"/></linearGradient>
+      <linearGradient id="trace-paper" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#FFFDF7"/><stop offset="1" stopColor="#E9E7DD"/></linearGradient>
+    </defs>
+    <text x="28" y="35" fill="#CBE8DD" fontFamily="Nunito, Arial" fontWeight="900" fontSize="24" letterSpacing="2">TRACE BACK</text>
+    <rect x="33" y="99" width="208" height="278" rx="32" fill="#04131C66"/>
+    <rect x="23" y="85" width="208" height="278" rx="32" fill="url(#trace-phone)" stroke="#A4C8C2" strokeWidth="4"/>
+    <rect x="98" y="99" width="57" height="6" rx="3" fill="#8BA9AA"/>
+    <rect x="39" y="134" width="176" height="208" rx="19" fill="#183C48"/>
+    <text x="127" y="170" fill="#A8D2CA" fontFamily="Nunito, Arial" fontWeight="900" fontSize="20" textAnchor="middle" letterSpacing="1">ANSWER</text>
+    {text(answer,127,220,16,33,'#FFC09A')}
+    <rect x="290" y="157" width="191" height="176" rx="27" fill="#04131C66"/>
+    <rect x="279" y="145" width="191" height="176" rx="27" fill="#DDEDE5" stroke="#78ABA0" strokeWidth="4"/>
+    <circle cx="375" cy="188" r="22" fill="#173D35"/>
+    <circle cx="375" cy="188" r="10" fill="#F5A77E"/>
+    <text x="375" y="239" fill="#397365" fontFamily="Nunito, Arial" fontWeight="900" fontSize="20" textAnchor="middle" letterSpacing="1">MODEL CONTEXT</text>
+    <g opacity={modelIn} transform={`translate(0 ${10*(1-modelIn)})`}>{text(model,375,278,17,28)}</g>
+    <rect x="544" y="92" width="195" height="281" rx="16" fill="#04131C66"/>
+    <rect x="532" y="79" width="195" height="281" rx="16" fill="url(#trace-paper)" stroke="#E7D9C4" strokeWidth="4"/>
+    <text x="629" y="125" fill="#52766D" fontFamily="Nunito, Arial" fontWeight="900" fontSize="20" textAnchor="middle" letterSpacing="1">SOURCE DOCUMENT</text>
+    <path d="M552 144H703 M552 154H679" stroke="#D0DED1" strokeWidth="5" strokeLinecap="round"/>
+    {!sourceIn&&<text x="629" y="248" fill="#91AEA6" fontFamily="Nunito, Arial" fontWeight="900" fontSize="72" textAnchor="middle">?</text>}
+    <g opacity={sourceIn} transform={`translate(0 ${11*(1-sourceIn)})`}>
+      <rect x="549" y="183" width="161" height="125" rx="13" fill={valueIn>.5?'#F7B48D':'#DCEDE4'}/>
+      {text(source,629,230,17,28)}
+    </g>
+    <path d="M239 232H268 m-10 -9 l10 9 -10 9" fill="none" stroke="#F5A77E" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity={modelIn}/>
+    <path d="M478 232H522 m-10 -9 l10 9 -10 9" fill="none" stroke="#F5A77E" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity={sourceIn}/>
+    {current&&<g><rect x="279" y="359" width="448" height="43" rx="15" fill="#173D35" stroke="#78ABA0" strokeWidth="2"/>
+      <text x="503" y="388" fill="#D4EEE3" fontFamily="Nunito, Arial" fontWeight="900" fontSize="23" textAnchor="middle">CURRENT REFERENCE: {current}</text></g>}
+  </svg>;
+}
+
 function ProcessDiagram({steps,surface,accents,purpose,setup}){
   const frame=useCurrentFrame();
   if(frame<steps[0].frame&&!(setup&&frame>=setup.frame))return null;
@@ -626,7 +680,7 @@ function ProcessDiagram({steps,surface,accents,purpose,setup}){
   </svg>;
 }
 
-export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false}){
+export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,traceEvidence=null}){
   const f=useCurrentFrame();
   if(diagram.flight)return <FlightDiagram diagram={diagram} focus={focus} motionOffset={motionOffset} words={words}/>;
   if(diagram.subjectFlight==='coast'&&diagram.type==='flow'&&diagram.steps)
@@ -639,6 +693,10 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false})
     </svg>;
   }
   if(diagram.branch)return <DecisionDiagram steps={diagram.steps} accents={diagram.accents}/>;
+  if(diagram.type==='flow'&&diagram.steps&&diagram.surface==='console'&&
+      /\b(?:trace back|backtrace|backward trace)\b/i.test(diagram.setup?.label||'')&&
+      diagram.steps.some(step=>step.label.includes('←')))
+    return <BacktraceDiagram diagram={diagram} evidence={traceEvidence}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents} purpose={diagram.purpose} setup={diagram.setup}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;
   if(diagram.type==='lift')return <LiftDiagram diagram={diagram}/>;
