@@ -318,7 +318,7 @@ function EvidenceBoard({surface,rows,initialRows,accents,editorial,control,activ
           {main.map((line,k)=><text key={'main-'+k} {...label} x={x+144} y={180+mainSize*(k-(main.length-1)/2)*1.12} fontSize={mainSize}>{line}</text>)}
           {detail.map((line,k)=><text key={'detail-'+k} {...label} x={x+144} y={263+detailSize*(k-(detail.length-1)/2)*1.12} fontSize={detailSize} fill="#326057">{line}</text>)}
         </>:<>
-          {context&&<text {...label} x={x+144} y="154" fontSize={Math.min(30,390/context.length)} fill="#326057">{context}</text>}
+          {context&&<text {...label} x={x+144} y="154" fontSize={Math.min(30,180/(.62*context.length))} fill="#326057">{context}</text>}
           {lines.map((line,k)=><text key={k} {...label} x={x+144} y={(context?226:204)+size*(k-(lines.length-1)/2)*1.17} fontSize={size}>{line}</text>)}
         </>}
         <rect x={x+75} y={control?306:338} width="138" height={control?8:17} rx="8" fill={color}/>
