@@ -62,6 +62,9 @@ class Contracts(unittest.TestCase):
         self.assertTrue(worker.needs_large_text_views(small))
         self.assertTrue(worker.needs_large_text_views({'findings':[{'evidence':'The article and sample bullet use very small type.'}]}))
         self.assertTrue(worker.needs_large_text_views({'findings':[{'evidence':'The source and sample result sit in narrow cards; the type is 8 px high.'}]}))
+        unrelated={'findings':[{'evidence':'The route marker is small and the source relationship is unclear.'},
+                               {'evidence':'The result card drops the server condition.'}]}
+        self.assertFalse(worker.needs_large_text_views(unrelated))
         self.assertFalse(worker.has_large_text_views({'scenes':[{'artifact':{'view':'pair'}}]}))
         self.assertTrue(worker.has_large_text_views({'scenes':[{'artifact':{'view':'source'}},
                                                                {'artifact':{'view':'result'}}]}))
