@@ -100,6 +100,26 @@ def normalize_discovery_closing(story,writer):
     writer['cta_line']=story['cta_line']
     return story
 
+def enforce_requested_closing_pickup(story,replacements,findings):
+    """Honor an exact configured CTA request when upgrading an older recording."""
+    if not isinstance(replacements,list) or not story.get('discovery') or not story.get('beats'):
+        return replacements
+    ending=closing_invitation(story['app'],story['language'])
+    requested=any(ending['text'] in str(item.get('evidence',''))+' '+str(item.get('repair',''))
+                  for item in findings)
+    if not requested:
+        return replacements
+    index=len(story['beats'])-1
+    last=next((item for item in replacements if item.get('beat')==index),None)
+    if last is None:
+        old=story['beats'][index]
+        last={'beat':index,'speed':old['speed'],'delivery':'invitation'}
+        replacements.append(last)
+    last.update(text=ending['text'],speech=ending.get('speech',ending['text']))
+    story['beats'][index]['screen']=story['app']
+    story['cta_policy']='more_content_v2'
+    return replacements
+
 def paced_speed(beat,suggested,language):
     """Keep dense English explanations intelligible without flattening the hook."""
     if language!='english' or beat.get('delivery') in ('question','surprise','invitation'):
@@ -915,6 +935,8 @@ class Run:
         replacements=patches(changes)
         if tag in ('payoff','pickup'):
             targets={f['beat'] for f in findings}
+            if tag=='pickup' and len(s['beats'])-1 in targets:
+                replacements=enforce_requested_closing_pickup(s,replacements,findings)
             def within_scope(items):
                 return isinstance(items,list) and bool(items) and all(
                     type(item.get('beat')) is int and item['beat'] in targets for item in items)
@@ -922,6 +944,8 @@ class Run:
                 changes=self.agent(role+'-scope',{'request':'The previous proposal tried to change unrelated lines. Return replacements for only the exact indices in allowed_beats. Keep the sequence, surrounding words and all other beats unchanged. Put any needed condition within the flagged line, without moving a later beat. Return beat, text, speech, speed and delivery.',
                     'allowed_beats':sorted(targets),'findings':findings,'beats':s['beats'],'previous':replacements})
                 replacements=patches(changes)
+                if tag=='pickup' and len(s['beats'])-1 in targets:
+                    replacements=enforce_requested_closing_pickup(s,replacements,findings)
             require(within_scope(replacements),'Unexpected narration change')
             def changed(items):
                 return any(change['text']!=s['beats'][change['beat']]['text'] or

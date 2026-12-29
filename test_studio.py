@@ -275,6 +275,18 @@ class Contracts(unittest.TestCase):
         self.assertFalse(media.valid_closing_line({'discovery':True,'app':'Level up with Jai',
             'language':'english'},'Download another app on Google Play.'))
 
+    def test_legacy_closing_pickup_uses_the_requested_configured_line(self):
+        story={'discovery':True,'app':'Level up with Jai','language':'english',
+               'beats':[{'text':'A useful lesson','speed':1.0},
+                        {'text':'Download the app from Play Store.','speed':1.04}]}
+        exact=media.closing_invitation(story['app'],story['language'])['text']
+        findings=[{'beat':1,'evidence':'The final spoken line must be: '+exact,'repair':'Record it again.'}]
+        replacements=worker.enforce_requested_closing_pickup(story,[],findings)
+        self.assertEqual(replacements,[{'beat':1,'speed':1.04,'delivery':'invitation','text':exact,'speech':exact}])
+        self.assertEqual(story['cta_policy'],'more_content_v2')
+        self.assertEqual(story['beats'][-1]['screen'],'Level up with Jai')
+        self.assertEqual(worker.enforce_requested_closing_pickup(story,[],[{'beat':0,'evidence':'Different line'}]),[])
+
     def test_normalized_closing_is_the_same_in_writer_context_and_story(self):
         writer={'cta_line':'Download the app from Play Store.'}
         story={'discovery':True,'app':'Level up with Jai','language':'english',
