@@ -93,12 +93,6 @@ def requested_duration_window(brief):
         if 10<=low<=high<=60:return low,high
     return None
 
-def retry_duration_floor(previous_error):
-    """Use an earlier measured shortfall to reject another short script early."""
-    if not isinstance(previous_error,str) or 'Add a useful step' not in previous_error:return None
-    match=re.search(r'aim for roughly (\d+) words total',previous_error,re.I)
-    return max(0,int(match.group(1))-4) if match else None
-
 def validate_voice_script_budget(story):
     if story.get('voice')!='rohit' or story.get('language')!='hinglish': return
     target=story.get('target_seconds',50)
@@ -750,17 +744,11 @@ class Run:
                 validate(s)
                 validate_voice_script_budget(s)
                 validate_opening_plate(s,self.packet)
-                floor=retry_duration_floor(self.info.get('script_error')) if suffix else None
-                spoken=sum(len(beat['text'].split()) for beat in s['beats'])
-                if floor is not None and spoken<floor:
-                    raise ValueError(f'Measured narrator pace needs at least {floor} spoken words for this requested duration; this draft has {spoken}. Add a concrete, sourced demonstration or practical test step to the body. Preserve the opening and closing.')
             except ValueError as error:
                 if attempt==4: raise Block(str(error))
                 repair_request='Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text. Keep the latest spoken hook and any earlier feed improvements. When a value is hypothetical, keep the example in speech and use the verified relationship on screen.'
                 if str(error).startswith('Rohit script has '):
                     repair_request+=' Count whitespace-separated spoken words across every beat, including the fixed closing line. Cut to at most 100 words, leaving a real margin under the validation limit; remove secondary detail instead of shaving only one word.'
-                if str(error).startswith('Measured narrator pace needs '):
-                    repair_request+=' This is a minimum for spoken words, not screen text. Expand the useful body of the lesson enough to meet the stated floor; do not shorten it, change the accepted opening or pad the invitation.'
                 c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':repair_request})
                 continue
             feed=self.check_feed(s)
