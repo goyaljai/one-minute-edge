@@ -163,15 +163,6 @@ export function revise(original, repairs) {
           horizonCue:at(reference.horizonWord),levelCue:at(reference.levelWord)};
       }
     }
-    if(fix.branch!==undefined){
-      if(typeof fix.branch!=='boolean'||diagram?.steps?.length!==3)throw Error('A decision needs three timed steps');
-      diagram.branch=fix.branch;
-    }
-    if(fix.stepAccents!==undefined){
-      if(!diagram?.branch||fix.accents||!Array.isArray(fix.stepAccents)||fix.stepAccents.length!==3||fix.stepAccents[0]!=='neutral')
-        throw Error('Use a neutral question and one color for each outcome');
-      diagram.accents=fix.stepAccents.slice(1);
-    }
     // An untimed two-label fallback can receive two complete comparison
     // states from the reviewer even when it omits the layout hint.
     const plainPair=diagram?.type==='flow'&&!diagram.steps&&diagram.labels.length===2;
@@ -189,6 +180,15 @@ export function revise(original, repairs) {
         throw Error('A new timed flow needs two or three labels with matching spoken cues');
       diagram.steps=fix.stepLabels.map((label,i)=>({label,frame:at(fix.stepWords[i])}));
       diagram.labels=fix.stepLabels;
+    }
+    if(fix.branch!==undefined){
+      if(typeof fix.branch!=='boolean'||diagram?.steps?.length!==3)throw Error('A decision needs three timed steps');
+      diagram.branch=fix.branch;
+    }
+    if(fix.stepAccents!==undefined){
+      if(!diagram?.branch||fix.accents||!Array.isArray(fix.stepAccents)||fix.stepAccents.length!==3||fix.stepAccents[0]!=='neutral')
+        throw Error('Use a neutral question and one color for each outcome');
+      diagram.accents=fix.stepAccents.slice(1);
     }
     if(fix.surface!==undefined){
       const process=diagram?.type==='flow'&&diagram.steps?.length>=2&&!diagram.branch&&

@@ -38,3 +38,15 @@ test('a visual repair moves a control press, pending state and result to the sam
   assert.deepEqual(result.scenes[2].diagram.states.map(state=>state.frame),[0,146]);
   assert.deepEqual(input.scenes[2].diagram.presses,[143]);
 });
+
+test('one repair can turn an untimed pair into a timed decision',()=>{
+  const input=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  input.scenes[1].diagram={type:'flow',labels:['Question','Answer']};
+  const result=revise(input,[{shot:1,stepLabels:['Feature ready?','Yes. Use it','No. Download first'],
+    stepWords:[0,1,2],branch:true,stepAccents:['neutral','mint','yellow']}]);
+  const diagram=result.scenes[1].diagram;
+  assert.equal(diagram.branch,true);
+  assert.deepEqual(diagram.accents,['mint','yellow']);
+  assert.deepEqual(diagram.steps.map(step=>step.label),['Feature ready?','Yes. Use it','No. Download first']);
+  assert.deepEqual(diagram.steps.map(step=>step.frame),input.scenes[1].words.slice(0,3).map(word=>Math.round(word.start*30)));
+});
