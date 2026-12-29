@@ -69,6 +69,19 @@ class Contracts(unittest.TestCase):
         self.assertEqual(checked['intentional_visual_pauses'],[(8.46,9.56)])
         self.assertEqual(checked['silences'],[(12.0,13.7)])
 
+    def test_completed_export_gets_one_bounded_review_continuation(self):
+        with tempfile.TemporaryDirectory() as folder, patch('worker.time.time',return_value=1000):
+            path=Path(folder)
+            (path/'cut1.mp4').write_bytes(b'video')
+            (path/'checks1.json').write_text('{}')
+            info={'status':'running','production_started':900,'episode_processing_used':2700,
+                  'review_grace_until':1300}
+            self.assertEqual(worker.review_budget_seconds(info,path),300)
+            (path/'review.json').write_text('{}')
+            self.assertLess(worker.review_budget_seconds(info,path),0)
+            (path/'review.json').unlink()
+            self.assertEqual(worker.review_budget_seconds({**info,'review_grace_until':900},path),0)
+
     def test_visual_repair_keeps_its_plan_after_an_audio_pickup(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)

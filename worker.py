@@ -497,7 +497,7 @@ class Run:
                 self.packet['_existing_closing']=prior['beats'][-1]['text']
         self.info=read(path/'state.json')
         self.info.setdefault('production_started',time.time())
-        self.deadline=time.monotonic()+remaining_episode_seconds(self.info)
+        self.deadline=time.monotonic()+review_budget_seconds(self.info,path)
         self.history=self.info['history']
         self.context={}
         self.script_suffix=f"-retry{self.info['script_retry']}" if self.info.get('script_retry') else ''
@@ -1998,6 +1998,14 @@ def checked_source_cut(info):
     return any((parent/f'cut{number}.mp4').is_file() and
                (parent/f'checks{number}.json').is_file() for number in (1,2))
 
+def review_budget_seconds(info,path):
+    """A completed export gets one bounded reviewer continuation after production ends."""
+    until=info.get('review_grace_until')
+    if (isinstance(until,(int,float)) and (path/'cut1.mp4').is_file() and
+            (path/'checks1.json').is_file() and not (path/'review.json').is_file()):
+        return max(0,until-time.time())
+    return remaining_episode_seconds(info)
+
 def loop():
     with (DATA/'worker.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -2034,6 +2042,10 @@ def loop():
                 info=read(path/'state.json')
                 cut=next((n for n in (2,1) if (path/f'cut{n}.mp4').is_file() and (path/f'checks{n}.json').is_file()),None)
                 if not cut and resume_checkpoint(path):
+                    continue
+                if cut==1 and not (path/'review.json').is_file() and not info.get('review_grace_until'):
+                    state(path,status='queued',stage='review',review_grace_until=time.time()+300,
+                          message='The MP4 is complete. Studio is finishing its review without rerendering.')
                     continue
                 if cut:
                     state(path,status='quality_blocked',winner=cut,message='The review reached the production limit. You can watch and download the last checked cut.')
