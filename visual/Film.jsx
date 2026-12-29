@@ -175,7 +175,7 @@ function DownloadInvitation({invitation,portrait}){
   </div>
 }
 
-export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false,continuousCharacter=false,carryPoster=null,traceEvidence=null}){
+export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false,continuousCharacter=false,carryPoster=null,priorScene=null,traceEvidence=null}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
   const poster=!!(editorial&&portrait&&scene.openingPlate);
@@ -195,6 +195,11 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const diagramHeight=detailFocus?610:portrait&&depthStyle?(flightDiagram?(scene.type==='detail'||physicalFlow?610:520):480):portrait?(diagramFocus?620:475):354;
   const resultCue=scene.diagram?.states?.at(-1)?.frame??scene.diagram?.finalCue??scene.diagram?.resultCue??
     (scene.diagram?.after||scene.diagram?.afterFlight?scene.diagram?.cue:undefined);
+  const priorStep=priorScene?.diagram?.steps?.at(-1);
+  const priorHold=priorStep&&priorScene.frames-priorStep.frame;
+  const outcomeCarry=Boolean(editorial&&portrait&&scene.type==='comparison'&&priorScene?.diagram?.type==='flow'&&
+    priorScene.diagram.setup&&priorStep?.label&&!priorStep.label.includes('←')&&priorHold>0&&priorHold<36);
+  const outcomeFrames=outcomeCarry?Math.min(30,36-priorHold):0;
   const resultEmphasis=depthStyle&&Number.isInteger(resultCue)?ease(f,resultCue,resultCue+10):0;
   const title=scene.invitation?.hook||headingAt(scene,f);
   const width=detailFocus?930:portrait?840:position?680:860;
@@ -231,6 +236,11 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial} traceEvidence={traceEvidence}/></div>}
+    {outcomeCarry&&f<outcomeFrames&&<div style={{position:'absolute',left:130,top:265,width:820,height:55,
+      boxSizing:'border-box',display:'grid',placeItems:'center',padding:'6px 18px',borderRadius:16,
+      background:'#FFFDF7',borderLeft:'10px solid #F5A77E',boxShadow:'0 8px 16px #06152155',
+      color:'#173D35',fontSize:priorStep.label.length>30?34:40,fontWeight:900,textAlign:'center',
+      opacity:1-ease(f,Math.max(0,outcomeFrames-6),outcomeFrames)}}>{priorStep.label}</div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<div>
       <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>
@@ -261,6 +271,6 @@ export function VisualFilm(props){
     const prior=settings.scenes[i-1];
     const continuousCharacter=Boolean(prior?.character&&scene.character&&prior.character.id===scene.character.id&&
       prior.character.position===scene.character.position);
-    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} depthStyle={settings.depthStyle} motionOffset={motionOffset} continuityFocus={continuityFocus} continuousCharacter={continuousCharacter} carryPoster={i===1?prior:null} traceEvidence={settings.scenes[0]?.posterClue?.kind==='contrast'?settings.scenes[0].posterClue:null}/></Sequence>;
+    return <Sequence key={i} from={from} durationInFrames={scene.frames}><VisualScene scene={scene} layers={settings.layers} mascot={settings.mascot} theme={settings.theme} editorial={settings.reelStyle==='editorial'} depthStyle={settings.depthStyle} motionOffset={motionOffset} continuityFocus={continuityFocus} continuousCharacter={continuousCharacter} carryPoster={i===1?prior:null} priorScene={prior} traceEvidence={settings.scenes[0]?.posterClue?.kind==='contrast'?settings.scenes[0].posterClue:null}/></Sequence>;
   })}</AbsoluteFill>
 }
