@@ -1346,7 +1346,10 @@ class Run:
         final_estimate=measured+(max(0,150-closing_frames)/30 if self.packet.get('visual')=='reel' and self.packet.get('discovery') else 0)
         if window and not window[0]-.1<=final_estimate<=window[1]+.1:
             self.stage('critic','Checking the requested video duration')
-            raise Block(f'The video would be {final_estimate:.1f} seconds; the brief requests {window[0]}–{window[1]} seconds. Revise the spoken story and record again. Keep its claims and give the example enough time to breathe.')
+            spoken_words=sum(len(beat['text'].split()) for beat in timed)
+            target_words=round(spoken_words+(sum(window)/2-final_estimate)*spoken_words/max(measured,1))
+            direction='Add a useful step to the example or practical test' if final_estimate<window[0] else 'Remove a secondary step'
+            raise Block(f'The video would be {final_estimate:.1f} seconds with {spoken_words} spoken words; the brief requests {window[0]}–{window[1]} seconds. At this narrator’s measured pace, aim for roughly {target_words} words total. {direction}, preserve supported claims, and do not pad the closing card.')
         c['measured']=self.agent('critic-measured',{'duration':measured,'requested_duration':window,
             'beats':summary(timed),'request':'Verify the measured script before direction. A visual cue issue should be sent to the director as a note. Only block actual script errors. Honor an explicit duration range in the brief; otherwise the target is a guideline under one minute.'})
         if c['measured']['approved'] is not True: raise Block(str(c['measured']['findings'])[:650])
