@@ -557,8 +557,8 @@ function BacktraceDiagram({diagram,evidence}){
       <rect x="549" y="183" width="161" height="125" rx="13" fill={valueIn>.5?'#F7B48D':'#DCEDE4'}/>
       {text(source,629,230,11,34,ink,145)}
     </g>
-    <path d="M239 232H268 m-10 -9 l10 9 -10 9" fill="none" stroke="#F5A77E" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity={modelIn}/>
-    <path d="M478 232H522 m-10 -9 l10 9 -10 9" fill="none" stroke="#F5A77E" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity={sourceIn}/>
+    <path d="M267 232H244 m10 -9 l-10 9 10 9" fill="none" stroke="#F5A77E" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity={modelIn}/>
+    <path d="M520 232H480 m10 -9 l-10 9 10 9" fill="none" stroke="#F5A77E" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity={sourceIn}/>
     {current&&<g><rect x="279" y="359" width="448" height="43" rx="15" fill="#173D35" stroke="#78ABA0" strokeWidth="2"/>
       <text x="503" y="388" fill="#D4EEE3" fontFamily="Nunito, Arial" fontWeight="900" fontSize="27" textAnchor="middle"
         textLength={Math.min(416,(9+current.length)*27*.55)} lengthAdjust="spacingAndGlyphs">CURRENT: {current}</text></g>}

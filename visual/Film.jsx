@@ -236,11 +236,20 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
       filter:editorial?'drop-shadow(0 3px 0 #0b2734) drop-shadow(0 15px 12px #04131b66)':'drop-shadow(0 10px 16px #08182544)'}}><Diagram diagram={scene.diagram} focus={diagramFocus} motionOffset={motionOffset} words={scene.words} editorial={editorial} traceEvidence={traceEvidence}/></div>}
-    {outcomeCarry&&f<outcomeFrames&&<div style={{position:'absolute',left:130,top:265,width:820,height:55,
-      boxSizing:'border-box',display:'grid',placeItems:'center',padding:'6px 18px',borderRadius:16,
-      background:'#FFFDF7',borderLeft:'10px solid #F5A77E',boxShadow:'0 8px 16px #06152155',
-      color:'#173D35',fontSize:priorStep.label.length>30?34:40,fontWeight:900,textAlign:'center',
-      opacity:1-ease(f,Math.max(0,outcomeFrames-6),outcomeFrames)}}>{priorStep.label}</div>}
+    {outcomeCarry&&f<outcomeFrames&&<div style={{position:'absolute',left:110,top:265,width:860,height:90,
+      boxSizing:'border-box',display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,
+      opacity:1-ease(f,Math.max(0,outcomeFrames-6),outcomeFrames)}}>
+      {priorScene.diagram.steps.slice(-2).map((step,i)=>{
+        const [heading,...valueParts]=step.label.split(':');
+        const value=valueParts.length?valueParts.join(':').trim():heading;
+        return <div key={i} style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',
+          padding:'5px 10px',borderRadius:14,background:i?'#F5A77E':'#A1DAC7',
+          boxShadow:'0 8px 16px #06152155',color:'#173D35',fontWeight:900,textAlign:'center',overflow:'hidden'}}>
+          {valueParts.length>0&&<div style={{fontSize:19,lineHeight:1.1,textTransform:'uppercase'}}>{heading}</div>}
+          <div style={{fontSize:Math.min(43,680/value.length),lineHeight:1.05}}>{value}</div>
+        </div>;
+      })}
+    </div>}
     {scene.invitation&&f>=(scene.invitation.cue??0)&&<DownloadInvitation invitation={scene.invitation} portrait={portrait}/>}
     {scene.character&&<div>
       <MascotCharacter {...scene} discovery={!!scene.discovery||continuityFocus} detailFocus={detailFocus} openingEvidence={openingEvidence} character={poster?{...scene.character,position:'left',gesture:openingEvidence?'PointRight':'Greet',cue:openingEvidence?scene.posterClue.cue:0}:scene.invitation?.simple?{...scene.character,position:'left',guide:true}:scene.character} mascot={mascot} editorial={editorial} continuousCharacter={continuousCharacter}/>
