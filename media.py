@@ -112,8 +112,11 @@ def normalized_english(text,dictionary):
     text=re.sub(r'\b(code(?: of)?|status|returns?|expects?|http) ([1-5]) ([0-9]) ([0-9])\b',r'\1 \2\3\4',text)
     return re.findall(r"[a-z0-9]+",text)
 
-def unsupported_numbers(claims, visual_ids, text):
+def unsupported_numbers(claims, visual_ids, text, brief=''):
     allowed=set().union(*(claim_numbers(c['claim']) for c in claims if c['id'] in visual_ids))
+    # A number the operator put in the original topic (often a year) is
+    # first-party context. An agent-written title cannot authorize a new value.
+    allowed.update(display_numbers(brief))
     return display_numbers(text)-allowed,allowed
 
 def closing_invitation(app,language):
@@ -157,7 +160,7 @@ def validate(story):
         display=' '.join([b['screen'],b['label'],scene.get('after_screen',''),scene.get('after_label',''),scene.get('layer_label','')])
         require(not TOKEN.search(display),'Unresolved scene placeholder')
         if any(ch.isdigit() for ch in display):
-            missing,allowed=unsupported_numbers(story['claims'],visual_ids,display)
+            missing,allowed=unsupported_numbers(story['claims'],visual_ids,display,story.get('topic',''))
             require(not missing,f'Beat {i+1} has unsupported screen numbers {sorted(missing)}. Supported values: {sorted(allowed)}')
         if b['prop'] in ('slots','one'):
             require(any('quarter' in c['claim'].lower() for c in story['claims'] if c['id'] in b['ids']),'Unverified four-to-one diagram')
