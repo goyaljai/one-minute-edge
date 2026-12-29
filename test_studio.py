@@ -11,6 +11,11 @@ class Contracts(unittest.TestCase):
         self.assertIsNone(worker.requested_duration_window('Compare 40 results across 8 hours'))
         self.assertIsNone(worker.requested_duration_window('A 75–90 second video exceeds the reel limit'))
 
+    def test_measured_shortfall_sets_a_minimum_for_the_next_script(self):
+        feedback='The video would be 42.1 seconds with 119 spoken words; the brief requests 45–50 seconds. At this narrator’s measured pace, aim for roughly 134 words total. Add a useful step to the example or practical test.'
+        self.assertEqual(worker.retry_duration_floor(feedback),130)
+        self.assertIsNone(worker.retry_duration_floor('The video is too long; remove a secondary step.'))
+
     def test_automatic_repairs_share_a_two_cut_and_active_time_budget(self):
         with patch('studio.time.time',return_value=1000):
             fresh={'status':'running','production_started':900,'episode_processing_used':120}
