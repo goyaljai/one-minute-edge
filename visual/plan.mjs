@@ -330,6 +330,7 @@ const textArtifact=z.object({
   minimumCharacters:z.number().int().min(1).max(1600).optional(),
   view:z.enum(['pair','source','result','compare']).optional(),
   revealCue:z.number().int().nonnegative().optional(),
+  compareCue:z.number().int().nonnegative().optional(),
   statusStates:z.array(z.object({frame:z.number().int().nonnegative(),text:brief.max(36)})).max(5).optional()
 }).superRefine((item,ctx)=>{
   const compact=value=>value.replace(/\s+/g,' ').trim().toLowerCase();
@@ -366,6 +367,8 @@ export const scene=z.object({
 }).superRefine((s,ctx)=>{
   if(s.artifact?.revealCue!==undefined&&s.artifact.revealCue>=s.frames)
     ctx.addIssue({code:'custom',message:'Artifact result cue outside scene'});
+  if(s.artifact?.compareCue!==undefined&&s.artifact.compareCue>=s.frames)
+    ctx.addIssue({code:'custom',message:'Artifact comparison cue outside scene'});
   if(s.artifact?.statusStates?.some((state,i,all)=>state.frame>=s.frames||i>0&&state.frame<=all[i-1].frame))
     ctx.addIssue({code:'custom',message:'Artifact status cues must increase within the scene'});
   if(s.character?.position==='center'&&s.diagram)ctx.addIssue({code:'custom',message:'Centre presenter cannot cover a diagram'});

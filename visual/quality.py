@@ -141,6 +141,9 @@ def text_artifact_findings(plan):
             if later and artifact.get('revealCue') is None:
                 findings.append({'timestamp':when,'evidence':f'Shot {index} shows the sample result at scene start although its completed diagram state is timed at local frame {later}.',
                                  'repair':f'Set artifact revealCue to the actual spoken result frame (check word cues near {later}); show processing before that cue.'})
+            if artifact.get('view')=='compare' and diagram.get('cue',0)>0 and artifact.get('compareCue') is None:
+                findings.append({'timestamp':when,'evidence':f'Shot {index} reveals its matching comparison condition before the diagram highlight cue at local frame {diagram["cue"]}.',
+                                 'repair':'Keep the full source and result visible first, then set artifact compareCue to the measured condition word.'})
         offset+=scene['frames']
     return findings
 
@@ -258,6 +261,9 @@ def inspect(folder, filename='final.mp4'):
         cues.extend([route.get('send'),route.get('replyStart'),route.get('reply')])
         cues.extend(step['frame'] for step in diagram.get('steps',[]))
         cues.extend(state['frame'] for state in diagram.get('states',[]))
+        artifact=scene.get('artifact') or {}
+        cues.extend([artifact.get('revealCue'),artifact.get('compareCue')])
+        cues.extend(state['frame'] for state in artifact.get('statusStates',[]))
         if diagram.get('setup'): cues.append(diagram['setup']['frame'])
         if 'enableCue' in diagram: cues.append(diagram['enableCue'])
         challenge=diagram.get('challenge',{})

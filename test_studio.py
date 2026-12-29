@@ -42,6 +42,11 @@ class Contracts(unittest.TestCase):
         plan['scenes'][0].pop('artifact')
         plan['scenes'][1]['artifact'].update(view='result',revealCue=35)
         self.assertEqual(text_artifact_findings(plan),[])
+        plan['scenes'][1]['artifact'].update(view='compare')
+        plan['scenes'][1]['diagram']['cue']=57
+        self.assertIn('comparison condition',text_artifact_findings(plan)[0]['evidence'])
+        plan['scenes'][1]['artifact']['compareCue']=57
+        self.assertEqual(text_artifact_findings(plan),[])
 
     def test_unstaged_core_demonstration_is_sent_back_to_director(self):
         shots=[{'prop':'phone'} for _ in range(8)]

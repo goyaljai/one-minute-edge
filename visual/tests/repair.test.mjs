@@ -18,6 +18,7 @@ test('one text source can carry a preview, process and sample result',()=>{
   assert.equal(repaired.scenes[2].artifact.id,'Article A');
   assert.equal(repaired.scenes[2].artifact.revealCue,20);
   assert.throws(()=>revise(source,[{shot:2,artifact:{...base,phase:'output',revealCue:999}}]));
+  assert.throws(()=>revise(source,[{shot:2,artifact:{...base,phase:'output',view:'compare',compareCue:999}}]));
   assert.throws(()=>revise(source,[{shot:1,artifact:{...base,phase:'processing',statusStates:[
     {frame:20,text:'Processing'},{frame:10,text:'Sending'}]}}]));
   assert.throws(()=>revise(source,[{shot:0,artifact:{...base,phase:'preview',sourceText:'Too short'}}]));

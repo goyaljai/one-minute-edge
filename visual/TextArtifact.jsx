@@ -23,7 +23,8 @@ export function TextArtifact({artifact}){
   const working=phase==='processing';
   const state=(artifact.statusStates||[]).filter(item=>item.frame<=frame).at(-1);
   const status=state?.text||(working?'Summarizing locally':phase==='input'?'Saved article':'Waiting for local result');
-  const show=interpolate(frame,[0,10],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  // A scene cut should never expose an empty stage while the sentence starts.
+  const show=preview?interpolate(frame,[0,10],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}):1;
   const pulse=.5+.5*Math.sin(frame*.15);
   const sourceLines=lines(artifact.excerpt,26);
   const outputLines=lines(artifact.outputText,19);
@@ -35,11 +36,14 @@ export function TextArtifact({artifact}){
   if(view!=='pair'&&!preview){
     const sourceClose=lines(artifact.excerpt,23);
     const outputClose=lines(artifact.outputText,26);
+    const sourceCompare=lines(artifact.excerpt,35);
+    const outputCompare=lines(artifact.outputText,35);
     const sourceSize=sourceClose.length>5?38:52;
     const sourceStep=sourceClose.length>5?42:60;
     const outputSize=outputClose.length>4?39:52;
     const outputStep=outputClose.length>4?46:60;
     const compare=view==='compare'&&result;
+    const conditionVisible=artifact.compareCue===undefined||frame>=artifact.compareCue;
     const resultClose=view==='result'&&result;
     return <svg viewBox="0 0 900 500" width="100%" height="100%" aria-label={`${artifact.id} ${result?'sample result':'saved source'}`}>
       <defs>
@@ -50,10 +54,16 @@ export function TextArtifact({artifact}){
         {compare?<>
           <rect x="24" y="22" width="852" height="206" rx="25" fill="url(#artifact-wide-paper)"/>
           <text x="62" y="69" fill="#29685C" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SOURCE · {artifact.id.toUpperCase()}</text>
-          <text x="62" y="151" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.excerpt}</text>
-          <rect x="24" y="251" width="852" height="207" rx="25" fill="#F5A77E"/>
+          {conditionVisible?<text x="62" y="151" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.excerpt}</text>
+            :<text x="62" y="125" fill="#173D35" fontSize="38" fontWeight="900" fontFamily="Nunito, Arial">
+              {sourceCompare.map((row,i)=><tspan key={i} x="62" y={125+i*43}>{row}</tspan>)}
+            </text>}
+          <rect x="24" y="251" width="852" height="207" rx="25" fill={conditionVisible?'#F5A77E':'#E1EDE5'}/>
           <text x="62" y="298" fill="#173D35" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
-          <text x="62" y="380" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.outputText}</text>
+          {conditionVisible?<text x="62" y="380" fill="#173D35" fontSize="52" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight||artifact.outputText}</text>
+            :<text x="62" y="354" fill="#173D35" fontSize="38" fontWeight="900" fontFamily="Nunito, Arial">
+              {outputCompare.map((row,i)=><tspan key={i} x="62" y={354+i*43}>{row}</tspan>)}
+            </text>}
         </>:resultClose?<>
           <rect x="34" y="17" width="832" height="445" rx="34" fill="#14363D" stroke="#79A39B" strokeWidth="5"/>
           <rect x="63" y="82" width="774" height="324" rx="24" fill="#FFF8ED"/>
