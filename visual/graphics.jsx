@@ -238,6 +238,8 @@ function EndpointName({name,x}){
 
 function Transmission({route,frame}){
   const {visible:sending,returning,progress:travel,lost}=transmissionAt(route,frame);
+  // An unstarted route must not imply that a conditional branch was chosen.
+  if(!sending)return null;
   const location=returning?488-(route.lost?111:216)*travel:272+216*travel;
   return <g>
     <rect x="46" y="15" width="46" height="76" rx="10" fill={ink}/>

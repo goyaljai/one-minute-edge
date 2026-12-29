@@ -54,12 +54,14 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
   // A scene cut should never expose an empty stage while the sentence starts.
   const show=preview?interpolate(frame,[0,10],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}):1;
   const pulse=.5+.5*Math.sin(frame*.15);
-  const sourceLines=lines(artifact.excerpt,26);
-  const outputLines=lines(artifact.outputText,19);
-  const sourceSize=sourceLines.length>5?23:27;
-  const sourceStep=sourceLines.length>5?30:38;
-  const outputSize=outputLines.length>6?21:25;
-  const outputStep=outputLines.length>6?25:35;
+  const sourceLines=lines(artifact.excerpt,18);
+  const outputLines=lines(artifact.outputText,15);
+  const fit=(rows,width,maximum,height)=>Math.min(maximum,
+    width/(.56*Math.max(...rows.map(row=>row.length))),height/(rows.length*1.15));
+  const sourceSize=fit(sourceLines,320,34,175);
+  const sourceStep=sourceSize*1.24;
+  const outputSize=fit(outputLines,290,38,150);
+  const outputStep=outputSize*1.18;
   const view=artifact.view||'pair';
   if(view!=='pair'&&!preview){
     const sourceClose=lines(artifact.excerpt,23);
@@ -187,13 +189,16 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
       <rect x="502" y="21" width="380" height="433" rx="31" fill="url(#artifact-phone)" stroke="#799C9A" strokeWidth="5"/>
       <rect x="523" y="54" width="338" height="372" rx="19" fill={showingOutput?'#FFF8ED':'#173741'}/>
       <rect x="633" y="31" width="116" height="7" rx="4" fill="#8AACAA"/>
-      <text x="551" y="100" fill={showingOutput?'#29685C':'#B5D8CE'} fontSize={showingOutput?Math.min(18,290/(.62*(artifact.id.length+9))):19} fontWeight="900" fontFamily="Nunito, Arial">
-        {possible?'POSSIBLE REPLY':result?`RESULT · ${artifact.id.toUpperCase()}`:working?status.toUpperCase():'OFFLINE SUMMARY?'}
+      <text x="551" y="100" fill={showingOutput?'#29685C':'#B5D8CE'} fontSize={showingOutput?Math.min(24,290/(.62*(artifact.id.length+9))):19} fontWeight="900" fontFamily="Nunito, Arial">
+        {possible?artifact.id.toUpperCase():result?`RESULT · ${artifact.id.toUpperCase()}`:working?status.toUpperCase():'OFFLINE SUMMARY?'}
       </text>
       {showingOutput?<>
         <rect x="542" y="124" width="300" height="244" rx="17" fill="#F5A77E"/>
-        <text x="560" y="166" fill="#173D35" fontSize={outputSize} fontWeight="900" fontFamily="Nunito, Arial">
-          {outputLines.map((row,i)=><tspan key={i} x="560" y={166+i*outputStep}>{row}</tspan>)}
+        <text x="560" y="156" fill="#173D35" fontSize="22" fontWeight="900" fontFamily="Nunito, Arial">
+          {possible?'POSSIBLE REPLY':'SAMPLE OUTPUT'}
+        </text>
+        <text x="560" y="228" fill="#173D35" fontSize={outputSize} fontWeight="900" fontFamily="Nunito, Arial">
+          {outputLines.map((row,i)=><tspan key={i} x="560" y={228+(i-(outputLines.length-1)/2)*outputStep}>{row}</tspan>)}
         </text>
         {artifact.highlight&&<path d="M560 330H826" stroke="#173D35" strokeWidth="4" opacity=".55"/>}
       </>:<>
@@ -206,7 +211,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
         <circle cx="690" cy="270" r="5" fill="#F5A77E" opacity={working?1-pulse:.4}/>
         <circle cx="740" cy="270" r="5" fill="#F5A77E" opacity={working?pulse:.4}/>
       </>}
-      <text x="692" y="405" textAnchor="middle" fill={showingOutput?'#526D63':'#A5C8C1'} fontSize="20" fontWeight="800" fontFamily="Nunito, Arial">
+      <text x="692" y="405" textAnchor="middle" fill={showingOutput?'#526D63':'#A5C8C1'} fontSize="22" fontWeight="800" fontFamily="Nunito, Arial">
         {possible?'Illustrative · not observed':result?'Illustrative output':'Same saved input'}
       </text>
     </g>
