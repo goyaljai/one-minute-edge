@@ -1821,6 +1821,20 @@ class Portal(unittest.TestCase):
         studio.state(child,episode_processing_used=3000,auto_repair_count=3)
         self.assertEqual(self.client.post(url,headers=self.h).json['id'],child.name)
         self.assertEqual(studio.read(child/'state.json')['episode_processing_used'],0)
+    def test_silent_third_cut_can_start_one_bounded_story_remake(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'An offline summary test','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',stage='review',winner=3)
+        review={'approved':False,'findings':[{'evidence':'The sample is too small on a phone.',
+            'repair':'Show the result as a readable close-up.'}]}
+        self.assertTrue(worker.recover_silent_after_review(path,review))
+        info=studio.read(path/'state.json')
+        child=studio.RUNS/info['remake']
+        self.assertEqual(studio.read(child/'packet.json')['topic'],'An offline summary test')
+        self.assertIn('readable close-up',studio.read(child/'packet.json')['review_notes'])
+        self.assertEqual(studio.read(child/'state.json')['auto_repair_count'],1)
+        self.assertFalse(worker.recover_silent_after_review(path,review))
     def test_english_is_default_even_when_rohit_is_installed(self):
         self.client.set_cookie('studio','test-token')
         studio.write(self.data/'parler-status.json',{'status':'ready'})

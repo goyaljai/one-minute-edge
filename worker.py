@@ -1626,6 +1626,10 @@ class Run:
                     write(p/'silent-visual-repair-error.json',{'error':str(error)[:500]})
             state(p,status='quality_blocked',stage='review',winner=version,
                   message='Silent draft available. Visual review found an issue; audio has not been reviewed.')
+            if version==3 and review.get('findings'):
+                try: recover_silent_after_review(p,review)
+                except Exception as error:
+                    write(p/'silent-remake-error.json',{'error':str(error)[:500]})
             return
 
     def export_silent(self):
@@ -2604,6 +2608,23 @@ def recover_before_render(path,notes):
         if (path/'cut1.mp4').exists(): return
         if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: return
         queue_remake(path,info,notes,automatic=True)
+
+def recover_silent_after_review(path,review):
+    """One bounded story remake when visual-only repairs could not fix the draft."""
+    findings=review.get('findings') or []
+    notes=' '.join(' '.join(str(item.get(key,'')) for key in ('evidence','repair'))
+                   for item in findings if isinstance(item,dict)).strip()[:1100]
+    if not notes:return False
+    with locked():
+        info=read(path/'state.json')
+        if (not info.get('silent') or info.get('status')!='quality_blocked' or
+                info.get('winner')!=3 or info.get('remake') or
+                not automatic_budget_available(info)):
+            return False
+        if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT:
+            return False
+        result,code=queue_remake(path,info,notes,automatic=True)
+        return code==201 and result.get('source')==path.name
 
 def recover_blocked_opening(path):
     """Retry one rejected opening with its newest notes, without a stale agent cache."""
