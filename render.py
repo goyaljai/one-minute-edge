@@ -77,7 +77,10 @@ def scene_timing(beat):
         if key+'_at' in scene:
             value=scene[key+'_at']
             require(type(value) in (float,int) and 0<=value<1,'Visual cue outside shot')
-    if 'pulse_words' in scene:
+    if scene.get('control_disabled'):
+        scene.pop('pulse_words',None)
+        scene.pop('pulse_at',None)
+    elif 'pulse_words' in scene:
         indices=scene['pulse_words']
         require(isinstance(indices,list) and 1<=len(indices)<=3,'Invalid pulse cues')
         scene['pulse_at']=[position(i) for i in indices]
@@ -94,7 +97,7 @@ def scene_timing(beat):
             require(type(word)==int and word>previous,'Timed card words must be ascending')
             position(word)
             previous=word
-    if 'control' in scene:
+    if 'control' in scene and not scene.get('control_disabled'):
         require(scene.get('mode')=='cards' and 'pulse_at' in scene and 'change_at' in scene,'Missing interactive cues')
         require(len(scene['rows'])==2 and len(scene.get('rows_after',scene['rows']))==2,'Expected two states')
         require(scene.get('rows_after')!=scene['rows'] or scene.get('after_screen') or len(scene['pulse_at'])>1,'Action must change the result')
@@ -266,9 +269,9 @@ def scene_graphic(b,progress,index,second):
             d.line((cx,cy,cx+size*.25*math.sin(angle),cy-size*.25*math.cos(angle)),fill=GOLD,width=5)
     if mode=='cards':
         rows=scene['rows']
-        if 'control' in scene:
+        if 'control' in scene and not scene.get('control_disabled'):
             return interaction_board(b,progress)
-        if 'rows_after' in scene and progress>=scene['change_at']:
+        if 'rows_after' in scene and not scene.get('control_disabled') and progress>=scene['change_at']:
             rows=scene['rows_after']
         icon=scene.get('icon')
         if icon:

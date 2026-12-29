@@ -1199,6 +1199,17 @@ class Contracts(unittest.TestCase):
         self.assertNotEqual(frames[0].getpixel((40,197)),frames[3].getpixel((40,197)))
         self.assertTrue({30,34,60,64,90}<=set(render.review_frames(beat)))
 
+    def test_disabled_control_renders_without_a_spoken_tap(self):
+        beat={'prop':'phone','start_frame':0,'end_frame':90,'label':'Result',
+              'words':[{'start':.3,'end':.5}],
+              'scene':{'mode':'cards','control':'Retry','control_disabled':True,
+                       'rows':['Request','Waiting']}}
+        beat['scene']=render.scene_timing(beat)
+        self.assertNotIn('pulse_at',beat['scene'])
+        self.assertTrue(render.review_frames(beat))
+        frame=render.scene_graphic(beat,.5,0,False)
+        self.assertEqual(frame.size,(280,440))
+
     def test_animated_stack_and_reply_cues(self):
         stack={'prop':'stack','label':'Frozen base'}
         before=render.scene_graphic(stack,.15,0,False)
