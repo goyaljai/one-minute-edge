@@ -1876,6 +1876,30 @@ class Portal(unittest.TestCase):
         self.assertIn('Only a two-label flow',notes)
         self.assertNotIn('file://',notes)
         self.assertFalse(worker.recover_silent_after_review(path,review,repair_error='same error'))
+    def test_silent_render_hands_unrepairable_first_cut_to_story_recovery(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Trace an offline request','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.write(path/'story.json',{'claims':[],'beats':[{'text':'Why did this request stall?'}]})
+        studio.write(path/'storyboard.json',[{'text':'Why did this request stall?'}])
+        studio.write(path/'plan.json',{'scenes':[{'title':'Why did this request stall?'}]})
+        studio.write(path/'visual-ready.json',{'approved':'automatic'})
+        studio.write(path/'checks1.json',{'duration':5})
+        (path/'cut1.mp4').write_bytes(b'checked cut')
+        studio.state(path,status='running',stage='review')
+        review={'approved':False,'findings':[{'evidence':'The action has no visible result.',
+            'repair':'Use a supported scene with a timed result.'}]}
+        with patch('silent_video.recording_guide',return_value='Read the captions.'), \
+             patch.object(worker.Run,'agent',return_value=review), \
+             patch.object(worker.Run,'revise_visual_plan',side_effect=worker.Block(
+                 'Only a two-label flow without timed steps can become a comparison')):
+            worker.Run(path).render_silent()
+        info=studio.read(path/'state.json')
+        self.assertFalse((path/'visual-review1-error.json').exists(),
+                         (path/'visual-review1-error.json').read_text() if (path/'visual-review1-error.json').exists() else '')
+        self.assertEqual(info['winner'],1)
+        self.assertIn('remake',info)
+        self.assertEqual(studio.read(studio.RUNS/info['remake']/'state.json')['status'],'queued')
     def test_silent_story_remake_does_not_start_without_render_budget(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'An offline summary test','visual':'reel'},headers=self.h)
