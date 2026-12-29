@@ -330,6 +330,8 @@ def inspect(folder, filename='final.mp4', silent=False):
         samples.extend(start+min(duration-1,int(duration*f)) for f in (0,.32,.66,.95))
         diagram=scene.get('diagram',{})
         cues=[scene.get('titleCue'),scene.get('finalTitleCue'),diagram.get('beforeCue'),diagram.get('labelCue'),diagram.get('cue'),diagram.get('finalCue'),diagram.get('resultCue'),*diagram.get('presses',[])]
+        teaching=diagram.get('teaching',{})
+        cues.extend(teaching.get(key) for key in ('action','send','result','reveal'))
         route=diagram.get('route',{})
         cues.append(scene.get('invitation',{}).get('cue'))
         cues.extend([route.get('send'),route.get('replyStart'),route.get('reply')])

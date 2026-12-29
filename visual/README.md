@@ -8,6 +8,20 @@ The reusable `device` surface has a large single-phone view (`layout: "stack"`) 
 
 The deployed Studio policy enables portrait Reels and Blender Bit for new episodes. The API still accepts older scene configurations and `visual` values of `editorial` (1280 × 720) or `reel` (1080 × 1920). Both use the same Remotion composition, 30 fps and one rendering worker. Build with `node subtitles/build.mjs visual-bundle` from the repository root.
 
+## Dedicated teaching visuals
+
+Three reusable SVG compositions add a visible mechanism to the existing renderer:
+
+- `request-path`: a packet travels through an intermediate node or visibly bypasses it. The result is shown only at the supplied result cue. Existing action buttons retain their press, enable and spent states.
+- `performance-trace`: one to four spans use a shared time axis. The largest span is emphasized; widths are calculated from supplied values, not decorative estimates.
+- `confusion-matrix`: actual classes form rows and predictions form columns. Supplied counts determine accuracy and positive recall; absent actual positives produce `N/A` recall.
+
+The director sets `scene.teaching`; the repair agent sets `teaching` on a shot patch. See [the shared agent contract](../prompts/teaching-visuals.txt) and [schema](teaching.mjs). Word-suffixed cues map to the existing narration timeline; silent captions retain their **estimated** timing designation. Frame cues remain supported. New visuals never replace the cover or invitation and cannot coexist with a text artifact in the same display lane. Old scene configurations remain valid.
+
+`TeachingVisual.jsx` renders filled SVG surfaces, bevels, depth shadows, readable Nunito labels and deterministic frame-driven motion. No extra engine or dependency is required. Example quantities default to **Illustrative example**. `basis: "sourced"` is reserved for values supported by the existing claim ledger; the flag itself is not evidence. Use the director and critic to check the source.
+
+Regression checks: `node --test visual/tests/*.test.mjs subtitles/test.mjs` and `.venv/bin/python -m unittest test_studio test_silent_video`. Render verification must use a freshly built bundle, followed by `visual.quality.inspect` on the actual MP4. Inspection includes frames at teaching action and result cues.
+
 ## From storyboard to delivery
 
 - `plan.mjs` validates the scene, character, diagram, timing and frame size. It selects a setting from the spoken topic and the scene's purpose. It carries the storyboard's word boundaries into scene-local time. Controls, row updates and motor changes use the actual cue indices.

@@ -1398,6 +1398,18 @@ class Contracts(unittest.TestCase):
         self.assertEqual(after['scene']['change_word'],2)
         self.assertEqual(after['scene']['pulse_words'],[2])
         self.assertEqual(before['scene']['change_word'],3)
+    def test_pickup_rebinds_teaching_without_inventing_missing_cues(self):
+        original={'prop':'phone','scene':{'teaching':{'kind':'request-path','sendWord':1,'resultWord':3}},
+                  'words':[{'text':w} for w in 'Now send then receive'.split()]}
+        revised={'prop':'phone','words':[{'text':w} for w in 'Send then receive'.split()]}
+        worker.preserve_scene(original,revised)
+        self.assertEqual(revised['scene']['teaching']['sendWord'],0)
+        self.assertEqual(revised['scene']['teaching']['resultWord'],2)
+        missing={'prop':'phone','words':[{'text':'Wait'}]}
+        worker.preserve_scene(original,missing)
+        self.assertNotIn('teaching',missing['scene'])
+        self.assertEqual(original['scene']['teaching']['sendWord'],1)
+
     def test_pickup_preserves_the_measured_interaction(self):
         original={'prop':'phone','scene':{'mode':'cards','control':'Run','pulse_words':[1],
             'change_word':3,'title_word':3,'route':{'from':'App','to':'Server','send_word':1,'reply_word':3}},

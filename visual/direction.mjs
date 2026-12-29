@@ -10,6 +10,7 @@ const first=(...values)=>values.find(Number.isInteger)??null;
 
 export function sceneDirection(scene){
   const d=scene.diagram??{},a=scene.artifact;
+  if(d.teaching){const t=d.teaching,action=t.action??t.reveal??null,result=t.result??t.reveal??null;return {action,result,events:[...new Set([action,t.send,result].filter(Number.isInteger))],hold:result===null?null:scene.frames-result};}
   const action=first(d.route?.send,d.presses?.[0],d.actionCue,d.steps?.[0]?.frame,d.cue);
   const result=a?.phase==='output'?first(a.compareCue,a.revealCue,0):
     first(d.route?.reply,d.finalCue,d.resultCue,d.levelCue,

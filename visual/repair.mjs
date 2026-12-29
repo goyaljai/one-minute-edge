@@ -1,6 +1,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {plan,normalizeWorksheets,pacePosterClue,holdPreviewOutcome,stageConceptCloseup} from './plan.mjs';
+import {prepareTeaching} from './teaching.mjs';
 import {directV2} from './direction.mjs';
 
 export function revise(original, repairs) {
@@ -11,7 +12,7 @@ export function revise(original, repairs) {
     const scene=revised.scenes[fix.shot];
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
-    const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
+    const allowed=['teaching','shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
     allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents','relation');
     allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates','artifact','connected','layout','surfaceAfter','surfaceWord');
@@ -81,6 +82,21 @@ export function revise(original, repairs) {
     if(fix.titleWord!==undefined)scene.titleCue=at(fix.titleWord);
     if(fix.finalTitle)scene.finalTitle=fix.finalTitle;
     if(fix.finalTitleWord!==undefined)scene.finalTitleCue=at(fix.finalTitleWord);
+    if(fix.teaching!==undefined){
+      const previous=scene.diagram??{};
+      scene.diagram={type:'network',labels:[],teaching:prepareTeaching(fix.teaching,at)};
+      for(const key of ['control','presses','controlDisabled','disableAfterLastPress','enableCue'])if(previous[key]!==undefined)scene.diagram[key]=previous[key];
+      const compatible=['shot','teaching','title','titleWord','finalTitle','finalTitleWord','environment','openingFocus','control','pulseWords','controlDisabled','disableAfterLastPress','enableWord'];
+      if(Object.keys(fix).some(key=>!compatible.includes(key)))throw Error('Teaching repair cannot also edit a replaced diagram or artifact');
+      for(const key of ['control','controlDisabled','disableAfterLastPress'])if(fix[key]!==undefined)scene.diagram[key]=fix[key];
+      if(fix.enableWord!==undefined)scene.diagram.enableCue=at(fix.enableWord);
+      if(fix.pulseWords!==undefined){
+        if(!Array.isArray(fix.pulseWords))throw Error('Press words must be an array');
+        scene.diagram.presses=fix.pulseWords.map(at);
+      }
+      delete scene.artifact;
+      continue;
+    }
     const diagram=scene.diagram;
     if(fix.layout!==undefined){
       if(diagram?.type!=='comparison'||!['pair','stack'].includes(fix.layout))

@@ -1,4 +1,5 @@
 import React from 'react';
+import {TeachingVisual} from './TeachingVisual';
 import {useCurrentFrame,useVideoConfig,interpolate,staticFile} from 'remotion';
 import {transmissionAt,routeScope,comparisonViewAt,comparisonFallbackAccent,incompleteComparisonLabel,comparisonLines,comparisonTooDense,deviceDisplayRow,measurementRows,rollMotion,controlIsDisabled,processRowsAt} from './plan.mjs';
 
@@ -902,6 +903,7 @@ function ProcessDiagram({steps,surface,accents,purpose,setup,relation,connected=
 
 export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,traceEvidence=null,v2=false}){
   const f=useCurrentFrame();
+  if(diagram.teaching)return <TeachingVisual visual={diagram.teaching} control={diagram.control} presses={diagram.presses} controlDisabled={diagram.controlDisabled} enableCue={diagram.enableCue} disableAfterLastPress={diagram.disableAfterLastPress}/>;
   if(diagram.flight)return <FlightDiagram diagram={diagram} focus={focus} motionOffset={motionOffset} words={words} v2={v2}/>;
   if(diagram.subjectFlight==='coast'&&diagram.type==='flow'&&diagram.steps)
     return <PhysicalFlightProcess diagram={diagram} motionOffset={motionOffset}/>;

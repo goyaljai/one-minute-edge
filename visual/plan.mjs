@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {teachingVisual,prepareTeaching,teachingCues} from './teaching.mjs';
 
 export const environments = {
   studio: {name: 'Editorial studio', tags: ['introduction','teaching','home','mobile','design','question'], reason: 'A quiet wall leaves space for the opening question.'},
@@ -318,6 +319,7 @@ const flight=z.enum(['assembly','spin','slow','balanced','gust','tilt','controll
 const diagram = z.object({
   type:z.enum(['rotors','balance','lift','flow','comparison','chart','code','equation','timeline','network','transformer']),
   labels:z.array(brief).max(6).default([]),
+  teaching:teachingVisual.optional(),
   before:z.array(brief).max(6).optional(),
   beforeCue:z.number().int().positive().optional(),
   after:z.array(brief).max(6).optional(),
@@ -406,6 +408,9 @@ export const scene=z.object({
     words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive(),literal:z.boolean().optional()})).min(1)})).optional(),
   words:z.array(z.object({text:z.string(),start:z.number().nonnegative(),end:z.number().positive()})).default([])
 }).superRefine((s,ctx)=>{
+  if(s.diagram?.teaching&&s.diagram.teaching.kind!=='request-path'&&s.diagram.control)ctx.addIssue({code:'custom',message:'Only a request path supports a teaching action button'});
+  if(s.diagram?.teaching&&(s.artifact||s.openingPlate||s.invitation))ctx.addIssue({code:'custom',message:'Teaching visual cannot overlap an artifact, cover or invitation'});
+  if(s.diagram?.teaching&&teachingCues(s.diagram.teaching).some(f=>f>=s.frames))ctx.addIssue({code:'custom',message:'Teaching cue outside scene'});
   if(s.artifact?.revealCue!==undefined&&s.artifact.revealCue>=s.frames)
     ctx.addIssue({code:'custom',message:'Artifact result cue outside scene'});
   if(s.artifact?.compareCue!==undefined&&s.artifact.compareCue>=s.frames)
@@ -986,6 +991,7 @@ export function fromStoryboard(beats,title){
     const heading=i===0&&title?.trim()&&title.length<=86?title:b.screen;
     return {type,environment,reason:environments[environment].reason,camera:actor?'locked':'push',
       title:heading,afterTitle:b.scene?.after_screen,titleCue:cue(b.scene?.title_word??b.scene?.switch_word??b.scene?.change_word),frames,character,diagram,
+      ...(b.scene?.teaching?{diagram:{type:'network',labels:[],teaching:prepareTeaching(b.scene.teaching,cue),control:diagram?.control,presses:diagram?.presses,controlDisabled:diagram?.controlDisabled,enableCue:diagram?.enableCue,disableAfterLastPress:diagram?.disableAfterLastPress}}:{}),
       artifact:b.scene?.artifact,
       invitation:type==='conclusion'&&position==='center'?b.invitation:undefined,
       wordHighlights:b.timing_quality!=='estimated',

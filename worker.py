@@ -408,7 +408,7 @@ def repetitive_silent_shots(shots):
     if len(interior)<3:return []
     def staged(shot):
         scene=shot.get('scene') or {}
-        if scene.get('artifact') or scene.get('flight') or scene.get('route'):return True
+        if scene.get('teaching') or scene.get('artifact') or scene.get('flight') or scene.get('route'):return True
         # Timed label swaps on a document, terminal or verification panel
         # still look like the same card. They need an actual evidence action.
         if scene.get('surface') in ('document','console','diagnostic'):
@@ -561,6 +561,14 @@ def preserve_scene(original, beat):
             scene['route']={**route,**{key:indices[route[key]] for key in cues}}
         else:
             scene.pop('route')
+    if scene.get('teaching'):
+        teaching=scene['teaching']
+        cues=[key for key in ('actionWord','sendWord','resultWord','revealWord') if key in teaching]
+        # Frame cues cannot safely survive changed speech. Let the director replan.
+        if not cues or any(key in teaching for key in ('action','send','result','reveal')) or not all(teaching[key] in indices for key in cues):
+            scene.pop('teaching')
+        else:
+            scene['teaching']={**teaching,**{key:indices[teaching[key]] for key in cues}}
     for key in ('text','speech','screen','label','start_frame','end_frame'):
         if key in beat: scene[key]=beat[key]
     beat['scene']=scene
@@ -653,6 +661,8 @@ def role_prompt(role,packet,extra):
     if packet.get('language')=='english' and core=='writer':
         prompt+='\nMake the opening concrete enough to follow with sound off. Invite the viewer to notice one action, learn one useful skill, or recognize a meaningful situation. Let the picture establish the subject immediately. Leave a breath for the viewer to notice the clue before explaining it. Use conversational US wording, contractions and short subtitle-friendly clauses. Start around 105–115 spoken words including the invitation, but allow a longer complete explanation when it needs the time. Keep explanatory beats concise. Cut repeated setup rather than speeding the voice.'
         prompt+='\nIf the brief asks to show a result before explaining it, plan the next beat too. When the next beat tests the original unresolved state, either narrate a clearly marked preview and replay back to that state, or keep the result for its causal reveal and make the opening a visible mystery. Never silently resolve a condition and then pretend it is still unresolved.'
+    if core in ('director','artist','editor'):
+        prompt+='\n'+(PROMPTS/'teaching-visuals.txt').read_text()
     if core=='writer' and opening_plate_enabled(packet):
         prompt+='\nThe first beat renders as a cover opening with Bit, a subject-relevant environment and a large story artifact. It shows no subtitle box or educational diagram. Make that beat a complete, specific question that names the topic or viewer goal, at most nine spoken words. Preserve the original audience-facing promise; use the concrete demonstration to answer it rather than substituting the demonstration as the whole topic. The spoken first question and visible headline must promise the same subject and audience. If the brief asks whether a group is ready for a shift, ask about that group and shift first; name the specific feature or failure in beat two. If the brief explicitly names a subject, setting or audience, retain that scope in the visible title while focusing on one teachable mechanism. If the full scope is too broad, make the limited mechanism clear rather than presenting a generic substitute. If the brief contains a concrete contradiction or decision, put that tension in the question or in the first immediately following spoken line, inside five seconds. Avoid broad category questions that delay the actual surprise. Show a large, subject-relevant artifact or a legible evidence contrast in the opening prop while the question is spoken. Beat two can explain it after a short pause. Do not put unique evidence only in the hidden first-beat diagram or use tiny labels beside a blank object.'
         if packet.get('language')=='hinglish':
