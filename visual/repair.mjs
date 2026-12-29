@@ -11,7 +11,7 @@ export function revise(original, repairs) {
     if(!Number.isInteger(fix.shot)||!scene||seen.has(fix.shot)) throw Error('Invalid repair target');
     seen.add(fix.shot);
     const allowed=['shot','title','afterTitle','titleWord','labels','after','final','finalWord','accents','afterAccents','finalAccents','identifiers','afterIdentifiers','finalIdentifiers','changeWord','environment','route','stepLabels','controlDisabled'];
-    allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents');
+    allowed.push('finalTitle','finalTitleWord','stepWords','stepReplaces','openingFocus','surface','invitation','before','beforeWord','sideBySide','branch','stepAccents','relation');
     allowed.push('flight','afterFlight','switchWord','switchAfterWord','levelDelayFrames','pauseFrames','labelWord','actionWord','lowSide','challenge','diagonalWord','levelWord','levelAfterWord','reference');
     allowed.push('enableWord','beforeAccents','disableAfterLastPress','control','pulseWords','posterClue','clueWord','posterObject','cardStates');
     const unknown=Object.keys(fix).filter(key=>!allowed.includes(key));
@@ -184,6 +184,13 @@ export function revise(original, repairs) {
     if(fix.branch!==undefined){
       if(typeof fix.branch!=='boolean'||diagram?.steps?.length!==3)throw Error('A decision needs three timed steps');
       diagram.branch=fix.branch;
+    }
+    if(fix.relation!==undefined){
+      if(fix.relation!==null&&fix.relation!=='contrast')throw Error('Unknown relationship between observations');
+      if(diagram?.type!=='flow'||diagram.steps?.length!==2||diagram.branch)
+        throw Error('A contrast needs exactly two timed observations');
+      if(fix.relation===null)delete diagram.relation;
+      else diagram.relation=fix.relation;
     }
     if(fix.stepAccents!==undefined){
       if(!diagram?.branch||fix.accents||!Array.isArray(fix.stepAccents)||fix.stepAccents.length!==3||fix.stepAccents[0]!=='neutral')

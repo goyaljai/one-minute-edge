@@ -565,7 +565,7 @@ function BacktraceDiagram({diagram,evidence}){
   </svg>;
 }
 
-function ProcessDiagram({steps,surface,accents,purpose,setup}){
+function ProcessDiagram({steps,surface,accents,purpose,setup,relation}){
   const frame=useCurrentFrame();
   if(frame<steps[0].frame&&!(setup&&frame>=setup.frame))return null;
   const worksheet=purpose==='worksheet'||steps.every(step=>step.label.includes('?'));
@@ -671,12 +671,17 @@ function ProcessDiagram({steps,surface,accents,purpose,setup}){
       const current=i===visible.length-1;
       const progress=ease(frame,cue,cue+8);
       return <g key={i}>
-        {i>0&&<path d={'M380 '+(y-gap+42)+' v'+(gap-88)+' m-10 -10 l10 10 10 -10'}
-          stroke={worksheet?ink:green} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>}
-        <rect x="84" y={y-42} width="592" height="84" rx="22" fill={stepFill(i,current?'#F5A77E':surfaces.mint)}/>
+        {i>0&&(relation==='contrast'?<g>
+          <circle cx="380" cy={y-gap/2} r="28" fill="#173D35"/>
+          <text x="380" y={y-gap/2+15} fill="#F5A77E" fontFamily="Nunito, Arial" fontSize="49"
+            fontWeight="900" textAnchor="middle">≠</text>
+        </g>:<path d={'M380 '+(y-gap+42)+' v'+(gap-88)+' m-10 -10 l10 10 10 -10'}
+          stroke={worksheet?ink:green} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>)}
+        <rect x="84" y={y-42} width="592" height="84" rx="22"
+          fill={relation==='contrast'?(i?'#F5A77E':surfaces.mint):stepFill(i,current?'#F5A77E':surfaces.mint)}/>
         <g transform={'translate(0 '+(1-progress)*6+')'}>
           <circle cx="132" cy={y} r="24" fill={stepMarker(i,current?ink:green)}/>
-          <text {...label} x="132" y={y+10} fill={paper}>{i+1}</text>
+          <text {...label} x="132" y={y+10} fill={paper}>{relation==='contrast'?(i?'B':'A'):i+1}</text>
           <ProcessStepLabel name={name} y={y} frame={frame} cue={cue}/>
         </g>
       </g>;
@@ -701,7 +706,9 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,t
       /\b(?:trace back|backtrace|backward trace)\b/i.test(diagram.setup?.label||'')&&
       diagram.steps.some(step=>step.label.includes('←')))
     return <BacktraceDiagram diagram={diagram} evidence={traceEvidence}/>;
-  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps} surface={diagram.surface} accents={diagram.accents} purpose={diagram.purpose} setup={diagram.setup}/>;
+  if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}
+    surface={diagram.relation==='contrast'?undefined:diagram.surface} accents={diagram.accents}
+    purpose={diagram.purpose} setup={diagram.setup} relation={diagram.relation}/>;
   if(diagram.type==='flow'&&diagram.labels.length===2)return <ProcessDiagram
     steps={diagram.labels.map(name=>({label:name,frame:0}))} accents={diagram.accents}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial}/>;

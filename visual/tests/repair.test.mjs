@@ -50,3 +50,15 @@ test('one repair can turn an untimed pair into a timed decision',()=>{
   assert.deepEqual(diagram.steps.map(step=>step.label),['Feature ready?','Yes. Use it','No. Download first']);
   assert.deepEqual(diagram.steps.map(step=>step.frame),input.scenes[1].words.slice(0,3).map(word=>Math.round(word.start*30)));
 });
+
+test('a disagreement can be marked as contrast without changing spoken cues',()=>{
+  const input=JSON.parse(readFileSync(new URL('../presets/drone-plan.json',import.meta.url)));
+  const scene=input.scenes[1];
+  scene.diagram={type:'flow',labels:['Reference','Observed'],
+    setup:{label:'Compare both',frame:5},
+    steps:[{label:'Reference',frame:36},{label:'Observed',frame:92}]};
+  const result=revise(input,[{shot:1,relation:'contrast'}]);
+  assert.equal(result.scenes[1].diagram.relation,'contrast');
+  assert.deepEqual(result.scenes[1].diagram.steps,scene.diagram.steps);
+  assert.throws(()=>revise(input,[{shot:1,relation:'cause'}]));
+});

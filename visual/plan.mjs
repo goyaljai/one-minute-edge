@@ -310,6 +310,7 @@ const diagram = z.object({
   route:z.object({from:brief.max(16),to:brief.max(16),send:z.number().int().nonnegative(),
     replyStart:z.number().int().nonnegative().optional(),reply:z.number().int().nonnegative().optional(),lost:z.boolean().optional()}).optional(),
   steps:z.array(z.object({label:brief.max(36),frame:z.number().int().nonnegative(),replacePrevious:z.boolean().optional()})).min(2).max(3).optional(),
+  relation:z.literal('contrast').optional(),
   purpose:z.literal('worksheet').optional(),
   setup:z.object({label:brief.max(36),frame:z.number().int().nonnegative()}).optional(),
   branch:z.boolean().optional(),
@@ -419,6 +420,8 @@ export const scene=z.object({
   if(steps&&(s.diagram.type!=='flow'||steps.some((step,i)=>step.frame>=s.frames||i>0&&step.frame<=steps[i-1].frame)))
     ctx.addIssue({code:'custom',message:'Invalid flow sequence'});
   if(steps?.[0]?.replacePrevious)ctx.addIssue({code:'custom',message:'The first process state cannot replace a prior state'});
+  if(s.diagram?.relation&&!(s.diagram.type==='flow'&&steps?.length===2&&!s.diagram.branch))
+    ctx.addIssue({code:'custom',message:'A contrast needs exactly two timed observations'});
   if((s.titleCue??0)>=s.frames)ctx.addIssue({code:'custom',message:'Heading change outside scene'});
   if((s.finalTitle||s.finalTitleCue!==undefined)&&(!s.finalTitle||
       s.finalTitleCue===undefined||s.finalTitleCue>=s.frames||s.finalTitleCue<=(s.titleCue??s.diagram?.cue??0)))
@@ -764,6 +767,7 @@ export function fromStoryboard(beats,title){
       if(steps.length>=2&&steps.length<=3&&steps.every((step,i)=>typeof step.label==='string'&&step.label.trim()&&
         step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
+        if(b.scene.relation==='contrast'&&steps.length===2&&!b.scene.branch)diagram.relation='contrast';
         const setup=b.scene.setup;
         const setupFrame=cue(setup?.word);
         if(typeof setup?.label==='string'&&setup.label.trim()&&setup.label.length<=36&&

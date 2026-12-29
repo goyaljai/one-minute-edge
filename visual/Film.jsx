@@ -175,6 +175,27 @@ function DownloadInvitation({invitation,portrait}){
   </div>
 }
 
+function ContrastCarry({clue,opacity}){
+  const label=value=>{
+    const [name,...parts]=value.split('·');
+    return parts.length?{name:name.trim(),value:parts.join('·').trim()}:{name:'',value};
+  };
+  const pair=[label(clue.before),label(clue.after)];
+  return <div style={{position:'absolute',left:92,top:266,width:896,height:82,
+    display:'grid',gridTemplateColumns:'1fr 68px 1fr',alignItems:'center',gap:7,
+    opacity,pointerEvents:'none'}}>
+    {pair.map((item,i)=><div key={i} style={{gridColumn:i?3:1,gridRow:1,height:78,boxSizing:'border-box',display:'flex',
+      flexDirection:'column',alignItems:'center',justifyContent:'center',padding:'8px 12px',
+      borderRadius:18,background:i?'#F5A77E':'#FFFDF7',color:'#173D35',
+      boxShadow:'0 12px 24px #06152177',textAlign:'center',overflow:'hidden'}}>
+      {item.name&&<div style={{fontSize:20,lineHeight:1.05,textTransform:'uppercase'}}>{item.name}</div>}
+      <div style={{fontSize:Math.min(42,720/item.value.length),lineHeight:1.06,fontWeight:900}}>{item.value}</div>
+    </div>)}
+    <div style={{gridColumn:2,gridRow:1,textAlign:'center',fontSize:55,color:'#F5A77E',
+      textShadow:'0 3px 8px #071a28',fontWeight:900}}>≠</div>
+  </div>;
+}
+
 export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=false,motionOffset=0,continuityFocus=false,continuousCharacter=false,carryPoster=null,priorScene=null,traceEvidence=null}){
   const f=useCurrentFrame();
   const portrait=useVideoConfig().height===1920;
@@ -183,8 +204,10 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
   const carry=Boolean(editorial&&portrait&&carryPoster?.posterClue?.kind==='contrast'&&carryPoster.posterObject==='phone'&&
     scene.diagram?.type==='flow'&&scene.diagram?.steps?.length>=2&&scene.diagram?.setup);
   const firstStep=scene.diagram?.steps?.[0]?.frame;
-  const carryEnd=carry?(Number.isInteger(firstStep)?Math.min(scene.frames-10,Math.max(18,firstStep)):Math.min(40,scene.frames-10)):0;
-  const carryLeave=carry?(f>=carryEnd?1:0):1;
+  const lastStep=scene.diagram?.steps?.at(-1)?.frame;
+  const carryEnd=carry?(Number.isInteger(lastStep)?Math.min(scene.frames-5,lastStep):
+    Number.isInteger(firstStep)?Math.min(scene.frames-10,Math.max(18,firstStep)):Math.min(40,scene.frames-10)):0;
+  const carryLeave=carry?ease(f,Math.max(0,carryEnd-8),carryEnd+4):1;
   const enter=scene.type==='establishing'?1:.85+.15*ease(f,0,9);
   const position=scene.character?.position;
   const diagramFocus=scene.discovery||continuityFocus||scene.type==='detail'&&(depthStyle||!!scene.diagram?.flight);
@@ -227,11 +250,7 @@ export function VisualScene({scene,layers,mascot,theme,editorial,depthStyle=fals
     {poster&&<div style={{position:'absolute',left:110,top:400,width:108,height:8,borderRadius:8,background:'#F5A77E',boxShadow:'0 3px 18px #08182566'}}/>}
     {poster&&<PosterArtifact backdrop={scene.backdrop||theme?.backdrop}
       object={scene.posterObject||posterObjectForBackdrop(scene.environment)} clue={scene.posterClue}/>}
-    {carry&&<div style={{position:'absolute',inset:0,pointerEvents:'none',opacity:1-carryLeave,
-      transform:'translate(400px, 30px) scale(.33)',transformOrigin:'top left'}}>
-      <PosterArtifact backdrop={carryPoster.backdrop||carryPoster.environment} object={carryPoster.posterObject}
-        clue={carryPoster.posterClue} holdFrame={carryPoster.frames-1} sourceOnly/>
-    </div>}
+    {carry&&<ContrastCarry clue={carryPoster.posterClue} opacity={1-carryLeave}/>}
     {(!scene.invitation||(!scene.invitation.simple&&scene.invitation.hook))&&<div style={{position:'absolute',left:poster?110:portrait||scene.diagram?titleLeft:0,width:poster?860:titleWidth,top:poster?450:portrait?depthStyle?190:245:scene.diagram?68:46,textAlign:poster?'left':'center',fontSize:poster?(title.length>62?61:title.length>42?70:82):portrait?(title.length>50?46:title.length>=28?52:68):title.length>30?43:54,lineHeight:poster?1.07:1.13,letterSpacing:poster?'-0.025em':undefined,whiteSpace:'pre-line',textWrap:'balance',textShadow:poster?'0 4px 18px #06152188':'0px 3px 12px #0E202455',transform:'translateY('+(1-enter)*14+'px)',opacity:enter}}>{title}</div>}
     {!poster&&scene.diagram&&<div style={{position:'absolute',left,top:diagramTop,width,height:diagramHeight,opacity:enter,
       transform:'translateY('+(1-enter)*10+'px) scale('+(1+.035*resultEmphasis)+')',transformOrigin:'50% 50%',
