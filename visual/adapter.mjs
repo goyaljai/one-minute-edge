@@ -1,6 +1,6 @@
-import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,renameSync,unlinkSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {fromStoryboard,plan,environments,attachCaptions,shiftCuesForPauses,directPresenter,directBlenderPresenter,speechMotion,directEmphasis,retainPickupScenes,retainPhysicalSubject,pacePosterClue,holdPreviewOutcome,holdLateFlowOutcome,stageConceptCloseup,selectTheme,rotateSceneBackdrops,preserveTraceIdentity,retainTraceIdentity,diversifyEvidenceSurfaces,diversifyProcessSurfaces,normalizeWorksheets,timeInvitation,holdClosingInvitation} from './plan.mjs';
 import {selectedMascot} from './mascot-policy.mjs';
 import {directV2} from './direction.mjs';
@@ -145,4 +145,13 @@ directed=holdPreviewOutcome(pacePosterClue(directed));
 directed=holdLateFlowOutcome(directed);
 directed=directV2(directed);
 const captioned=cues?.length?attachCaptions(directed,shiftCuesForPauses(directed,cues)):plan.parse(directed);
-writeFileSync(path,JSON.stringify(captioned,null,2));
+// A worker retry must be able to replace a plan left by a different process.
+// Keep the replacement in the same directory so rename is atomic on the VPS.
+const temporary=path+'.'+process.pid+'.'+randomBytes(4).toString('hex')+'.tmp';
+try{
+  writeFileSync(temporary,JSON.stringify(captioned,null,2),{mode:0o600});
+  renameSync(temporary,path);
+}catch(error){
+  try{unlinkSync(temporary)}catch{}
+  throw error;
+}

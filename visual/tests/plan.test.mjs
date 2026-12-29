@@ -136,6 +136,14 @@ test('a longer source highlight can fit without accepting unreadable text',()=>{
   source.scenes[1].artifact.highlight=phrase+' '+phrase;
   assert.throws(()=>plan.parse(source));
 });
+test('a descriptive artifact ID remains stable without overrunning its label',()=>{
+  const source=structuredClone(demo);
+  source.scenes[1].artifact={id:'request-b-lunch',phase:'input',sourceText:'Lunch request B',
+    excerpt:'Lunch request B',outputText:'Pending'};
+  assert.equal(plan.parse(source).scenes[1].artifact.id,'request-b-lunch');
+  source.scenes[1].artifact.id='an-artifact-id-that-exceeds-24';
+  assert.throws(()=>plan.parse(source));
+});
 test('a repaired source trace retains its v2 identity and initial answer',()=>{
   const input=structuredClone(demo);
   input.productionVersion=2;

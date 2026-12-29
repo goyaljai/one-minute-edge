@@ -1,5 +1,5 @@
 from PIL import Image
-import subprocess, signal, threading, concurrent.futures, sys, re
+import subprocess, signal, threading, concurrent.futures, sys, re, json
 from jsonschema import validate as schema_check
 from studio import *
 from render import Film,check,validate,require,narrate,transcribe,load,command,pronunciations,review_frames,scene_timing
@@ -13,6 +13,21 @@ class ProductionLimit(Exception): pass
 class Pause(Exception): pass
 class Block(Exception): pass
 class OpeningBlock(Block): pass
+
+def visual_adapter_issue(stderr):
+    """Expose the first validated scene field instead of a subprocess traceback."""
+    output=stderr.decode(errors='replace') if isinstance(stderr,bytes) else str(stderr)
+    marker='ZodError: '
+    if marker in output:
+        try:
+            issues,_=json.JSONDecoder().raw_decode(output.split(marker,1)[1].lstrip())
+            first=issues[0]
+            path='.'.join(map(str,first.get('path',[])))
+            return f'{path}: {first.get("message","invalid visual field")}'
+        except (ValueError,KeyError,IndexError,TypeError):
+            pass
+    errors=re.findall(r'^(?:Error|TypeError):\s*(.+)$',output,re.M)
+    return (errors[0] if errors else output.strip().splitlines()[-1] if output.strip() else 'Unknown adapter failure')[:350]
 
 def normalize_visual_repairs(repairs,plan=None,large_views=False):
     """Canonicalize unambiguous agent shorthand before strict plan validation."""
@@ -299,9 +314,14 @@ def artifact_scene_blockers(shots):
         if item.get('phase') not in ('preview','input','processing','output'):
             issues.append('use a supported artifact phase: preview, input, processing or output')
         source,excerpt,output=(item.get(key) for key in ('sourceText','excerpt','outputText'))
+        name=item.get('id')
+        if not isinstance(name,str) or not 1<=len(name.strip())<=24:
+            issues.append('artifact ID must be 1–24 characters and stay the same across its scenes')
         if not all(isinstance(value,str) and value.strip() for value in (source,excerpt,output)):
             issues.append('provide nonempty sourceText, excerpt and outputText')
         else:
+            if len(source)>1600 or len(excerpt)>140 or len(output)>160:
+                issues.append('sourceText, excerpt and outputText must fit 1600, 140 and 160 characters')
             if compact(excerpt) not in compact(source):issues.append('excerpt must occur verbatim in sourceText')
             highlight=item.get('highlight')
             if highlight and (not isinstance(highlight,str) or compact(highlight) not in compact(excerpt)):
@@ -312,7 +332,6 @@ def artifact_scene_blockers(shots):
             if minimum is not None and (type(minimum)!=int or minimum<1 or len(source)<minimum):
                 issues.append('minimumCharacters must be a positive cited minimum satisfied by sourceText, or omitted')
             identity=(source,output,minimum)
-            name=item.get('id')
             if name in identities and identities[name]!=identity:
                 issues.append('the same artifact ID must retain sourceText, outputText and minimumCharacters across shots')
             identities.setdefault(name,identity)
@@ -1565,8 +1584,12 @@ class Run:
         if not (p/'plan.json').is_file() or not (p/'visual-ready.json').is_file():
             self.stage('artist','Composing the silent visual plan')
             overrides=(p/'visual-overrides.json').read_bytes() if (p/'visual-overrides.json').is_file() else b'{}'
-            subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet.get('visual','reel')],
-                input=overrides,cwd=ROOT,check=True,timeout=30)
+            adaptation=subprocess.run(['node',ROOT/'visual/adapter.mjs',p,self.packet.get('visual','reel')],
+                input=overrides,cwd=ROOT,capture_output=True,timeout=30)
+            if adaptation.returncode:
+                issue=visual_adapter_issue(adaptation.stderr)
+                write(p/'visual-adapter-error.json',{'issue':issue,'exit_code':adaptation.returncode})
+                raise Block('Visual plan rejected before rendering: '+issue)
             if self.packet.get('visual')=='reel':
                 self.direct_opening()
                 findings=visual_preflight_findings(read(p/'plan.json'))

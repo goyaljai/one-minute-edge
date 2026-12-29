@@ -29,7 +29,7 @@ export function TypedSourceArtifact({artifact,steps}){
     <circle cx="73" cy="63" r="11" fill="#F5A77E"/>
     <circle cx="104" cy="63" r="11" fill="#F5D995"/>
     <circle cx="135" cy="63" r="11" fill="#A1E5C8"/>
-    <text x="178" y="76" fill="#23574E" fontSize="30" fontWeight="900" fontFamily="Nunito, Arial">{name} · INPUT</text>
+    <text x="178" y="76" fill="#23574E" fontSize={Math.min(30,625/(.56*(name.length+8)))} fontWeight="900" fontFamily="Nunito, Arial">{name} · INPUT</text>
     <rect x="65" y="136" width="770" height="251" rx="21" fill="#FFFFFF" stroke="#C2D9CF" strokeWidth="3"/>
     {rows.map((row,index)=><text key={index} x="94" y={202+index*58} fill="#173D35" fontSize="45" fontWeight="800" fontFamily="Nunito, Arial">{row}</text>)}
     {frame%30<23&&<rect x={rows.length?Math.min(776,94+(rows.at(-1)?.length??0)*24):94}
@@ -81,7 +81,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
       <g transform={`translate(0 ${12*(1-show)})`} opacity={show}>
         {compare?<>
           <rect x="24" y="22" width="852" height="206" rx="25" fill="url(#artifact-wide-paper)"/>
-          <text x="62" y="69" fill="#29685C" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SOURCE · {artifact.id.toUpperCase()}</text>
+          <text x="62" y="69" fill="#29685C" fontSize={Math.min(24,740/(.56*(artifact.id.length+9)))} fontWeight="900" fontFamily="Nunito, Arial">SOURCE · {artifact.id.toUpperCase()}</text>
           {conditionVisible?<text x="62" y={152-(sourceCompare.length-1)*20} fill="#173D35" fontSize={compareSize(sourceCompare)} fontWeight="900" fontFamily="Nunito, Arial">
             {sourceCompare.map((row,i)=><tspan key={i} x="62" dy={i?40:0}>{row}</tspan>)}
           </text>
@@ -89,7 +89,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
               {sourceCompare.map((row,i)=><tspan key={i} x="62" y={125+i*43}>{row}</tspan>)}
             </text>}
           <rect x="24" y="251" width="852" height="207" rx="25" fill={conditionVisible?'#F5A77E':'#E1EDE5'}/>
-          <text x="62" y="298" fill="#173D35" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
+          <text x="62" y="298" fill="#173D35" fontSize={Math.min(24,740/(.56*(artifact.id.length+16)))} fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
           {conditionVisible?<text x="62" y={380-(outputCompare.length-1)*20} fill="#173D35" fontSize={compareSize(outputCompare)} fontWeight="900" fontFamily="Nunito, Arial">
             {outputCompare.map((row,i)=><tspan key={i} x="62" dy={i?40:0}>{row}</tspan>)}
           </text>
@@ -98,7 +98,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
             </text>}
         </>:resultClose&&expectedRow?<>
           <rect x="34" y="17" width="832" height="445" rx="34" fill="#14363D" stroke="#79A39B" strokeWidth="5"/>
-          <text x="75" y="64" fill="#D0E8DC" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
+          <text x="75" y="64" fill="#D0E8DC" fontSize={Math.min(25,730/(.56*(artifact.id.length+16)))} fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
           <rect x="63" y="83" width="774" height="188" rx="24" fill="#A1E5C8"/>
           <text x="91" y="124" fill="#173D35" fontSize="23" fontWeight="900" fontFamily="Nunito, Arial">EXAMPLE OUTPUT</text>
           <text x="91" y={resultCompare.length<=3?198-(resultCompare.length-1)*22:resultCompare.length<=4?154:142}
@@ -115,7 +115,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
         </>:resultClose?<>
           <rect x="34" y="17" width="832" height="445" rx="34" fill="#14363D" stroke="#79A39B" strokeWidth="5"/>
           <rect x="63" y="82" width="774" height="324" rx="24" fill="#FFF8ED"/>
-          <text x="75" y="63" fill="#D0E8DC" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
+          <text x="75" y="63" fill="#D0E8DC" fontSize={Math.min(25,730/(.56*(artifact.id.length+16)))} fontWeight="900" fontFamily="Nunito, Arial">SAMPLE RESULT · {artifact.id.toUpperCase()}</text>
           <text x="99" y="156" fill="#173D35" fontSize={outputSize} fontWeight="900" fontFamily="Nunito, Arial">
             {outputClose.map((row,i)=><tspan key={i} x="99" y={156+i*outputStep}>{row}</tspan>)}
           </text>
@@ -127,7 +127,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
           <text x="450" y="441" textAnchor="middle" fill="#AECFC5" fontSize="22" fontWeight="800" fontFamily="Nunito, Arial">ILLUSTRATIVE OUTPUT · SAME SAVED INPUT</text>
         </>:<>
           <rect x="24" y="21" width="852" height="437" rx="27" fill="url(#artifact-wide-paper)" stroke="#D9E4DA" strokeWidth="3"/>
-          <text x="63" y="70" fill="#29685C" fontSize="25" fontWeight="900" fontFamily="Nunito, Arial">{artifact.id.toUpperCase()} · SAVED TEXT</text>
+          <text x="63" y="70" fill="#29685C" fontSize={Math.min(25,750/(.56*(artifact.id.length+13)))} fontWeight="900" fontFamily="Nunito, Arial">{artifact.id.toUpperCase()} · SAVED TEXT</text>
           <rect x="585" y="37" width="254" height="56" rx="17" fill="#173D35"/>
           <text x="712" y="72" textAnchor="middle" fill="#FFFDF7" fontSize={status.length>23?18:22} fontWeight="900" fontFamily="Nunito, Arial">{status}</text>
           <path d="M63 94H836" stroke="#BDD0C7" strokeWidth="3"/>
@@ -136,7 +136,8 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
           </text>
           {artifact.highlight&&sourceClose.length<=3&&<g>
             <rect x="59" y="376" width="777" height="51" rx="12" fill="#F5D3B9"/>
-            <text x="448" y="411" textAnchor="middle" fill="#173D35" fontSize="32" fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
+            <text x="448" y="411" textAnchor="middle" fill="#173D35"
+              fontSize={Math.min(32,690/(.56*artifact.highlight.length))} fontWeight="900" fontFamily="Nunito, Arial">{artifact.highlight}</text>
           </g>}
           <text x="63" y="438" fill="#52736B" fontSize="23" fontWeight="800" fontFamily="Nunito, Arial">{v2?'EXCERPT FROM THE SAVED SOURCE':`EXCERPT · FULL TEXT ${artifact.sourceText.length} CHARS`}</text>
         </>}
@@ -156,7 +157,7 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
     <g transform={`translate(0 ${14*(1-show)})`} opacity={show}>
       <rect x="20" y="33" width="410" height="412" rx="23" fill="url(#artifact-paper)" stroke="#D9E4DA" strokeWidth="3"/>
       <path d="M42 36L20 65V420Q20 445 46 445" fill="none" stroke="#FFFFFF" strokeWidth="5" opacity=".7"/>
-      <text x="52" y="87" fill="#29685C" fontSize="24" fontWeight="900" fontFamily="Nunito, Arial">{artifact.id.toUpperCase()} · SAVED TEXT</text>
+      <text x="52" y="87" fill="#29685C" fontSize={Math.min(24,336/(.56*(artifact.id.length+13)))} fontWeight="900" fontFamily="Nunito, Arial">{artifact.id.toUpperCase()} · SAVED TEXT</text>
       <path d="M52 108H398" stroke="#BDD0C7" strokeWidth="3"/>
       <text x="52" y="151" fill="#173D35" fontSize={sourceSize} fontWeight="800" fontFamily="Nunito, Arial">
         {(preview?sourceLines.slice(0,2):sourceLines).map((row,i)=><tspan key={i} x="52" y={151+i*sourceStep}>{row}</tspan>)}
@@ -183,8 +184,8 @@ export function TextArtifact({artifact,expectedRow=null,v2=false}){
       <rect x="502" y="21" width="380" height="433" rx="31" fill="url(#artifact-phone)" stroke="#799C9A" strokeWidth="5"/>
       <rect x="523" y="54" width="338" height="372" rx="19" fill={result?'#FFF8ED':'#173741'}/>
       <rect x="633" y="31" width="116" height="7" rx="4" fill="#8AACAA"/>
-      <text x="551" y="100" fill={result?'#29685C':'#B5D8CE'} fontSize="19" fontWeight="900" fontFamily="Nunito, Arial">
-        {result?`SAMPLE RESULT · ${artifact.id.toUpperCase()}`:working?status.toUpperCase():'OFFLINE SUMMARY?'}
+      <text x="551" y="100" fill={result?'#29685C':'#B5D8CE'} fontSize={result?Math.min(18,290/(.62*(artifact.id.length+9))):19} fontWeight="900" fontFamily="Nunito, Arial">
+        {result?`RESULT · ${artifact.id.toUpperCase()}`:working?status.toUpperCase():'OFFLINE SUMMARY?'}
       </text>
       {result?<>
         <rect x="542" y="124" width="300" height="244" rx="17" fill="#F5A77E"/>

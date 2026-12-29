@@ -5,6 +5,12 @@ import media, worker, studio, codex_quota
 import cinema, render, mix, listening
 
 class Contracts(unittest.TestCase):
+    def test_visual_adapter_failure_identifies_invalid_scene_field(self):
+        error=b'ZodError: [{"message":"String must contain at most 24 character(s)","path":["scenes",6,"artifact","id"]}]\n at parse'
+        self.assertEqual(worker.visual_adapter_issue(error),
+                         'scenes.6.artifact.id: String must contain at most 24 character(s)')
+        self.assertEqual(worker.visual_adapter_issue('Error: EACCES: permission denied'),
+                         'EACCES: permission denied')
     def test_codex_weekly_usage_selects_real_week_window_without_account_details(self):
         data={'accountId':'private','rateLimits':{
             'primary':{'windowDurationMins':300,'usedPercent':80,'resetsAt':1100},

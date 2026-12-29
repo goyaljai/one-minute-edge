@@ -363,7 +363,7 @@ const diagram = z.object({
 });
 const character=z.object({id:z.literal('bit'),guide:z.boolean().optional(),position:z.enum(['left','right','center']),gesture:z.enum(['Greet','Talk','PointRight','PointLeft','Celebrate','Idle']),cue:z.number().int().nonnegative().default(0)});
 const textArtifact=z.object({
-  id:z.string().trim().min(1).max(14),phase:z.enum(['preview','input','processing','output']),
+  id:z.string().trim().min(1).max(24),phase:z.enum(['preview','input','processing','output']),
   sourceText:z.string().trim().min(1).max(1600),excerpt:z.string().trim().min(1).max(140),
   outputText:z.string().trim().min(1).max(160),highlight:z.string().trim().min(1).max(48).optional(),
   minimumCharacters:z.preprocess(value=>value===null?undefined:value,z.number().int().min(1).max(1600).optional()),
