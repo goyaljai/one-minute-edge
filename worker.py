@@ -733,7 +733,10 @@ class Run:
                 validate_opening_plate(s,self.packet)
             except ValueError as error:
                 if attempt==4: raise Block(str(error))
-                c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':'Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text. Keep the latest spoken hook and any earlier feed improvements. When a value is hypothetical, keep the example in speech and use the verified relationship on screen.'})
+                repair_request='Keep the core story. Repair all unsupported numbers, diagrams, and template defects. Use only existing claim IDs. Prefer shorter, natural screen text. Keep the latest spoken hook and any earlier feed improvements. When a value is hypothetical, keep the example in speech and use the verified relationship on screen.'
+                if str(error).startswith('Rohit script has '):
+                    repair_request+=' Count whitespace-separated spoken words across every beat, including the fixed closing line. Cut to at most 100 words, leaving a real margin under the validation limit; remove secondary detail instead of shaving only one word.'
+                c['writer']=self.agent('writer-validation'+suffix+'-'+str(attempt),{'validation':str(error),'request':repair_request})
                 continue
             feed=self.check_feed(s)
             preferred=feed.get('preferred_title')
