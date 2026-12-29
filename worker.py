@@ -78,9 +78,16 @@ def has_delayed_artifact_result(plan):
                for scene in plan.get('scenes',[]))
 
 def has_visible_interactive_controls(plan):
-    """The artifact occupies the diagram lane; a control there would be hidden."""
-    return all(not (scene.get('artifact') and scene.get('diagram',{}).get('control'))
-               for scene in plan.get('scenes',[]))
+    """Allow a passive control only while a timed output is still pending."""
+    for scene in plan.get('scenes',[]):
+        artifact=scene.get('artifact') or {}
+        diagram=scene.get('diagram') or {}
+        if artifact and diagram.get('control') and not (
+            artifact.get('phase')=='output' and isinstance(artifact.get('revealCue'),int)
+            and artifact['revealCue']>0 and diagram.get('controlDisabled') is True
+            and not diagram.get('presses')):
+            return False
+    return True
 
 def needs_large_text_views(review):
     findings=review.get('findings',[])
@@ -2019,7 +2026,7 @@ class Run:
                     missing.append('use artifact view:"source" on input and view:"result" on completed output; compare alone is too small')
                 for index,shot in enumerate(revised.get('scenes',[])):
                     diagram=shot.get('diagram') or {}
-                    if shot.get('artifact') and diagram.get('control'):
+                    if shot.get('artifact') and diagram.get('control') and not has_visible_interactive_controls({'scenes':[shot]}):
                         advice=('use artifact:null to preserve its measured press' if diagram.get('presses') else
                                 'use control:null to remove this idle control, or move the artifact')
                         missing.append(f'Shot {index} hides control {diagram["control"]!r}; {advice}')

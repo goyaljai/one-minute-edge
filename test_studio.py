@@ -39,6 +39,7 @@ class Contracts(unittest.TestCase):
         self.assertFalse(worker.has_delayed_artifact_result({'scenes':[{'artifact':{'phase':'output'}}]}))
         self.assertTrue(worker.has_delayed_artifact_result({'scenes':[{'artifact':{'phase':'output','revealCue':49}}]}))
         self.assertFalse(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'control':'Send'}}]}))
+        self.assertTrue(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A','phase':'output','revealCue':64},'diagram':{'control':'Summarize','controlDisabled':True,'presses':[]}}]}))
         self.assertTrue(worker.has_visible_interactive_controls({'scenes':[{'artifact':{'id':'A'},'diagram':{'labels':['Input','Output']}}]}))
         small={'findings':[{'evidence':'The source article and sample result are too small at phone size.'}]}
         self.assertTrue(worker.needs_large_text_views(small))
@@ -95,6 +96,10 @@ class Contracts(unittest.TestCase):
         self.assertIn('comparison condition',text_artifact_findings(plan)[0]['evidence'])
         plan['scenes'][1]['artifact']['compareCue']=57
         self.assertEqual(text_artifact_findings(plan),[])
+        plan['scenes'][1]['diagram'].update(control='Summarize',controlDisabled=True,presses=[])
+        self.assertEqual(text_artifact_findings(plan),[])
+        plan['scenes'][1]['diagram']['presses']=[20]
+        self.assertIn('hiding',text_artifact_findings(plan)[0]['evidence'])
 
     def test_text_transformation_requires_visible_output_after_input(self):
         from visual.quality import text_artifact_findings

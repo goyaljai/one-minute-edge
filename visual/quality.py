@@ -157,7 +157,10 @@ def text_artifact_findings(plan):
             name=artifact.get('id')
             phases.setdefault(name,set()).add(artifact.get('phase'))
             first.setdefault(name,(index,when))
-        if artifact and diagram.get('control'):
+        pending_control=(artifact.get('phase')=='output' and isinstance(artifact.get('revealCue'),int)
+                         and artifact['revealCue']>0 and diagram.get('controlDisabled') is True
+                         and not diagram.get('presses'))
+        if artifact and diagram.get('control') and not pending_control:
             findings.append({'timestamp':when,'evidence':f'Shot {index} places a source artifact over the live {diagram["control"]} control, hiding its measured presses and statuses.',
                              'repair':'Remove artifact from this control shot; retain its diagram and put the same source artifact on the later text transformation shots.'})
         if artifact.get('phase')=='input':
