@@ -1951,6 +1951,26 @@ class Portal(unittest.TestCase):
         self.assertIn('readable close-up',studio.read(child/'packet.json')['review_notes'])
         self.assertEqual(studio.read(child/'state.json')['auto_repair_count'],1)
         self.assertFalse(worker.recover_silent_after_review(path,review))
+    def test_silent_third_cut_prefers_a_visual_continuation_with_the_same_script(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'Trace an offline result','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        review={'approved':False,'findings':[{'evidence':'The sample is still hidden at its cue.',
+            'repair':'Show the illustrative sample at the measured word.'}]}
+        for name,data in (('story.json',{'beats':[{'text':'Keep the example'}]}),
+                          ('storyboard.json',[{'text':'Keep the example'}]),
+                          ('plan.json',{'scenes':[{'title':'Keep the example'}]}),
+                          ('visual-review3.json',review)):
+            studio.write(path/name,data)
+        studio.state(path,status='quality_blocked',stage='review',winner=3)
+        self.assertTrue(worker.recover_silent_after_review(path,review))
+        parent=studio.read(path/'state.json')
+        self.assertNotIn('remake',parent)
+        child=studio.RUNS/parent['revision']
+        self.assertEqual(studio.read(child/'story.json')['beats'][0]['text'],'Keep the example')
+        self.assertEqual(studio.read(child/'visual-feedback.json'),review)
+        self.assertEqual(studio.read(child/'state.json')['repair_depth'],1)
+        self.assertFalse(worker.recover_silent_after_review(path,review))
     def test_unrepairable_first_silent_cut_recovers_without_spending_two_more_cuts(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'Trace an offline request','visual':'reel'},headers=self.h)

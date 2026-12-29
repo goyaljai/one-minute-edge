@@ -2696,7 +2696,7 @@ def reviewed_sibling_exists(path,language):
                for job in jobs())
 
 def recover_silent_after_review(path,review,repair_error=None):
-    """One bounded story remake when visual-only repairs could not fix the draft."""
+    """Preserve a checked draft while giving visual defects one bounded continuation."""
     findings=review.get('findings') or []
     notes=' '.join(' '.join(str(item.get(key,'')) for key in ('evidence','repair'))
                    for item in findings if isinstance(item,dict)).strip()[:1100]
@@ -2711,7 +2711,7 @@ def recover_silent_after_review(path,review,repair_error=None):
         info=read(path/'state.json')
         if (not info.get('silent') or info.get('status')!='quality_blocked' or
                 info.get('winner') not in (1,2,3) or
-                (info.get('winner')!=3 and not repair_error) or info.get('remake') or
+                (info.get('winner')!=3 and not repair_error) or info.get('remake') or info.get('revision') or
                 not automatic_budget_available(info)):
             return False
         if reviewed_sibling_exists(path,info.get('language')):
@@ -2719,6 +2719,12 @@ def recover_silent_after_review(path,review,repair_error=None):
                         updated=time.time())
             write(path/'state.json',info)
             return False
+        if (info.get('winner')==3 and not repair_error and info.get('repair_depth',0)<1 and
+                all((path/name).is_file() for name in ('story.json','storyboard.json','plan.json',
+                                                     'visual-review3.json')) and
+                remaining_episode_seconds(info)>=600):
+            result,code=queue_visual(path,info,info['visual'],{},repair=True)
+            return code==201 and result.get('source')==path.name
         # A new script, storyboard and full encode cannot finish inside the
         # small tail of a 45-minute episode. Keep the checked cut as a draft
         # instead of queuing a successor that will time out before export.
