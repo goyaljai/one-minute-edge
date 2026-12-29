@@ -2636,10 +2636,26 @@ def checked_source_cut(info):
 def review_budget_seconds(info,path):
     """A completed export gets one bounded reviewer continuation after production ends."""
     until=info.get('review_grace_until')
+    if (info.get('silent') and isinstance(until,(int,float)) and
+            ((path/'silent.mp4').is_file() or any(
+                (path/f'cut{number}.mp4').is_file() and
+                not (path/f'visual-review{number}.json').is_file()
+                for number in (1,2,3)))):
+        return max(0,until-time.time())
     if (isinstance(until,(int,float)) and (path/'cut1.mp4').is_file() and
             (path/'checks1.json').is_file() and not (path/'review.json').is_file()):
         return max(0,until-time.time())
     return remaining_episode_seconds(info)
+
+def resume_completed_silent_review(path,info):
+    """A finished encode may use one short QA continuation without rerendering."""
+    if (not info.get('silent') or not (path/'silent.mp4').is_file() or
+            info.get('silent_review_grace_used')):
+        return False
+    state(path,status='queued',stage='review',silent_review_grace_used=True,
+          review_grace_until=time.time()+300,
+          message='The silent MP4 is complete. Studio is finishing its checks and visual review.')
+    return True
 
 def loop():
     with (DATA/'worker.lock').open('a') as lock:
@@ -2675,6 +2691,8 @@ def loop():
             except Pause: pass
             except ProductionLimit:
                 info=read(path/'state.json')
+                if resume_completed_silent_review(path,info):
+                    continue
                 cut=next((n for n in (2,1) if (path/f'cut{n}.mp4').is_file() and (path/f'checks{n}.json').is_file()),None)
                 if not cut and resume_checkpoint(path):
                     continue

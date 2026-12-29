@@ -381,6 +381,23 @@ class Contracts(unittest.TestCase):
             (path/'review.json').unlink()
             self.assertEqual(worker.review_budget_seconds({**info,'review_grace_until':900},path),0)
 
+    def test_silent_encode_continues_through_qa_once(self):
+        with tempfile.TemporaryDirectory() as folder, patch('worker.time.time',return_value=1000), patch.object(worker,'state') as update:
+            path=Path(folder)
+            info={'silent':True,'status':'running','production_started':0,
+                  'episode_processing_used':2700,'review_grace_until':1300}
+            self.assertFalse(worker.resume_completed_silent_review(path,info))
+            (path/'silent.mp4').write_bytes(b'video')
+            self.assertTrue(worker.resume_completed_silent_review(path,info))
+            self.assertEqual(update.call_args.kwargs['status'],'queued')
+            self.assertEqual(update.call_args.kwargs['review_grace_until'],1300)
+            self.assertEqual(worker.review_budget_seconds(info,path),300)
+            self.assertFalse(worker.resume_completed_silent_review(path,{**info,'silent_review_grace_used':True}))
+            (path/'silent.mp4').rename(path/'cut3.mp4')
+            self.assertEqual(worker.review_budget_seconds(info,path),300)
+            (path/'visual-review3.json').write_text('{}')
+            self.assertLess(worker.review_budget_seconds(info,path),0)
+
     def test_visual_repair_keeps_its_plan_after_an_audio_pickup(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
