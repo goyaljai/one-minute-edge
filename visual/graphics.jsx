@@ -721,7 +721,7 @@ function BacktraceDiagram({diagram,evidence,v2=false}){
   </svg>;
 }
 
-function ProcessDiagram({steps,surface,accents,purpose,setup,relation}){
+function ProcessDiagram({steps,surface,accents,purpose,setup,relation,connected=false}){
   const frame=useCurrentFrame();
   if(frame<steps[0].frame&&!(setup&&frame>=setup.frame))return null;
   const worksheet=purpose==='worksheet'||steps.every(step=>step.label.includes('?'));
@@ -757,6 +757,13 @@ function ProcessDiagram({steps,surface,accents,purpose,setup,relation}){
           {lines.map((line,j)=><tspan key={j} x="105" y={y+(j-(lines.length-1)/2)*size*1.06+size*.32}>{line}</tspan>)}
         </text>
       </g>;
+    })}
+    {connected&&visibleSteps.slice(1).map((step,index)=>{
+      if(steps.indexOf(step)!==steps.indexOf(visibleSteps[index])+1)return null;
+      const pending=/\?|pending|unverified/iu.test(step.label+' '+visibleSteps[index].label);
+      return <path key={'link-'+index} d={`M78 ${151+index*105}V${208+index*105}`}
+        fill="none" stroke={pending?'#F5D995':'#A1E5C8'} strokeWidth="5" strokeLinecap="round"
+        strokeDasharray={pending?'8 9':undefined}/>;
     })}
   </svg>;
   if(surface==='document')return <svg width="100%" height="100%" viewBox="0 0 760 420">
@@ -864,7 +871,8 @@ export function Diagram({diagram,focus,motionOffset=0,words=[],editorial=false,t
     return <BacktraceDiagram diagram={diagram} evidence={traceEvidence} v2={v2}/>;
   if(diagram.type==='flow'&&diagram.steps)return <ProcessDiagram steps={diagram.steps}
     surface={diagram.relation==='contrast'?undefined:diagram.surface} accents={diagram.accents}
-    purpose={diagram.purpose} setup={diagram.setup} relation={diagram.relation}/>;
+    purpose={diagram.purpose} setup={diagram.setup} relation={diagram.relation}
+    connected={diagram.connected}/>;
   if(diagram.type==='flow'&&diagram.labels.length===2)return <ProcessDiagram
     steps={diagram.labels.map(name=>({label:name,frame:0}))} accents={diagram.accents}/>;
   if(diagram.type==='comparison')return <ComparisonBoard diagram={diagram} editorial={editorial} v2={v2}/>;
