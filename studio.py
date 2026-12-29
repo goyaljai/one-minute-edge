@@ -603,6 +603,18 @@ def queue_visual(p,info,mode,overrides,repair=False,presenter=None,restage=False
         if not (report.get('findings') or report.get('soundtrack',{}).get('silences')): abort(409)
         if not silent_repair and (not (p/'speech-check.json').is_file() or
                                   not read(p/'speech-check.json').get('verified')): abort(409)
+        if silent_repair and mode=='reel' and (DATA/'visual-policy.json').is_file():
+            policy=read(DATA/'visual-policy.json')
+            current=read(p/'plan.json')
+            if policy.get('productionVersion')==2 and current.get('productionVersion')!=2:
+                production_version=2
+            if policy.get('openingPlate') is True and not (current.get('scenes') or [{}])[0].get('openingPlate'):
+                opening_plate=True
+            if policy.get('mascot') in ('rive','blender') and current.get('mascot')!=policy['mascot']:
+                refresh_mascot=True
+            if (policy.get('reelStyle')=='editorial' and current.get('reelStyle')!='editorial' or
+                    policy.get('depthStyle') is True and current.get('depthStyle') is not True):
+                refresh_theme=True
     if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: abort(429)
     new_id=secrets.token_hex(16)
     target=RUNS/new_id

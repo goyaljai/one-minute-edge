@@ -1827,6 +1827,24 @@ class Portal(unittest.TestCase):
         studio.state(child,episode_processing_used=3000,auto_repair_count=3)
         self.assertEqual(self.client.post(url,headers=self.h).json['id'],child.name)
         self.assertEqual(studio.read(child/'state.json')['episode_processing_used'],0)
+    def test_silent_improvement_restores_required_reel_presentation(self):
+        self.client.set_cookie('studio','test-token')
+        studio.write(self.data/'visual-policy.json',{'reelStyle':'editorial','depthStyle':True,
+            'productionVersion':2,'openingPlate':True,'mascot':'blender'})
+        result=self.client.post('/api/jobs',data={'topic':'Offline phone demo','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.write(path/'plan.json',json.loads(Path('visual/presets/drone-plan.json').read_text()))
+        studio.write(path/'visual-review1.json',{'approved':False,
+            'findings':[{'timestamp':'00:03','evidence':'Flat opening','repair':'Restore the cover.'}]})
+        studio.state(path,status='quality_blocked',stage='review',winner=1)
+        response=self.client.post('/api/jobs/'+path.name+'/improve',headers=self.h)
+        self.assertEqual(response.status_code,201)
+        child=studio.RUNS/response.json['id']
+        packet=studio.read(child/'packet.json')
+        self.assertEqual(packet['production_version'],2)
+        self.assertTrue(packet['opening_plate'])
+        self.assertEqual(packet['refresh_mascot'],child.name)
+        self.assertEqual(packet['refresh_theme'],child.name)
     def test_silent_third_cut_can_start_one_bounded_story_remake(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'An offline summary test','visual':'reel'},headers=self.h)

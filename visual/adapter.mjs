@@ -48,11 +48,18 @@ const packetPath=resolve(folder,'packet.json');
 const packet=existsSync(packetPath)?JSON.parse(readFileSync(packetPath)):{};
 const policyPath=process.env.STUDIO_DATA&&resolve(process.env.STUDIO_DATA,'visual-policy.json');
 const policy=policyPath&&existsSync(policyPath)?JSON.parse(readFileSync(policyPath)):{};
+const recoverIncompleteReel=existing&&!existsSync(resolve(folder,'visual-ready.json'))&&packet.visual==='reel'&&(
+  policy.reelStyle==='editorial'&&initial.reelStyle!=='editorial'||
+  policy.depthStyle===true&&initial.depthStyle!==true||
+  policy.productionVersion===2&&initial.productionVersion!==2||
+  policy.openingPlate===true&&initial.scenes[0]?.openingPlate!==true||
+  (policy.mascot==='rive'||policy.mascot==='blender')&&initial.mascot!==policy.mascot);
+const initializeStyle=!existing||recoverIncompleteReel;
 if(process.argv[3]==='reel'){
-  if(policy.reelStyle==='editorial'&&!existing)initial.reelStyle=policy.reelStyle;
-  if(policy.depthStyle===true&&!existing)initial.depthStyle=true;
-  if((policy.productionVersion===2&&!existing)||packet.production_version===2)initial.productionVersion=2;
-  const mascot=selectedMascot(policy,packet,existing);
+  if(policy.reelStyle==='editorial'&&initializeStyle)initial.reelStyle=policy.reelStyle;
+  if(policy.depthStyle===true&&initializeStyle)initial.depthStyle=true;
+  if((policy.productionVersion===2&&initializeStyle)||packet.production_version===2)initial.productionVersion=2;
+  const mascot=selectedMascot(policy,packet,!initializeStyle);
   if(mascot)initial.mascot=mascot;
   if(packet.topic&&((policy.topicThemes&&!initial.theme)||(packet.run_id&&packet.refresh_theme===packet.run_id))){
     const seed=createHash('sha256').update(packet.topic.trim().toLowerCase()).digest();
@@ -78,10 +85,10 @@ if(initial.productionVersion===2){
     source=JSON.parse(readFileSync(state)).source;
   }
 }
-const staged=normalizeWorksheets((!existing||refreshTheme)&&initial.theme&&packet.visual==='reel'?
+const staged=normalizeWorksheets((initializeStyle||refreshTheme)&&initial.theme&&packet.visual==='reel'?
   diversifyProcessSurfaces(diversifyEvidenceSurfaces(rotateSceneBackdrops(initial,packet.topic))):initial);
-let directed=packet.presenter==='mixed'||(!existing&&packet.visual==='reel')?directPresenter(staged):staged;
-if(!existing||refreshTheme)directed=stageConceptCloseup(retainPhysicalSubject(directed));
+let directed=packet.presenter==='mixed'||(initializeStyle&&packet.visual==='reel')?directPresenter(staged):staged;
+if(initializeStyle||refreshTheme)directed=stageConceptCloseup(retainPhysicalSubject(directed));
 const draftPath=resolve(folder,'draft.json');
 if(!existing&&existsSync(draftPath)&&JSON.parse(readFileSync(draftPath)).audio_retry){
   let source=JSON.parse(readFileSync(resolve(folder,'state.json'))).source;
@@ -120,7 +127,7 @@ if(packet.discovery){
   const first=directed.scenes[0];
   first.discovery=process.argv[3]==='reel';
   if(first.discovery&&directed.reelStyle==='editorial'&&
-    (packet.opening_plate===true||(!existing&&policy.openingPlate===true)))first.openingPlate=true;
+    (packet.opening_plate===true||(initializeStyle&&policy.openingPlate===true)))first.openingPlate=true;
   if(first.openingPlate&&!first.posterObject){
     const objects={phone:'phone',chat:'phone',chip:'chip',book:'book',box:'box',target:'target',quad:'quad',stack:'folder',folder:'folder'};
     first.posterObject=input.slice(0,4).map(beat=>objects[beat.prop]).find(Boolean);
