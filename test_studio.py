@@ -1911,6 +1911,21 @@ class Portal(unittest.TestCase):
         info=studio.read(path/'state.json')
         self.assertNotIn('remake',info)
         self.assertIn('budget',info['message'])
+    def test_silent_recovery_stops_when_a_sibling_cut_already_passed(self):
+        self.client.set_cookie('studio','test-token')
+        result=self.client.post('/api/jobs',data={'topic':'An offline summary test','visual':'reel'},headers=self.h)
+        path=studio.RUNS/result.json['id']
+        studio.state(path,status='quality_blocked',stage='review',winner=3)
+        sibling=studio.RUNS/('a'*32)
+        studio.create_run_dir(sibling)
+        studio.write(sibling/'state.json',{'id':sibling.name,'source':path.name,
+            'status':'needs_visual_review','language':'english'})
+        review={'approved':False,'findings':[{'evidence':'The proof is unclear.',
+            'repair':'Show the result.'}]}
+        self.assertFalse(worker.recover_silent_after_review(path,review))
+        info=studio.read(path/'state.json')
+        self.assertNotIn('remake',info)
+        self.assertIn('reviewed cut',info['message'])
     def test_failed_remake_does_not_hide_the_checked_draft(self):
         self.client.set_cookie('studio','test-token')
         result=self.client.post('/api/jobs',data={'topic':'An offline summary test','visual':'reel'},headers=self.h)

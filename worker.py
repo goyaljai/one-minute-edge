@@ -2636,6 +2636,26 @@ def recover_before_render(path,notes):
         if sum(read(job/'state.json')['status'] in ('queued','running') for job in jobs())>=QUEUE_LIMIT: return
         queue_remake(path,info,notes,automatic=True)
 
+def reviewed_sibling_exists(path,language):
+    """A failed branch need not spawn more work after its episode has a checked cut."""
+    def root_id(job):
+        seen=set()
+        while job.name not in seen:
+            seen.add(job.name)
+            state_file=job/'state.json'
+            if not state_file.is_file(): break
+            source=read(state_file).get('source')
+            if not isinstance(source,str) or not re.fullmatch(r'[a-f0-9]{32}',source): break
+            parent=job.parent/source
+            if not (parent/'state.json').is_file(): break
+            job=parent
+        return job.name
+    root=root_id(path)
+    return any(job!=path and root_id(job)==root and
+               (entry:=read(job/'state.json')).get('language')==language and
+               entry.get('status') in ('approved','needs_visual_review')
+               for job in jobs())
+
 def recover_silent_after_review(path,review,repair_error=None):
     """One bounded story remake when visual-only repairs could not fix the draft."""
     findings=review.get('findings') or []
@@ -2654,6 +2674,11 @@ def recover_silent_after_review(path,review,repair_error=None):
                 info.get('winner') not in (1,2,3) or
                 (info.get('winner')!=3 and not repair_error) or info.get('remake') or
                 not automatic_budget_available(info)):
+            return False
+        if reviewed_sibling_exists(path,info.get('language')):
+            info.update(message='The checked draft remains available. Another reviewed cut of this episode is ready.',
+                        updated=time.time())
+            write(path/'state.json',info)
             return False
         # A new script, storyboard and full encode cannot finish inside the
         # small tail of a 45-minute episode. Keep the checked cut as a draft
