@@ -916,7 +916,11 @@ export function fromStoryboard(beats,title){
         step.label.length<=36&&step.frame!==undefined&&(!i||step.frame>steps[i-1].frame))){
         diagram.steps=steps;
         if(b.scene.relation==='contrast'&&steps.length===2&&!b.scene.branch)diagram.relation='contrast';
-        if(b.scene.connected===true&&!diagram.relation&&!b.scene.branch)diagram.connected=true;
+        // Replacing a pending state is an update, not a forward link. The
+        // director may still request connected:true on the source scene;
+        // honor it only when the rendered steps form a causal chain.
+        if(b.scene.connected===true&&!diagram.relation&&!b.scene.branch&&
+          !steps.some(step=>step.replacePrevious))diagram.connected=true;
         const setup=b.scene.setup;
         const setupFrame=cue(setup?.word);
         if(typeof setup?.label==='string'&&setup.label.trim()&&setup.label.length<=36&&

@@ -537,6 +537,19 @@ test('a timed process can show its prior state before the first spoken step',()=
   beat.scene.setup.word=4;
   assert.equal(fromStoryboard([beat]).scenes[0].diagram.setup,undefined);
 });
+test('a replaced pending state does not become a connected causal flow',()=>{
+  const beat={text:'A retry waits for a connection',screen:'Retry pending',label:'Retry',prop:'steps',
+    start_frame:0,end_frame:120,fps:30,camera_mode:'insert',
+    words:['A','retry','waits','for','a','connection'].map((text,i)=>({text,start:i*.4,end:i*.4+.2})),
+    scene:{mode:'single',connected:true,setup:{label:'Connection lost',word:0},
+      steps:[{label:'Retry queued',word:1},{label:'Waiting for a connection',word:3,replace_previous:true}]}};
+  const updated=fromStoryboard([beat]).scenes[0].diagram;
+  assert.equal(updated.connected,undefined);
+  assert.equal(updated.steps[1].replacePrevious,true);
+  beat.scene.steps[1].replace_previous=false;
+  const forward=fromStoryboard([beat]).scenes[0].diagram;
+  assert.equal(forward.connected,true);
+});
 test('a plain flow can become a timed process when every new step has a spoken cue',()=>{
   const input=structuredClone(demo);
   const shot=input.scenes[0];
