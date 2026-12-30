@@ -92,3 +92,19 @@ def queue_correction(config,ident,*,all_drafts=False):
             status(folder,"queued","One visual correction queued after the original videos")
             folder.rename(target)
     return target
+
+
+def queue_reviewed_drafts(config,owned):
+    """Queue one correction for each verified draft after originals finish."""
+    count=0
+    for path in sorted((config.data/"jobs").glob("*/state.json")):
+        row=read(path)
+        ident=row["id"]
+        if (row["stage"]!="draft" or not (path.parent/"verification.json").is_file()
+                or not (path.parent/"review.json").is_file() or not (path.parent/"video.mp4").is_file()
+                or not (ident in owned or (path.parent/"request.json").is_file())
+                or (edition_settings(config).data/"jobs"/ident).exists()):
+            continue
+        queue_correction(config,ident,all_drafts=True)
+        count+=1
+    return count

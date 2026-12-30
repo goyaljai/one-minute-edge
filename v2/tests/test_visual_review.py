@@ -12,7 +12,7 @@ from production import prepare_script
 from script_check import review_script
 from storyboard import compile_notes
 from critic import DIMENSIONS
-from corrections import queue_correction,edition,verify_source,pending_editions,withdraw_unstarted
+from corrections import queue_correction,queue_reviewed_drafts,edition,verify_source,pending_editions,withdraw_unstarted
 from visual_review import preview_sheets,review_before_encode,repair
 
 class VisualReview(Workspace,unittest.TestCase):
@@ -157,7 +157,9 @@ class VisualReview(Workspace,unittest.TestCase):
         status(self.job,"draft","Logo pending")
         with self.assertRaisesRegex(ValueError,"No material"):
             queue_correction(self.settings,self.job.name)
-        corrected=queue_correction(self.settings,self.job.name,all_drafts=True)
+        self.assertEqual(queue_reviewed_drafts(self.settings,{self.job.name}),1)
+        self.assertEqual(queue_reviewed_drafts(self.settings,{self.job.name}),0)
+        corrected=edition(self.settings,self.job.name)
         self.assertEqual(len(list((self.settings.data/"jobs").iterdir())),1)
         self.assertEqual(corrected,edition(self.settings,self.job.name))
         verify_source(self.settings,corrected)

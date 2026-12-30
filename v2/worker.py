@@ -26,7 +26,7 @@ from scene_edit import adjust
 from verify import check_previews, check_mp4
 from queue_view import ACTIVE,order,test_ids
 from visual_review import review_before_encode
-from corrections import edition,edition_settings,pending_editions,queue_correction,verify_source
+from corrections import edition,edition_settings,pending_editions,queue_correction,queue_reviewed_drafts,verify_source
 
 
 def run_renderer(job, config, mode):
@@ -285,6 +285,7 @@ def work(config, once=False):
                 if state["stage"] in ACTIVE:
                     pending.append((order(state,tests),job))
             if not pending:
+                queue_reviewed_drafts(config,tests)
                 pending=[((waiting,stamp),folder) for waiting,stamp,folder in pending_editions(config)]
             if pending:
                 selected=min(pending)[1]
@@ -319,14 +320,7 @@ if __name__ == "__main__":
     if options.corrected and not (options.recover or options.resume_layout or options.repair_assets or options.verify):
         raise SystemExit("Select a correction recovery action")
     if options.queue_all_drafts:
-        count=0
-        owned=test_ids(settings)
-        for path in sorted((settings.data/"jobs").glob("*/state.json")):
-            row=read(path)
-            if (row["stage"]=="draft" and (row["id"] in owned or (path.parent/"request.json").is_file())
-                    and not (edition_settings(settings).data/"jobs"/row["id"]).exists()):
-                queue_correction(settings,row["id"],all_drafts=True)
-                count+=1
+        count=queue_reviewed_drafts(settings,test_ids(settings))
         print(f"Queued {count} corrected editions after the original queue.")
     elif options.queue_correction:
         queue_correction(settings,options.queue_correction)
