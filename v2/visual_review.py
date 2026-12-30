@@ -182,7 +182,9 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
         status(job,"visual_review","Correcting the rejected scenes before export")
         try:
             proposal,movie=repair(job,config,result,pages,invoke,failure)
-        except (ValueError,RuntimeError,TimeoutError,subprocess.SubprocessError) as exc:
+        except TimeoutError:
+            raise
+        except (ValueError,RuntimeError,subprocess.SubprocessError) as exc:
             failure=str(exc)[:300]
             continue
         archive=folder/f"before-{attempt}"
@@ -221,6 +223,9 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
             shutil.copytree(archive/"preflight",job/"preflight")
             shutil.rmtree(job/"assets")
             shutil.copytree(archive/"assets",job/"assets")
+            if isinstance(exc,TimeoutError):
+                status(job,"visual_review","Waiting for the artwork service before retrying this repair")
+                raise
             failure=str(exc)[:300]
             continue
     raise ValueError("Preview review does not match the saved direction")

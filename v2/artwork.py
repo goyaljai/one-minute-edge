@@ -309,6 +309,7 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
                     raise ValueError("An adjacent post already uses this drawing. Change the subject and silhouette.")
                 previews=(preview_action(staging,animation,mirrored=mirrored) if kind=="action" else
                           render_previews(staging,svg,animation,transparent=kind in {"prop","diagram"},build=kind=="diagram"))
+                clear_timeout("preview")
                 if kind=="action":
                     last_poses=animation
             except TimeoutError as error:

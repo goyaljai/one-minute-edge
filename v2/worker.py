@@ -276,7 +276,7 @@ def process(job, config):
             finish(job,config,selection,"render_queued")
     except TimeoutError as error:
         state=read(job/"state.json")
-        if state["stage"]=="artwork":
+        if state["stage"] in {"artwork","visual_review"}:
             # A transient asset outage is independent of the movie. Preserve
             # finished assets and let another queued video use the worker.
             write(job/"state.json", {**state, "message":str(error)[:320],

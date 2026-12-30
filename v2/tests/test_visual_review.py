@@ -163,6 +163,38 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertFalse(read(self.job/"visual-verdict.json")["passed"])
         self.assertFalse((self.job/"video.mp4").exists())
 
+    def test_codex_timeout_does_not_spend_visual_repair_round(self):
+        judge=lambda c,r,p,s,images,check:check(self.bad)
+        with patch("visual_review.repair",side_effect=TimeoutError("artwork service unavailable")) as repairing:
+            with self.assertRaises(TimeoutError):
+                review_before_encode(self.job,self.settings,None,None,judge)
+            with self.assertRaises(TimeoutError):
+                review_before_encode(self.job,self.settings,None,None,judge)
+        self.assertEqual(repairing.call_count,2)
+        self.assertTrue((self.job/"visual-review/round-0.json").is_file())
+        self.assertFalse((self.job/"visual-review/round-1.json").exists())
+        self.assertFalse((self.job/"visual-verdict.json").exists())
+
+    def test_replacement_art_timeout_restores_the_approved_preview(self):
+        original=(self.job/"direction.json").read_bytes()
+        slot=read(self.job/"direction.json")["resources"][0]["slot"]
+        pinned=self.job/"assets"/slot
+        pinned.mkdir()
+        write(pinned/"asset.json",dict(hash="verified-art",fallback=False))
+        (pinned/"art.svg").write_text("approved illustration")
+        def fix(*args):
+            direction=read(self.job/"direction.json")
+            direction["resources"][0]["subject"]="Revised state"
+            return direction,read(self.job/"scenes.json")
+        judge=lambda c,r,p,s,images,check:check(self.bad)
+        with patch("visual_review.repair",side_effect=fix),patch("visual_review.acquire",side_effect=TimeoutError("service unavailable")):
+            with self.assertRaises(TimeoutError):
+                review_before_encode(self.job,self.settings,None,None,judge)
+        self.assertEqual((self.job/"direction.json").read_bytes(),original)
+        self.assertEqual((pinned/"art.svg").read_text(),"approved illustration")
+        self.assertEqual(read(self.job/"state.json")["stage"],"visual_review")
+        self.assertFalse((self.job/"visual-verdict.json").exists())
+
     def test_bad_repair_restores_verified_input(self):
         initial=(self.job/"scenes.json").read_bytes()
         def fix(*args):
