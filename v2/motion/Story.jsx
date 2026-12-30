@@ -2,6 +2,7 @@ import React,{createContext,useContext} from 'react';
 import {objectLens,stageBounds} from './moves.mjs';
 import {Img} from 'remotion';
 import {layerOpacity} from './kinetics.mjs';
+import {vectorPose,vectors} from './vectors.mjs';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
 
 export const StudioAssets=createContext({});
@@ -93,7 +94,58 @@ function Movement({frame,scene,row,vertical}) {
   </svg>;
 }
 
-export function Story({scene,frame,stepIndex,schematic}){
+function Vector({x=0,y=0,dx=0,dy=0,ink,opacity=1}){
+  const length=Math.hypot(dx,dy);
+  if(length<2)return null;
+  return <g opacity={opacity} transform={'translate('+x+' '+y+') rotate('+Math.atan2(dy,dx)*180/Math.PI+')'}>
+    <path d={'M0 0H'+length} stroke={c.ink} strokeWidth="19" strokeLinecap="round"/>
+    <path d={'M0 0H'+length} strokeWidth="10" strokeLinecap="round" stroke={ink}/>
+    <path d="M-24 -14L3 0L-24 14Z" transform={'translate('+length+' 0)'}
+      stroke={c.ink} strokeWidth="3" fill={ink} strokeLinejoin="round"/>
+  </g>;
+}
+
+// Several forces or states can belong to the same object. Keep its center fixed.
+function SingleSubject({scene,frame,row,height,view}){
+  const t=smooth((frame-at(scene,'act'))/Math.max(12,at(scene,'result')-at(scene,'act')));
+  const result=step(scene,'result',frame,12);
+  const physical=vectors.has(view);
+  const pose=physical?vectorPose(view,t):null;
+  const cy=height===611?304:410;
+  const size=height===611?333:391;
+  const length=height===611?177:238;
+  const pivot=view==='pivot';
+  const lens=objectLens(scene,frame);
+  const ink=c.amber;
+  const color=c.mint;
+  const labels=[row.sourceLabel,row.targetLabel];
+  return <>
+    <div style={{...box(470-size/2,cy-size*.41,size,size*.82),
+        transform:'rotate('+(pose?.degrees??0)+'deg) scale('+(1+.06*(lens?.phase??0))+')'}}>
+      <StageProp slot={row.source} row={row} x={0} y={0} width={size} frame={frame} phase={t} shadow={false}/>
+    </div>
+    {physical?<svg viewBox={'0 0 940 '+height} style={box(0,0,940,height)}>
+      <g transform={'translate(470 '+cy+')'}>
+        {pivot?[-1,1].map((side,i)=><Vector key={i} x={side*size*.28} y={side*size*.09*t}
+          dy={-length*.7*(i?pose.right:pose.left)} ink={i?color:ink}/>):<>
+          {view!=='resolve'&&<Vector dy={length} ink={color}/>}
+          <Vector dx={pose.x*length} dy={-pose.y*length} ink={ink}/>
+          {pose.x>.01&&<g opacity={.55+.45*result}>
+            <path d={'M0 '+(-pose.y*length)+'H'+pose.x*length+'V0'} stroke={c.ivory} fill="none" strokeWidth="4" strokeDasharray="8 7"/>
+            {view==='resolve'?<Vector dx={pose.x*length} ink={color}/>:<Vector dy={-pose.y*length} ink={c.ivory}/>}
+          </g>}
+          <circle r="10" fill={c.ivory} stroke={c.ink} strokeWidth="4"/>
+        </>}
+      </g>
+    </svg>:<div style={{...box(290+165*t,cy-105,190,190),border:'6px solid '+ink,
+       borderRadius:100,opacity:step(scene,'act',frame)}}/>}
+    {labels.map((label,i)=><div data-check="prop-label" key={i} style={{
+      ...box(i?681:15,cy-49,244,116),display:'grid',alignItems:'center',textAlign:'center',textWrap:'balance',
+      overflowWrap:'anywhere',opacity:i?.32+.68*t:1,...text(Math.min(42,Math.max(25,356/label.length)),i?color:ink)}}>{label}</div>)}
+  </>;
+}
+
+export function Story({scene,frame,stepIndex,schematic,view="auto"}){
   const row=scene.diagram.steps[stepIndex];
   const {layout}=scene;
   const close=layout==='detail'||layout==='lesson';
@@ -111,7 +163,8 @@ export function Story({scene,frame,stepIndex,schematic}){
       background:'radial-gradient(ellipse at 22% 10%,#58483390,transparent 82%),linear-gradient(165deg,#2d353a,#182128)',
       boxShadow:'inset 0 3px #988d777a,0 12px #100d0c,0 32px 29px #0b070653'}}>
       <div style={{...box(0,33,940,48),textAlign:'center',...cap(29,c.amber)}}>{row.verb}</div>
-      {schematic?.parts?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:<>
+      {schematic?.parts?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
+        row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view}/>:<>
       {[[row.source,row.sourceLabel],[row.target,row.targetLabel]].map(([id,label],i)=>{
         const pos=stageBounds(layout,!lonely,i,lens);
         const fixed=stageBounds(layout,!lonely,i,null);

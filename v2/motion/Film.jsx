@@ -151,9 +151,9 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
       <Direction scene={scene} frame={frame} customMorph={instrument}
         previous={Prior&&<Prior scene={previous} frame={previous.duration-1} name={appName} logo={logo}
-          stepIndex={index-2} cover={cover} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
+          stepIndex={index-2} cover={cover} view={placements.views?.[previous.id]} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
       <Visual scene={scene} frame={frame} name={appName} logo={logo}
-        stepIndex={index-1} cover={cover} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
+        stepIndex={index-1} cover={cover} view={placements.views?.[scene.id]} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
       </Direction>
       {!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>

@@ -7,6 +7,8 @@ import re
 
 from contracts import ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS, TABLEAU, validate
 
+VIEW=one("auto","detail","balance","pivot","resolve","project","compensate")
+
 POSITION = one("left","right")
 NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(32),result=text(22),detail=text(25),
            camera=SHOT["camera"],transition=SHOT["transition"],set=SHOT["set"],
@@ -30,7 +32,7 @@ def note_schema(family, commissions=False, chart=None):
             props["diagram"]=request
             if chart is not None:
                 slot=one(*(p["slot"] for p in chart["props"]))
-                step=obj(**{**TABLEAU["properties"],"source":slot,"target":slot})
+                step=obj(**{**TABLEAU["properties"],"source":slot,"target":slot},view=VIEW)
                 n=len(chart["steps"])
                 props["demonstrations"]=array(step,n,n)
     return obj(**props)
@@ -179,8 +181,14 @@ def compile_notes(brief,writing,selection,config,result):
             shots[-1]["camera"]="locked"
     stage_notes(shots)
     direction=dict(shots=shots)
+    views={}
     if "demonstrations" in result:
-        direction["demonstrations"]=result["demonstrations"]
+        direction["demonstrations"]=[]
+        for shot,step in zip(shots[1:-1],result["demonstrations"],strict=True):
+            view=validate(VIEW,step["view"])
+            direction["demonstrations"].append({k:v for k,v in step.items() if k!="view"})
+            if view!="auto":
+                views[shot["id"]]=view
     plan=compile_movie(brief,directed_script(writing,direction),selection,config.wps,config.app["name"])
     gallery=result.get("gallery",[])
     if len({p["slot"] for p in gallery})!=len(gallery) or len({p["subject"].casefold() for p in gallery})!=len(gallery):
@@ -193,6 +201,8 @@ def compile_notes(brief,writing,selection,config,result):
     if len({r["slot"] for r in resources})!=len(resources):
         raise ValueError("Each resource requires its own slot")
     placements={"gallery":[p["slot"] for p in gallery],"scenery":"scene-scenery"}
+    if views:
+        placements["views"]=views
     if "cover" in result:
         placements["cover"]="scene-cover"
     by_id={s["id"]:s for s in shots}

@@ -81,11 +81,13 @@ class Flow(Workspace,unittest.TestCase):
                     visual=outputs["director"]
                     visual["performance"]=dict(scene="step-2",art=dict(subject="Lift a finger",style="Hold",tags=["lift","hand"]))
                     visual["diagram"]=dict(scene="step-3",art=dict(subject="Two objects",style="Ink",tags=["draw","pairs"]))
-                    visual["demonstrations"]=deepcopy(script["diagram"]["steps"])
+                    visual["demonstrations"]=[dict(step,view="auto") for step in script["diagram"]["steps"]]
+                    visual["demonstrations"][0]["view"]="detail"
                     visual["demonstrations"][1]["outcome"]="Result checked"
                     selected=check_approval(job,self.settings)
                     direction,movie=direct_lesson(read(job/"brief.json"),script,selected,self.settings,invoke,commissions=True)
                     self.assertEqual(movie["scenes"][2]["diagram"]["steps"][1]["outcome"],"Result checked")
+                    self.assertEqual(direction["placements"]["views"],{"step-1":"detail"})
                     self.assertEqual(script["diagram"]["steps"][1]["outcome"],"Example")
                     self.assertEqual(movie,compile_movie(read(job/"brief.json"),directed_script(script,direction),
                                                         selected,self.settings.wps,self.settings.app["name"]))

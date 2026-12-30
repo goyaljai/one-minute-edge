@@ -70,6 +70,7 @@ v2/motion/moves.json
 v2/motion/moves.mjs
 v2/motion/presenter.mjs
 v2/motion/render.mjs
+v2/motion/vectors.mjs
 v2/motion_study.py
 v2/package-lock.json
 v2/package.json
@@ -119,6 +120,7 @@ v2/tests/test_phase1.py
 v2/tests/test_phase2.py
 v2/tests/test_recovery.py
 v2/tests/test_review.py
+v2/tests/vectors.test.mjs
 v2/timeline.py
 v2/verify.py
 v2/worker.py
