@@ -96,8 +96,8 @@ function PhoneEvidence({clue,frame,sourceOnly=false}){
         <div style={{height:4,width:276,background:'#345965',margin:'22px 0 30px'}}/>
         <div style={{position:'relative',background:'#193F49',border:'3px solid '+(mismatch>.5?'#F5A77E':'#4E8587'),borderRadius:'27px 27px 7px 27px',
           padding:'28px 22px',minHeight:228,boxSizing:'border-box',boxShadow:'0 16px 28px #03131C77'}}>
-          <div style={{position:'absolute',inset:'28px 22px',fontSize:48,fontWeight:800,
-            lineHeight:1.12,color:'#A8D2CA',opacity:1-reveal}}>What appears here?</div>
+          <div style={{position:'absolute',inset:'28px 22px',fontSize:(clue.pending?.length??0)>24?40:48,fontWeight:800,
+            lineHeight:1.12,overflowWrap:'anywhere',color:'#A8D2CA',opacity:1-reveal}}>{clue.pending??'What appears here?'}</div>
           {answer.label&&<div style={{fontSize:30,fontWeight:800,color:'#A8D2CA',opacity:reveal}}>{answer.label}</div>}
           <div style={{fontSize:answer.value.length>15?56:78,fontWeight:900,lineHeight:1.05,
             letterSpacing:'-.045em',overflowWrap:'anywhere',color:'#FFC09A',

@@ -150,6 +150,11 @@ test('a contrast poster keeps its meaning while older poster clues remain valid'
   const retained=revise(contrast,[{shot:0,posterClue:{before:'Test a summary offline',after:'Summary stalled',kind:'sequence'}}]);
   assert.equal(retained.scenes[0].posterClue.cue,contrast.scenes[0].posterClue.cue);
   assert.equal(retained.scenes[0].posterClue.before,'Test a summary offline');
+  const pending=revise(contrast,[{shot:0,posterClue:{...clue,pending:'Compare the source'}}]);
+  assert.equal(pending.scenes[0].posterClue.pending,'Compare the source');
+  assert.equal(pending.scenes[0].posterClue.cue,contrast.scenes[0].posterClue.cue);
+  assert.throws(()=>revise(contrast,[{shot:0,posterClue:{...clue,pending:'x'.repeat(33)}}]));
+
   assert.throws(()=>revise(input,[{shot:0,posterClue:{before:'Test a summary offline',after:'Summary stalled'}}]));
   const legacy=revise(input,[{shot:0,posterClue:{before:clue.before,after:clue.after},clueWord:0}]);
   assert.equal(legacy.scenes[0].posterClue.kind,undefined);

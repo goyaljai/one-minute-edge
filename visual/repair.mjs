@@ -43,7 +43,7 @@ export function revise(original, repairs) {
     }
     if(fix.posterClue!==undefined||fix.clueWord!==undefined){
       const clue=fix.posterClue??scene.posterClue;
-      const clueKeys=Object.keys(clue??{}).filter(key=>key!=='cue').sort().join(',');
+      const clueKeys=Object.keys(clue??{}).filter(key=>key!=='cue'&&key!=='pending').sort().join(',');
       const cue=Number.isInteger(fix.clueWord)?Math.round((scene.words[fix.clueWord]?.start??-1)*30):
         scene.posterClue?.cue;
       if(fix.shot!==0||!scene.openingPlate||!clue||
@@ -51,13 +51,13 @@ export function revise(original, repairs) {
         !['after,before','after,before,kind'].includes(clueKeys)||
         (clue.kind!==undefined&&!['contrast','sequence'].includes(clue.kind)))
         throw Error('A poster clue needs two short states and a spoken opening word, or may retain its existing cue');
-      if([clue.before,clue.after].some(value=>typeof value!=='string'||/[\r\n]/.test(value)))
+      if([clue.before,clue.after,...(clue.pending!==undefined?[clue.pending]:[])].some(value=>typeof value!=='string'||/[\r\n]/.test(value)))
         throw Error('Poster clue states must be separate single-line labels');
       const evidence=[scene.title,...original.scenes.flatMap(shot=>shot.words.map(word=>word.text))].join(' ');
       const numbers=String(clue.before+' '+clue.after).match(/\d+(?:[.,]\d+)*/g)??[];
       const supported=new Set(evidence.match(/\d+(?:[.,]\d+)*/g)??[]);
       if(numbers.some(number=>!supported.has(number)))throw Error('Poster clue introduces an unsupported number');
-      scene.posterClue={before:clue.before,after:clue.after,
+      scene.posterClue={before:clue.before,after:clue.after,...(clue.pending!==undefined?{pending:clue.pending}:{}),
         ...(clue.kind?{kind:clue.kind}:{}),cue:Math.min(scene.frames-1,cue)};
     }
     if(fix.invitation!==undefined){

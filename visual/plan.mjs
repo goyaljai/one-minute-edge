@@ -394,7 +394,7 @@ export const scene=z.object({
   discovery:z.boolean().optional(),
   openingPlate:z.boolean().optional(),
   posterObject:z.enum(['quad','phone','chip','folder','book','box','target']).optional(),
-  posterClue:z.object({before:brief.max(24),after:brief.max(24),cue:z.number().int().nonnegative(),
+  posterClue:z.object({before:brief.max(24),after:brief.max(24),pending:brief.max(32).optional(),cue:z.number().int().nonnegative(),
     kind:z.enum(['contrast','sequence']).optional()}).optional(),
   openingFocus:brief.max(34).regex(/^[^\r\n]+$/).optional(),
   wordHighlights:z.boolean().optional(),
