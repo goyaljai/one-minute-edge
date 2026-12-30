@@ -50,6 +50,16 @@ export function assertTarget(bounds,zone){
       throw Error('Camera target leaves frame at '+edge);
   }
 }
+// Chart labels and comparison keys extend beyond the camera's named detail.
+// Approach the full-size panel from farther back, keeping every edge visible.
+export function panelCamera(scene,frame){
+  if(scene.preview==='hook'||scene.diagram?.kind==='story'||!cameras.has(scene.move?.preset))return null;
+  const a=cameraAt(scene,frame);
+  const p=clamp((a.scale-1)/(scene.move.zoom-1));
+  const {cx,cy}=targetBox(scene);
+  const inset=Math.min(.095,(scene.move.zoom-1)*.25)*(1-p);
+  return {x:inset*cx,y:inset*cy,scale:1-inset,landed:a.landed};
+}
 export function assertMotion(scene,prior){
   const m=scene.move;
   if(!m)return;

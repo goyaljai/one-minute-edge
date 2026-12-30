@@ -1,7 +1,7 @@
 import React from 'react';
 import {AbsoluteFill} from 'remotion';
 import {box,c,cap,clamp,smooth,text} from './design.mjs';
-import {cameraAt,cameras,movePhase,viewport,objectLens} from './moves.mjs';
+import {cameraAt,cameras,movePhase,viewport,objectLens,panelCamera} from './moves.mjs';
 
 // No heading, captions, actor or product action belongs to this transform tree.
 export function Direction({scene,frame,children,previous,customMorph=false}){
@@ -10,6 +10,11 @@ export function Direction({scene,frame,children,previous,customMorph=false}){
   const p=movePhase(scene,frame),kind=m.preset;
   const area=viewport(scene);
   if(objectLens(scene,frame))return children;
+  const panel=panelCamera(scene,frame);
+  if(panel)return <AbsoluteFill data-panel-camera="" style={{
+      transformOrigin:'0 0',transform:'matrix('+[panel.scale,0,0,panel.scale,panel.x,panel.y].join(',')+')'}}>
+    {children}
+  </AbsoluteFill>;
   if(cameras.has(kind)){
     const a=cameraAt(scene,frame);
     const clip='inset('+area.top+'px '+(1080-area.right)+'px '+(1920-area.bottom)+'px '+area.left+'px)';

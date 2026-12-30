@@ -3,7 +3,24 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {presets,assertMotion,cameraAt,assertTarget,viewport,reading,stableText,movePhase} from '../motion/moves.mjs';
 import {measure} from '../motion/layout.mjs';
-import {objectLens,stageBounds} from '../motion/moves.mjs';
+import {objectLens,stageBounds,panelCamera} from '../motion/moves.mjs';
+
+test('a diagram close-up preserves both ends of every row, including the far unit',()=>{
+  for(const kind of ['trace','classifier','decoder'])for(const target of ['reading','subject','evidence']){
+    for(const preset of ['focus_zoom','map_dive','push_in']){
+      const s={layout:'focus',diagram:{kind},characters:[{}],duration:161,
+        move:{...presets[preset],start:23,preset,target}};
+      for(let f=0;f<s.duration;f++){
+        const a=panelCamera(s,f);
+        assert(a.x>=0&&a.x+1080*a.scale<=1080);
+        assert(a.y+200*a.scale>=200&&a.y+1600*a.scale<=1600);
+        if(a.landed)assert.equal(a.scale,1);
+      }
+      assert.equal(panelCamera({...s,preview:'hook'},60),null);
+      assert.equal(panelCamera({...s,diagram:{kind:'story'}},60),null);
+    }
+  }
+});
 
 test('an object focus keeps the artwork and label inside the presentation board',()=>{
   for(const [layout,actor] of [['probe',true],['detail',false],['handoff',false],['lesson',true],['bench',true]]){

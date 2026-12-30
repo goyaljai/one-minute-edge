@@ -11,6 +11,7 @@ import {Lesson} from './Lesson';
 import {StudioAssets, Story, StageProp} from './Story';
 import {Trace, Ruler, Result, Evidence, Outcome} from './Instruments';
 import {Direction} from './Direction';
+import {panelCamera} from './moves.mjs';
 import {FoldingScope} from './FoldingScope';
 
 function Workbench({scene,frame,scenery}) {
@@ -133,6 +134,7 @@ function Scene({scene,appName,logo,index,placements,previous}) {
   const cover=placements.cover??scene.diagram.steps?.[0].source;
   const intro=ease(frame/motion.transition);
   const wipe=!scene.move&&scene.transition==='wipe';
+  const title=scene.move?.preset==='map_dive'&&panelCamera(scene,frame)?.landed&&scene.move.label||scene.title;
   const titleSize=Math.min(type.title,scene.title.length>21?65:scene.title.length>15?76:85);
   return <AbsoluteFill ref={container} style={{fontFamily:type.family,background:c.night,overflow:'hidden',fontVariantNumeric:'tabular-nums'}}>
     <Workbench scene={scene} frame={frame} scenery={placements.scenery}/>
@@ -140,7 +142,7 @@ function Scene({scene,appName,logo,index,placements,previous}) {
     {scene.preview!=='hook'&&<div data-box="title" style={{...box(spacing.edge,spacing.top,936,'auto'),
       ...text(titleSize,c.ivory,1000),textWrap:'balance',maxHeight:196,paddingBottom:18,
       transform:scene.move?'none':'translateY('+((1-intro)*13)+'px)',textShadow:'0 3px 20px #0e090787'}}>
-      {scene.title}
+      {title}
     </div>}
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
       <Direction scene={scene} frame={frame} customMorph={instrument}
