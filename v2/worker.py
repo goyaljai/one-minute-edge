@@ -12,7 +12,7 @@ from allowance import refresh
 
 from config import ROOT, Settings
 from companions import recording_material
-from critic import needs_attention, review_export
+from critic import DIMENSIONS, needs_attention, review_export
 from frame_audit import audit_movie
 from director import direct
 from storyboard import directed_script
@@ -47,6 +47,38 @@ def run_renderer(job, config, mode):
     if result.returncode:
         (job / f"{mode}-error.txt").write_text(result.stderr[-5000:])
         raise RuntimeError(f"Could not produce {mode}. Check the job's local {mode} log.")
+
+
+def service_timeout(job,config,error):
+    """Bound provider retries per job so an outage cannot spend tokens forever."""
+    state=read(job/"state.json")
+    stage=state["stage"]
+    history=job/"service-timeouts.json"
+    counts=read(history) if history.is_file() else {}
+    counts[stage]=counts.get(stage,0)+1
+    write(history,counts)
+    limit=2 if stage=="visual_review" else 4
+    if counts[stage]<=limit:
+        write(job/"state.json",{**state,"message":str(error)[:320],
+                                 "retryAfter":time.time()+180,"updated":time.time()})
+        return
+    if stage=="visual_review":
+        # The checked stills remain valid. Export one labelled draft when the
+        # independent service cannot return a verdict after bounded retries.
+        try:
+            check_render_approval(job,config)
+            assessment=dict(scores={name:1 for name in DIMENSIONS},
+                            verdict="Independent visual review unavailable",
+                            limits="Provider timed out after bounded attempts; inspect before publishing.",
+                            findings=[])
+            write(job/"visual-verdict.json",dict(digest=render_fingerprint(job,config),
+                                                   passed=False,rounds=0,assessment=assessment,
+                                                   error=str(error)[:300]))
+            status(job,"render_queued","Review service unavailable · rendering a labelled draft")
+        except (ValueError,OSError,KeyError) as invalid:
+            status(job,"failed","Preview approval could not be verified: "+str(invalid)[:300])
+    else:
+        status(job,"failed","Artwork service unavailable after bounded attempts. Retry this job explicitly.")
 
 
 def resume_export(job,config):
@@ -283,10 +315,7 @@ def process(job, config):
     except TimeoutError as error:
         state=read(job/"state.json")
         if state["stage"] in {"artwork","visual_review"}:
-            # A transient asset outage is independent of the movie. Preserve
-            # finished assets and let another queued video use the worker.
-            write(job/"state.json", {**state, "message":str(error)[:320],
-                                      "retryAfter":time.time()+180, "updated":time.time()})
+            service_timeout(job,config,error)
         elif not recover(job,error):
             status(job,"review" if (job/"video.mp4").is_file() else "failed",str(error)[:400])
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, KeyError) as error:

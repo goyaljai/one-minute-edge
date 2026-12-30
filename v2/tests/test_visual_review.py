@@ -20,6 +20,7 @@ from deploy.pin_default_logo import pin
 from deploy.prune_finished import prune_job
 from branding import current_logo,save_logo
 from promotion import promote_ready,promoted_edition,reconcile
+from worker import service_timeout
 
 class VisualReview(Workspace,unittest.TestCase):
     def test_finished_checkpoint_pruning_keeps_video_and_review(self):
@@ -175,6 +176,22 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertTrue((self.job/"visual-review/round-0.json").is_file())
         self.assertFalse((self.job/"visual-review/round-1.json").exists())
         self.assertFalse((self.job/"visual-verdict.json").exists())
+
+    def test_repeated_visual_service_timeout_exports_only_a_labelled_draft(self):
+        write(self.job/"stills-approval.json",dict(digest=render_fingerprint(self.job,self.settings)))
+        status(self.job,"visual_review","Checking")
+        for count in (1,2):
+            service_timeout(self.job,self.settings,TimeoutError("critic unavailable"))
+            state=read(self.job/"state.json")
+            self.assertEqual(state["stage"],"visual_review")
+            self.assertGreater(state["retryAfter"],state["updated"])
+            self.assertEqual(read(self.job/"service-timeouts.json")["visual_review"],count)
+        service_timeout(self.job,self.settings,TimeoutError("critic unavailable"))
+        self.assertEqual(read(self.job/"state.json")["stage"],"render_queued")
+        verdict=read(self.job/"visual-verdict.json")
+        self.assertFalse(verdict["passed"])
+        self.assertEqual(verdict["rounds"],0)
+        self.assertEqual(verdict["digest"],render_fingerprint(self.job,self.settings))
 
     def test_replacement_art_timeout_restores_the_approved_preview(self):
         original=(self.job/"direction.json").read_bytes()

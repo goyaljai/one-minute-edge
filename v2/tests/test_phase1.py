@@ -16,7 +16,7 @@ from director import direct
 from jobs import (approve, check_approval, check_render_approval, lock, read,
                   render_fingerprint, status, write)
 from timeline import NeedsRewrite, caption_groups, compile_movie, validate_brief
-from worker import work
+from worker import work,service_timeout
 from verify import check_streams
 
 
@@ -91,6 +91,16 @@ class Isolated(Workspace, unittest.TestCase):
         with patch("worker.process") as process:
             work(self.settings,True)
             process.assert_called_once_with(blocked,self.settings)
+
+    def test_repeated_artwork_timeout_stops_without_an_infinite_queue(self):
+        job=create(self.settings)
+        status(job,"artwork","Drawing")
+        for _ in range(4):
+            service_timeout(job,self.settings,TimeoutError("provider unavailable"))
+            self.assertEqual(read(job/"state.json")["stage"],"artwork")
+        service_timeout(job,self.settings,TimeoutError("provider unavailable"))
+        self.assertEqual(read(job/"state.json")["stage"],"failed")
+        self.assertEqual(read(job/"service-timeouts.json")["artwork"],5)
 
     def test_live_direction_contract_includes_distinct_art_briefs(self):
         job=create(self.settings)
