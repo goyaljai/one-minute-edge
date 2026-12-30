@@ -6,7 +6,7 @@ import shutil
 from tempfile import TemporaryDirectory
 
 from critic import assess,samples
-from jobs import check_approval,lock,lookup,read,status,write
+from jobs import check_approval,job_app,lock,lookup,read,status,write
 from queue_view import ACTIVE
 
 
@@ -50,7 +50,10 @@ def verify_source(config,job):
     source=read(job/"correction.json")
     if source["original"]!=job.name or source["hash"]!=sha256((original/"video.mp4").read_bytes()).hexdigest():
         raise ValueError("The initial export has changed")
-    if read(original/"approval.json")["digest"]!=read(job/"approval.json")["digest"]:
+    if (check_approval(original,config)!=check_approval(job,config)
+            or read(original/"brief.json")!=read(job/"brief.json")
+            or read(original/"writing.json")!=read(job/"writing.json")
+            or job_app(original,config)!=job_app(job,config)):
         raise ValueError("A visual correction cannot change the approved script")
 
 

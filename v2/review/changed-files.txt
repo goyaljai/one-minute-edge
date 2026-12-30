@@ -14,6 +14,8 @@ v2/art/review.txt
 v2/art/workshop.mjs
 v2/artwork.py
 v2/branding.py
+v2/branding_assets/level-up-with-jai.png
+v2/branding_assets/make_logo.py
 v2/commission.txt
 v2/companions.py
 v2/config.py
@@ -28,6 +30,7 @@ v2/deploy/edge-studio-v2.service
 v2/deploy/edge-worker-v2.service
 v2/deploy/owner-service.sh
 v2/deploy/owner.py
+v2/deploy/pin_default_logo.py
 v2/deploy/preview-service.sh
 v2/deploy/preview.py
 v2/deploy/route.py

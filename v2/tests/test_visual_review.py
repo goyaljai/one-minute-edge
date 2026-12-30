@@ -1,5 +1,6 @@
 from copy import deepcopy
 from hashlib import sha256
+from io import BytesIO
 import unittest
 from unittest.mock import patch
 from PIL import Image
@@ -14,6 +15,8 @@ from storyboard import compile_notes
 from critic import DIMENSIONS
 from corrections import queue_correction,queue_reviewed_drafts,edition,verify_source,pending_editions,withdraw_unstarted
 from visual_review import preview_sheets,review_before_encode,repair
+from deploy.pin_default_logo import pin
+from branding import current_logo
 
 class VisualReview(Workspace,unittest.TestCase):
     def setUp(self):
@@ -162,6 +165,11 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertEqual(queue_reviewed_drafts(self.settings,{self.job.name}),1)
         self.assertEqual(queue_reviewed_drafts(self.settings,{self.job.name}),0)
         corrected=edition(self.settings,self.job.name)
+        image=BytesIO()
+        Image.new("RGBA",(120,80),"#173D35").save(image,format="PNG")
+        self.assertEqual(pin(self.settings,image.getvalue())["pinned"],1)
+        self.assertIsNone(current_logo(self.job))
+        self.assertIsNotNone(current_logo(corrected))
         self.assertEqual(len(list((self.settings.data/"jobs").iterdir())),1)
         self.assertEqual(corrected,edition(self.settings,self.job.name))
         verify_source(self.settings,corrected)
