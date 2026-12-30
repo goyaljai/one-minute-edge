@@ -291,7 +291,13 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
                 review = {"feedback": str(error)[:500]}
             else:
                 try:
-                    review = validate(REVIEW, invoke(config, "art director", judge_prompt, REVIEW, images=previews))
+                    # A timeout contains no judgement about the picture. Keep the
+                    # validated pixels alive for one retry before spending a redraw.
+                    try:
+                        answer=invoke(config,"art director",judge_prompt,REVIEW,images=previews)
+                    except (TimeoutError,subprocess.TimeoutExpired):
+                        answer=invoke(config,"art director",judge_prompt,REVIEW,images=previews)
+                    review = validate(REVIEW,answer)
                 except (ValueError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as error:
                     review = {"feedback": str(error)[:500]}
             history.append(review)

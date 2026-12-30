@@ -1,0 +1,160 @@
+from copy import deepcopy
+from hashlib import sha256
+import unittest
+from unittest.mock import patch
+from PIL import Image
+from test_phase1 import Workspace
+from test_owner import mocked_chain
+from config import ROOT
+from jobs import read,write,status,check_approval
+from editor import submit
+from production import prepare_script
+from script_check import review_script
+from storyboard import compile_notes
+from critic import DIMENSIONS
+from corrections import queue_correction,edition,verify_source,pending_editions,withdraw_unstarted
+from visual_review import preview_sheets,review_before_encode,repair
+
+class VisualReview(Workspace,unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.job=submit(self.settings,dict(title="Why does it change?",intent="create",nonce="c"*32))
+        answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(self.job,self.settings,invoke)
+        answers["script reviewer"]=dict(decision="use",hook=0,reason="Clear",changes=[])
+        review_script(self.job,self.settings,invoke)
+        script=read(self.job/"writing.json")
+        notes=answers["director"]
+        self.notes=notes
+        for b,n in zip(script["beats"],notes["instructions"]):
+            n["move"]["cue"]=b["groups"][0]
+        direction,movie=compile_notes(read(self.job/"brief.json"),script,0,self.settings,notes)
+        write(self.job/"direction.json",direction)
+        write(self.job/"scenes.json",movie)
+        self.movie=movie
+        self.good=dict(scores=dict.fromkeys(DIMENSIONS,4),verdict="Clear",limits="Stills only",findings=[])
+        folder=self.job/"preflight"
+        folder.mkdir()
+        samples=[]
+        for s in movie["scenes"]:
+            for offset in (0,15,s["duration"]-1):
+                n=s["start"]+offset
+                Image.new("RGB",(108,192),"ivory").save(folder/f"{n}.png")
+                samples.append(dict(frame=n,count=4,issues=[]))
+        write(folder/"layout.json",samples)
+        write(folder/"previews.json",[])
+        (self.job/"assets").mkdir()
+        for name in ("hook","diagnosis","result"):
+            Image.new("RGB",(108,192),"ivory").save(self.job/(name+".png"))
+        write(self.job/"previews.json",[])
+        write(self.job/"stills-approval.json",{})
+        self.index,_=preview_sheets(self.job)
+        self.bad=deepcopy(self.good)
+        self.bad["scores"]["mutedClarity"]=2
+        self.bad["findings"]=[dict(sceneId=self.index[1]["sceneId"],frame=self.index[1]["frames"][1],
+            severity="major",observation="Result not visible",suggestion="Show both readings",patch=None)]
+
+    def test_preview_indices_match_real_files_and_reject_bad_layout(self):
+        self.assertEqual(len(self.index),len(self.movie["scenes"]))
+        for row in self.index:
+            self.assertTrue(all((self.job/"preflight"/f"{n}.png").is_file() for n in row["frames"]))
+        write(self.job/"preflight/layout.json",[dict(frame=0,count=1,issues=["overflow"])])
+        with self.assertRaisesRegex(ValueError,"Technical layout"):
+            preview_sheets(self.job)
+
+    def test_director_changes_only_rejected_scene_and_keeps_timing(self):
+        script=read(self.job/"writing.json")
+        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
+        response["demonstrations"]=[dict(row,view="auto") for row in script["diagram"]["steps"]]
+        note=deepcopy(self.notes["instructions"][1])
+        note["title"]="Inspect this result"
+        response[note["id"]]=note
+        judge=lambda c,r,p,s,images,check:check(deepcopy(response))
+        direction,movie=repair(self.job,self.settings,self.bad,[],judge)
+        self.assertEqual(movie["frames"],self.movie["frames"])
+        self.assertEqual(movie["scenes"][1]["title"],note["title"])
+        self.assertEqual([s["line"] for s in movie["scenes"]],[s["line"] for s in self.movie["scenes"]])
+        response["demonstrations"][-1]["outcome"]="Unrelated change"
+        with self.assertRaisesRegex(ValueError,"unflagged"):
+            repair(self.job,self.settings,self.bad,[],judge)
+
+    def test_pass_is_cached_and_stale_previews_are_not_reused(self):
+        calls=[]
+        def judge(c,role,prompt,schema,images,check):
+            calls.append(role)
+            self.assertTrue(all(p.is_file() for p in images))
+            return check(self.good)
+        render=lambda *a:self.fail("Passing preview must not render")
+        review_before_encode(self.job,self.settings,render,None,judge)
+        review_before_encode(self.job,self.settings,render,None,judge)
+        self.assertEqual(len(calls),1)
+        Image.new("RGB",(108,192),"black").save(self.job/"hook.png")
+        review_before_encode(self.job,self.settings,render,None,judge)
+        self.assertEqual(len(calls),2)
+
+    def test_two_repairs_then_honest_warning_and_no_video_created(self):
+        calls=[]
+        def judge(c,role,prompt,schema,images,check):
+            calls.append(role)
+            return check(self.bad)
+        def fix(*args):
+            direction=read(self.job/"direction.json")
+            movie=read(self.job/"scenes.json")
+            movie["scenes"][1]["title"]+="!"
+            return direction,movie
+        with patch("visual_review.repair",side_effect=fix) as repairing:
+            review_before_encode(self.job,self.settings,lambda *a:None,lambda *a:None,judge)
+        self.assertEqual(repairing.call_count,2)
+        self.assertEqual(len(calls),3)
+        self.assertFalse(read(self.job/"visual-verdict.json")["passed"])
+        self.assertFalse((self.job/"video.mp4").exists())
+
+    def test_bad_repair_restores_verified_input(self):
+        initial=(self.job/"scenes.json").read_bytes()
+        def fix(*args):
+            movie=deepcopy(self.movie)
+            movie["scenes"][1]["title"]="Changed"
+            return read(self.job/"direction.json"),movie
+        def reject(*args):raise ValueError("overflow")
+        judge=lambda c,r,p,s,images,check:check(self.bad)
+        with patch("visual_review.repair",side_effect=fix):
+            review_before_encode(self.job,self.settings,reject,None,judge)
+        self.assertEqual((self.job/"scenes.json").read_bytes(),initial)
+        self.assertIn("overflow",read(self.job/"visual-verdict.json")["error"])
+
+    def test_corrected_edition_preserves_original_and_is_private(self):
+        self.login()
+        (self.job/"video.mp4").write_bytes(b"ORIGINAL")
+        write(self.job/"verification.json",{})
+        write(self.job/"review.json",dict(videoHash=sha256(b"ORIGINAL").hexdigest(),assessment=self.good))
+        status(self.job,"draft","Logo pending")
+        with self.assertRaisesRegex(ValueError,"No material"):
+            queue_correction(self.settings,self.job.name)
+        corrected=queue_correction(self.settings,self.job.name,all_drafts=True)
+        self.assertEqual(len(list((self.settings.data/"jobs").iterdir())),1)
+        self.assertEqual(corrected,edition(self.settings,self.job.name))
+        verify_source(self.settings,corrected)
+        self.assertEqual(check_approval(corrected,self.settings),0)
+        self.assertEqual(len(list(pending_editions(self.settings))),1)
+        with self.assertRaisesRegex(ValueError,"already"):
+            queue_correction(self.settings,self.job.name,all_drafts=True)
+        write(corrected/"scenes.json",self.movie)
+        with self.assertRaisesRegex(ValueError,"started"):
+            withdraw_unstarted(self.settings,self.job.name)
+        url="/v2/jobs/"+self.job.name
+        page=self.client.get(url,base_url=self.base)
+        self.assertIn("View correction",page.text)
+        with self.client.get(url+"/video.mp4",base_url=self.base) as response:
+            self.assertEqual(response.data,b"ORIGINAL")
+        self.assertEqual(self.client.get(url+"/video.mp4?edition=corrected",base_url=self.base).status_code,404)
+        (corrected/"video.mp4").write_bytes(b"CORRECTED")
+        status(corrected,"draft","Check")
+        with self.client.get(url+"/video.mp4?edition=corrected",base_url=self.base) as response:
+            self.assertEqual(response.data,b"CORRECTED")
+        with self.client.get(url+"/video.mp4",base_url=self.base) as response:
+            self.assertEqual(response.data,b"ORIGINAL")
+        self.assertEqual(self.client.post(url+"/rating?edition=corrected",base_url=self.base,
+            data=dict(csrf=self.csrf)).status_code,403)
+        (self.job/"video.mp4").write_bytes(b"CHANGED")
+        with self.assertRaisesRegex(ValueError,"has changed"):
+            verify_source(self.settings,corrected)

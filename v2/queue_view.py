@@ -7,7 +7,7 @@ STEPS=(
     ("Script", ("writing","script_check")),
     ("Direction", ("queued","directing","scene_queued")),
     ("Artwork", ("artwork",)),
-    ("Layout", ("previewing","approved_render","render_queued")),
+    ("Layout", ("previewing","approved_render","render_queued","visual_review")),
     ("Render", ("rendering",)),
     ("Review", ("checking","reviewing")),
 )

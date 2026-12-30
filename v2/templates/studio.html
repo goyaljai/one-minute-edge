@@ -121,6 +121,12 @@
 {% else %}
   <p class="label">{{ writing.language|default(params.language)|title }} · 9:16 · Silent</p>
   <h1 class="compact">{{ brief.title }}</h1>
+  {% if correction_state %}
+    <p class="hint">{{ 'Corrected edition' if corrected else 'Original export' }} ·
+      {% if corrected %}<a href="{{ url_for('studio.job_page',ident=state.id,edition='original') }}">View original</a>
+      {% else %}<a href="{{ url_for('studio.job_page',ident=state.id,edition='corrected') }}">View correction · {{ correction_state.stage|replace('_',' ') }}</a>{% endif %}
+    </p>
+  {% endif %}
   {% if has_motion %}<p><a class="download" href="{{ url_for('studio.motion_review') }}">Watch the 12-second motion test →</a></p>{% endif %}
   {% if activity %}
     <script src="{{ url_for('studio.static',filename='progress.js') }}" defer></script>
@@ -181,6 +187,13 @@
     </div>
   {% endif %}
   {% if assessment %}
+    {% if visual_verdict %}
+    <details class="review"><summary>Before export · {{ 'Visual review passed' if visual_verdict.passed else 'Visual issues remain' }}</summary>
+      <p>{{ visual_verdict.assessment.verdict }}</p>
+      <p>{{ visual_verdict.rounds }} preview review{{ '' if visual_verdict.rounds == 1 else 's' }} completed.</p>
+      {% for item in visual_verdict.assessment.findings %}<p>{{ item.observation }} {{ item.suggestion }}</p>{% endfor %}
+    </details>
+    {% endif %}
     <details class="review">
       <summary>Independent review · {{ assessment.findings|length }} observations</summary>
       <p>{{ assessment.verdict }}</p>
@@ -190,7 +203,7 @@
       {% endfor %}
       <p>{{ assessment.limits }}</p>
     </details>
-    {% if state.stage in ['draft','ready'] and not private_preview %}
+    {% if state.stage in ['draft','ready'] and not private_preview and not corrected %}
     <details><summary>Your assessment</summary>
       {{ form(url_for('studio.score',ident=state.id)) }}
       <input type="hidden" name="version" value="{{ edit_version }}">
@@ -212,7 +225,7 @@
   {% if writing and not scenes and not activity %}<h2>Recording lines</h2>
     <p>{{ writing.hooks[selected] }}</p>{% for b in writing.beats[1:] %}<p>{{ b.line }}</p>{% endfor %}
   {% endif %}
-  {% if state.stage in ['draft','review','failed','rewrite','ready'] and not private_preview %}
+  {% if state.stage in ['draft','review','failed','rewrite','ready'] and not private_preview and not corrected %}
     {{ form(url_for('studio.revise_job',ident=state.id)) }}<button class="secondary">Start an editable copy</button></form>
   {% endif %}
 {% endif %}

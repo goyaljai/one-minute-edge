@@ -25,11 +25,18 @@ from script_check import review_script
 from scene_edit import adjust
 from verify import check_previews, check_mp4
 from queue_view import ACTIVE,order,test_ids
+from visual_review import review_before_encode
+from corrections import edition,edition_settings,pending_editions,queue_correction,verify_source
 
 
 def run_renderer(job, config, mode):
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG")}
-    env.update(STUDIO_V2_DATA=str(config.data), TMPDIR=str(config.data / "tmp"),
+    root=config.data
+    if job.parent!=root/"jobs":
+        if job!=edition(config,job.name):
+            raise ValueError("Unexpected export path")
+        root=edition_settings(config).data
+    env.update(STUDIO_V2_DATA=str(root), TMPDIR=str(config.data / "tmp"),
                XDG_CACHE_HOME=str(config.data / "tmp"), XDG_CONFIG_HOME=str(config.data / "tmp"))
     result = subprocess.run(["node", "motion/render.mjs", str(job), mode], env=env,
                             cwd=ROOT, capture_output=True, text=True,
@@ -72,6 +79,11 @@ def finish(job, config, selection, stage):
             stage="render_queued"
         if stage != "render_queued" or (job / "video.partial.mp4").exists():
             raise RuntimeError("Render interrupted. Inspect the saved job before trying again.")
+        if (job/"request.json").is_file():
+            verdict=job/"visual-verdict.json"
+            if not verdict.exists() or read(verdict)["digest"]!=render_fingerprint(job,config):
+                review_before_encode(job,config,run_renderer,accept_preflight)
+            check_render_approval(job,config)
         status(job, "rendering", "Rendering the approved draft")
         run_renderer(job, config, "video")
     status(job, "checking", "Checking the silent video and frame layout")
@@ -81,7 +93,8 @@ def finish(job, config, selection, stage):
     write(job / "verification.json",verification)
     status(job,"reviewing","Reviewing the frames decoded from this export")
     review = review_export(job,config)
-    if needs_attention(review):
+    preview=read(job/"visual-verdict.json") if (job/"visual-verdict.json").is_file() else None
+    if needs_attention(review) or (preview and not preview["passed"]):
         status(job,"draft","Draft · reviewer flagged issues. Check the findings before sharing.")
     else:
         status(job, "draft", "Draft · ready for your review" if (job/"logo.png").is_file()
@@ -198,6 +211,8 @@ def resume_layout(job,config,*,recall=False):
 
 def process(job, config):
     try:
+        if job.parent!=config.data/"jobs":
+            verify_source(config,job)
         config=replace(config,app=job_app(job,config))
         stage = read(job/"state.json")["stage"]
         if stage in {"research_queued","researching","writing"}:
@@ -218,6 +233,8 @@ def process(job, config):
         if stage=="approved_render":
             digest=read(job/"scene-check.json")["digest"]
             approve_stills(job,config,digest,reviewer="owner")
+            stage="render_queued"
+        if stage=="visual_review":
             stage="render_queued"
         if stage in {"render_queued", "rendering", "checking", "reviewing"}:
             finish(job, config, selection, stage)
@@ -267,6 +284,8 @@ def work(config, once=False):
                 state = read(job / "state.json")
                 if state["stage"] in ACTIVE:
                     pending.append((order(state,tests),job))
+            if not pending:
+                pending=[((waiting,stamp),folder) for waiting,stamp,folder in pending_editions(config)]
             if pending:
                 selected=min(pending)[1]
                 with lock(selected/"execution.lock"):
@@ -283,6 +302,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     actions=parser.add_mutually_exclusive_group()
     actions.add_argument("--once", action="store_true")
+    actions.add_argument("--queue-correction",metavar="JOB_ID",help="Prepare one visually corrected edition of a verified draft")
+    actions.add_argument("--queue-all-drafts",action="store_true",help="Queue one corrected edition of each verified draft")
+    parser.add_argument("--corrected",action="store_true",help="Target the existing corrected edition for recovery")
     actions.add_argument("--recover", metavar="JOB_ID", help="Resume an interrupted automatic job in place")
     actions.add_argument("--resume-layout",metavar="JOB_ID",help="Check a stopped layout again before export")
     actions.add_argument("--repair-assets",metavar="JOB_ID",help="Replace disabled assets in one stopped, uncommitted automatic job")
@@ -293,12 +315,27 @@ if __name__ == "__main__":
     settings=Settings.load()
     if settings.preview:
         raise SystemExit("Preview mode cannot run jobs")
-    if options.repair_assets:
-        resume_layout(lookup(settings,options.repair_assets),settings,recall=True)
+    locate=edition if options.corrected else lookup
+    if options.corrected and not (options.recover or options.resume_layout or options.repair_assets or options.verify):
+        raise SystemExit("Select a correction recovery action")
+    if options.queue_all_drafts:
+        count=0
+        owned=test_ids(settings)
+        for path in sorted((settings.data/"jobs").glob("*/state.json")):
+            row=read(path)
+            if (row["stage"]=="draft" and (row["id"] in owned or (path.parent/"request.json").is_file())
+                    and not (edition_settings(settings).data/"jobs"/row["id"]).exists()):
+                queue_correction(settings,row["id"],all_drafts=True)
+                count+=1
+        print(f"Queued {count} corrected editions after the original queue.")
+    elif options.queue_correction:
+        queue_correction(settings,options.queue_correction)
+    elif options.repair_assets:
+        resume_layout(locate(settings,options.repair_assets),settings,recall=True)
     elif options.resume_layout:
-        resume_layout(lookup(settings,options.resume_layout),settings)
+        resume_layout(locate(settings,options.resume_layout),settings)
     elif options.recover:
-        folder=lookup(settings,options.recover)
+        folder=locate(settings,options.recover)
         state=read(folder/"state.json")
         with lock(folder/"execution.lock",wait=False):
             if state["stage"] not in {"failed","rewrite"} or not (
@@ -306,7 +343,7 @@ if __name__ == "__main__":
                 raise SystemExit("No safe automatic checkpoint")
     elif options.verify:
         with lock(settings.data/"worker.lock",wait=False):
-            folder=lookup(settings,options.verify)
+            folder=locate(settings,options.verify)
             if not (folder/"video.mp4").is_file() or read(folder/"state.json")["stage"] not in {"draft","review","checking"}:
                 raise ValueError("Expected an existing draft")
             status(folder,"checking","Checking the existing export")

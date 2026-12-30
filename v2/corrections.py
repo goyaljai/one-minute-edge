@@ -1,0 +1,94 @@
+"""One operator-authorized visual correction, preserving the original job and script."""
+from dataclasses import replace
+from hashlib import sha256
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+
+from critic import assess,samples
+from jobs import check_approval,lock,lookup,read,status,write
+from queue_view import ACTIVE
+
+
+def edition_settings(config):
+    root=config.data/"corrections"
+    if config.preview or root.resolve()!=root or (root/"jobs").resolve()!=root/"jobs":
+        raise ValueError("No private correction workspace")
+    return replace(config,data=root)
+
+
+def edition(config,ident):
+    lookup(config,ident)
+    return lookup(edition_settings(config),ident)
+
+
+def pending_editions(config):
+    """Never claim a correction until the ordinary queue has drained."""
+    settings=edition_settings(config)
+    for path in (settings.data/"jobs").glob("*/state.json"):
+        try:
+            folder=edition(config,path.parent.name)
+        except KeyError:
+            continue
+        row=read(folder/"state.json")
+        if row["stage"] in ACTIVE:
+            yield (row["stage"]=="queued",row["updated"],folder)
+
+
+def withdraw_unstarted(config,ident):
+    folder=edition(config,ident)
+    with lock(folder/"execution.lock",wait=False),lock(folder/"state.lock"):
+        if read(folder/"state.json")["stage"]!="queued" or any((folder/f).exists() for f in ("scenes.json","video.mp4","video.partial.mp4")):
+            raise ValueError("The correction has already started")
+        shutil.rmtree(folder)
+
+
+def verify_source(config,job):
+    original=lookup(config,job.name)
+    if job!=edition(config,job.name):
+        raise ValueError("Unexpected correction directory")
+    source=read(job/"correction.json")
+    if source["original"]!=job.name or source["hash"]!=sha256((original/"video.mp4").read_bytes()).hexdigest():
+        raise ValueError("The initial export has changed")
+    if read(original/"approval.json")["digest"]!=read(job/"approval.json")["digest"]:
+        raise ValueError("A visual correction cannot change the approved script")
+
+
+def queue_correction(config,ident,*,all_drafts=False):
+    """Only for confirmed defects in a verified original. No automatic chain of exports."""
+    settings=edition_settings(config)
+    job=lookup(config,ident)
+    target=settings.data/"jobs"/ident
+    with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
+        if target.exists() or target.is_symlink():
+            raise ValueError("This job already has a correction")
+        if read(job/"state.json")["stage"]!="draft" or not (job/"verification.json").is_file():
+            raise ValueError("Only a verified draft may have a correction")
+        check_approval(job,config)
+        reviewed=read(job/"review.json")
+        if reviewed["videoHash"]!=sha256((job/"video.mp4").read_bytes()).hexdigest():
+            raise ValueError("The assessment belongs to a different original")
+        verdict=assess(reviewed["assessment"],samples(read(job/"scenes.json")))
+        findings=[item for item in verdict["findings"] if item["severity"] in ("major","critical")]
+        if not findings and not all_drafts:
+            raise ValueError("No material defect was identified")
+        target.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        with TemporaryDirectory(dir=settings.data) as scratch:
+            folder=Path(scratch)/ident
+            folder.mkdir(mode=0o700)
+            for file in ("brief.json","writing.json","logo.png","research.json","outline.json","final-editor.json"):
+                src=job/file
+                if src.resolve()!=src:
+                    raise ValueError("Unexpected link in the source job")
+                if src.is_file():
+                    shutil.copyfile(src,folder/file)
+            request=read(job/"request.json") if (job/"request.json").exists() else dict(
+                title=read(job/"brief.json")["title"],language=read(job/"writing.json")["language"],prompt="")
+            write(folder/"request.json",dict(request,automatic=True))
+            approval=read(job/"approval.json")
+            write(folder/"approval.json",dict(approval,previewFirst=False))
+            check_approval(folder,config)
+            write(folder/"correction.json",dict(original=ident,hash=reviewed["videoHash"],findings=verdict["findings"]))
+            status(folder,"queued","One visual correction queued after the original videos")
+            folder.rename(target)
+    return target

@@ -18,6 +18,7 @@ v2/commission.txt
 v2/companions.py
 v2/config.py
 v2/contracts.py
+v2/corrections.py
 v2/critic.py
 v2/deploy/Caddyfile.fragment
 v2/deploy/README.md
@@ -120,9 +121,13 @@ v2/tests/test_phase1.py
 v2/tests/test_phase2.py
 v2/tests/test_recovery.py
 v2/tests/test_review.py
+v2/tests/test_visual_review.py
 v2/tests/vectors.test.mjs
 v2/timeline.py
 v2/verify.py
+v2/visual-repair.txt
+v2/visual-review.txt
+v2/visual_review.py
 v2/worker.py
 v2/writer.py
 v2/writer.txt

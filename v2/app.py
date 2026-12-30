@@ -23,6 +23,7 @@ from pairing import ticket
 from jobs import job_app
 from allowance import latest
 from queue_view import activity, collections
+from corrections import edition,edition_settings
 
 MATERIAL = {"recording_script.md":"Recording guide","captions.srt":"Captions",
             "sources.json":"Sources","post.txt":"Post copy"}
@@ -58,6 +59,13 @@ def create_app(config=None):
                                  "X-Content-Type-Options":"nosniff",
                                  "Content-Security-Policy":"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
         return response
+
+    @web.url_defaults
+    def edition_links(endpoint,values):
+        if request.args.get("edition")=="corrected" and endpoint in {
+                "studio.job_page","studio.video","studio.still","studio.material",
+                "studio.download_all","studio.job_state","studio.job_asset"}:
+            values.setdefault("edition","corrected")
 
     @web.before_request
     def authorize():
@@ -155,6 +163,10 @@ def create_app(config=None):
         if config.preview and ident!=config.preview:
             abort(404)
         try:
+            if request.args.get("edition")=="corrected":
+                if config.preview or request.method not in {"GET","HEAD"}:
+                    abort(403)
+                return edition(config,ident)
             return lookup(config,ident)
         except KeyError:
             abort(404)
@@ -231,6 +243,9 @@ def create_app(config=None):
     def job_page(ident):
         job=job_path(ident)
         state=read(job/"state.json")
+        corrected=request.args.get("edition")=="corrected"
+        other=edition_settings(config).data/"jobs"/ident if not config.preview else None
+        correction_state=read(other/"state.json") if other and (other/"state.json").is_file() else None
         def field(name,default=None):
             path=job/(name+'.json')
             return read(path) if path.is_file() else default
@@ -251,7 +266,9 @@ def create_app(config=None):
             duration=sum(n for _,n in schedule(writing,selected,config.wps))
         return render_template("studio.html",page="job",state=state,writing=writing,
                                product=job_app(job,config),substitutes=substitutes,
-                               activity=activity(config,job,state),
+                               activity=activity(edition_settings(config) if corrected else config,job,state),
+                               corrected=corrected,correction_state=correction_state,
+                               visual_verdict=field("visual-verdict"),
                                brief=field("brief",params),params=params,selected=selected,scenes=scenes,
                                duration=duration,dimensions=DIMENSIONS,rating=field("rating",{}),
                                has_motion=config.preview and (job/"motion/proof.json").is_file(),
@@ -313,7 +330,7 @@ def create_app(config=None):
     def job_state(ident):
         job=job_path(ident)
         state=read(job/"state.json")
-        live=activity(config,job,state)
+        live=activity(edition_settings(config) if request.args.get("edition")=="corrected" else config,job,state)
         if live:
             state["revision"]=live["revision"]
         if (job/"progress.json").is_file():

@@ -21,7 +21,7 @@ The owner approved the 12-second study and asked for Bit’s mouth to follow the
 
 | Area | Implementation | Evidence and remaining checks |
 | --- | --- | --- |
-| Isolated portrait engine | Flask owner UI, queue, one limited worker, JSON contracts, Remotion, FFmpeg | Running privately. 58 Python and 22 JS checks passed. V1 passed 189 Python and 124 JS checks before and after. |
+| Isolated portrait engine | Flask owner UI, queue, one limited worker, JSON contracts, Remotion, FFmpeg | Running privately. 65 Python and 23 JS checks passed. V1 passed 189 Python and 124 JS checks before and after. |
 | Research and copy | Claim ledger, three hooks, writer, independent script check, copy edit if needed. The writer now supplies complete lines. Code groups captions. | 22 simulated owner paths cover both languages and an unrelated topic. A final independent editor can narrow disputed copy without changing evidence or timing. The corrected Hinglish phone script reached export. Verify remaining work in the live queue. |
 | Motion | Ten presets, fixed typography, per-frame bounds, single and paired targets. Nine motion-study stills and a 12-second test. | Owner approved the study. The paired-target fix keeps both objects visible. Verify the subsequent movies on a phone. |
 | Characters | Bit uses three Blender plate sequences with tracked faces, poses, timed holds, expression and gesture layers. Supporting presenters are vector characters. | Plate anchors checked for all 168 frames. New approved action data can retime or combine existing poses. New anatomical rigs still require a reviewed component. |
@@ -80,12 +80,23 @@ Study only movement and timing in the supplied 41.33 s, 30 fps reference. The pr
 - Build passed. 38 Python and 13 Node tests passed. The ten brief tests use simulated agent replies and do not constitute ten film reviews. The frozen pilot still compiles to its original 1,625 frames. A separate dynamic art exercise passed 42 layout samples. V1 baseline and recheck both passed 189 Python and 124 Node tests. [Complete base diff path list](review/changed-files.txt).
 - [Classification](review/classification.jpg) scored 3/5 on fun and sleekness. [Next-token prediction](review/language-model.jpg) scored 3/5 on fun and muted clarity. Both remain drafts. The independent assessments apply to the original exports. Subsequent changes to motion and acting have not been validated by new full renders.
 
+## Approved visual acceptance update
+
+The owner authorized independent preview review before encoding and a fresh corrected edition for every completed draft after fixes are tested. Original files remain downloadable. Corrections use the same job ID in a separate edition directory and run after the original queue. They do not create duplicate cards in My videos.
+
+- Check real rendered preview sequences for the hook, cause, action, result, comparison, captions, presenter and CTA.
+- The separate critic scores each dimension and supplies scene-specific findings. The director can revise affected visual direction twice before encoding. Check corrected previews for bounds and meaning again.
+- Keep sourced speech and timing pinned. Never invent evidence to satisfy a review. Preserve the last technically valid preview if a revision fails.
+- Export one MP4 per edition and review the decoded frames. Unresolved visual findings remain visible. An app logo placeholder is a distinct branding issue.
+- Validate cache invalidation, bounded repairs, rollback, original preservation, private access, both languages and the full topic suite before acceptance.
+- Completion remains pending until the live outputs and corrected editions pass review. Passing tests alone does not approve a movie.
+
 ## Current decisions
 
 - Roman Hinglish first. Silent vertical H.264 at 1080 × 1920, 30 fps, yuv420p and BT.709. Use a 2.3 words/s default, never above 2.5. Rewrite excess content before rendering. Hard limit 75 seconds including the final 150 frames.
 - The pilot script and the hook “Scroll atka. Kotlin ki galti ya aapki?” were approved in chat. The hook has seven words. No other text, branding or greeting in the opening. Charcoal workspace, ivory phone, amber trace. The illustrative case is a 12 ms task crossing the next refresh at 120 Hz. Distinguish a refresh interval from the scheduler's actual deadline. A retest shows the same work on a worker and the UI free sooner. Never call this a measured capture.
 - The app name and existing listing were confirmed for now. Read defaults from private V2 config and snapshot the form values per job. No QR or app screenshots. The owner can upload a default logo, override it per unapproved script or restore the default. Each job keeps an independent snapshot. Missing logo means an explicit draft placeholder. Make no course promises. Keep personal credentials and config outside Git.
-- Codex directs supported motions and copy. Do not generate executable components during jobs. Data is schema checked twice with one validation retry. Independent script review runs automatically for normal use. One render and one review per job, preserve the draft and report findings. No automated recuts.
+- Codex directs supported motions and copy. Do not generate executable components during jobs. Data is schema checked twice with one validation retry. Independent script review runs automatically. The approved update above adds bounded preview repairs before each single export and preserves originals for authorized corrected editions.
 - Search the asset library first. A drawing agent produces original SVG and motion metadata. Test safety, geometry, parts and rendered bounds. An independent agent sees the actual rendered images, never the source. Require 4/5 in recognisability, style and phone readability. Two redraws with feedback, then a visibly labelled fallback. No operator asset review. Preserve versioned copies per job even after disable or delete.
 - No paid services or heavy new dependencies without permission. Run all twenty lightweight brief checks at each shared change. The twenty full bilingual test jobs are authorized.
 

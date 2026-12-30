@@ -246,6 +246,21 @@ def layers():
 
 
 class Library(Workspace, unittest.TestCase):
+    def test_art_review_timeout_keeps_the_exact_pose_and_costs_no_redraw(self):
+        calls=[]
+        def request(c,role,prompt,schema,images=()):
+            calls.append((role,tuple(p.read_bytes() for p in images)))
+            if role=="illustrator":
+                return layers()
+            if len(calls)==2:
+                raise TimeoutError("no reply")
+            return dict(decision="approve",style=4,recognisability=5,phone=5,feedback="Clear")
+        saved=acquire(self.settings,self.job,self.request,request)
+        self.assertFalse(saved["fallback"])
+        self.assertEqual([r for r,_ in calls],["illustrator","art director","art director"])
+        self.assertEqual(calls[1],calls[2])
+        self.assertEqual(len(read(self.job/"asset-review-feed.json")),1)
+
     def test_a_failed_translation_check_never_uses_up_the_last_visual_review(self):
         slot=self.request["slot"]
         folder=self.job/"assets"/slot
