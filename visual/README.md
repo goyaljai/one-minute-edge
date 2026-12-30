@@ -12,7 +12,7 @@ The deployed Studio policy enables portrait Reels and Blender Bit for new episod
 
 Three reusable SVG compositions add a visible mechanism to the existing renderer:
 
-- `request-path`: a packet travels through an intermediate node or visibly bypasses it. The result is shown only at the supplied result cue. Existing action buttons retain their press, enable and spent states.
+- `request-path`: a packet travels through an intermediate node or visibly bypasses it. The action cue immediately highlights inspection, before any transfer begins. The result is shown only at the supplied result cue. Existing action buttons retain their press, enable and spent states.
 - `performance-trace`: one to four spans use a shared time axis. The largest span is emphasized; widths are calculated from supplied values, not decorative estimates.
 - `confusion-matrix`: actual classes form rows and predictions form columns. Supplied counts determine accuracy and positive recall; absent actual positives produce `N/A` recall.
 

@@ -22,3 +22,11 @@ test('teaching cannot be hidden behind a cover or invitation',()=>{
  for(const extra of [{openingPlate:true},{invitation:{app:'App',hook:'More?',language:'english'}}])
  assert.throws(()=>plan.parse({...film,scenes:[{...film.scenes[0],...extra,diagram:{type:'network',teaching:path}}]}));
 });
+
+test('inspection gives immediate feedback before data moves',()=>{
+ assert.equal(pathState(path,9).prepared,false);
+ assert.equal(pathState(path,10).prepared,true);
+ assert.equal(pathState(path,10).sending,false);
+ assert.equal(pathState({...path,mode:'via'},29).prepared,true);
+ assert.equal(pathState({...path,mode:'via'},29).complete,false);
+});
