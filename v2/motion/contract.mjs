@@ -38,8 +38,8 @@ const diagram=z.union([
   z.object({kind:z.literal('decoder'),token:z.string(),prefixes:pair(z.string()),
     continuations:pair(pair(z.string())),weights:pair(z.array(frames).length(3)),
     illustrative:z.literal(true)}).strict().refine(d=>new Set(d.prefixes).size===2&&
-      d.weights.every(row=>row.reduce((s,x)=>s+x,0)===100)&&d.weights[0][0]>0&&
-      d.continuations.every(row=>new Set(row).size===2))
+      d.weights.every(row=>row.reduce((s,x)=>s+x,0)===100&&row[2]<100)&&
+      d.continuations.every(row=>row.every(x=>x.trim())&&new Set(row.map(x=>x.trim())).size===2))
 ]);
 export const scene = z.object({
   move:z.object({preset:z.enum(Object.keys(presets)),target:z.enum(['gesture','thread','source','destination','reading','subject','evidence']),

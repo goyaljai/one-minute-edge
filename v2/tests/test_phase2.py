@@ -28,6 +28,8 @@ class Phase2(unittest.TestCase):
     def test_decoder_weights_and_candidates(self):
         validate_diagram(validate(DIAGRAM,self.language))
         for edit in [dict(prefixes=['x','x']),dict(weights=[[43,40,48],[12,20,68]]),
+                     dict(weights=[[23,12,65],[0,0,100]]),
+                     dict(continuations=[[' x','x'],['y','x']]),
                      dict(continuations=[['x','x'],['y','x']])]:
             with self.assertRaises(ValueError):
                 validate_diagram(dict(self.language,**edit))

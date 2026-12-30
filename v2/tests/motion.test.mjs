@@ -4,6 +4,15 @@ import {test} from 'node:test';
 import {movie, chooseFrames, encoding} from '../motion/contract.mjs';
 import {at, interval, spacing, swipe} from '../motion/design.mjs';
 import {auditBoxes} from '../motion/layout.mjs';
+import {exampleChoice} from '../motion/metrics.mjs';
+
+test('completion follows each row of named options, never the remainder',()=>{
+  const d={continuations:[[' opens',' moves'],[' opens',' moves']],weights:[[20,4,76],[0,14,86]]};
+  assert.deepEqual(exampleChoice(d,0),{index:0,token:'opens'});
+  assert.deepEqual(exampleChoice(d,1),{index:1,token:'moves'});
+  d.weights[0]=[5,5,90];
+  assert.equal(exampleChoice(d,0).index,0);
+});
 
 const sample = JSON.parse(execFileSync('.venv/bin/python',['-B','-c',[
   'import json',

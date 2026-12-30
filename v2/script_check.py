@@ -10,7 +10,7 @@ from jobs import read,write,status,lock,fingerprint
 from timeline import schedule
 from writer import draft,normalize,budget
 
-RESPONSE=obj(decision=one("use","repair","visual"),hook=integer(0,2),reason=text(360),
+RESPONSE=obj(decision=one("use","copy","repair","visual"),hook=integer(0,2),reason=text(360),
              changes=array(text(240),0,8))
 
 
@@ -100,7 +100,7 @@ def review_script(job,config,invoke=ask):
             write(path,review)
         if review["decision"] in {"use","visual"} or attempt==2:
             checked=script
-            if review["decision"]=="repair":
+            if review["decision"] in {"repair","copy"}:
                 status(job,"script_check","Verifying the final corrections against the source material")
                 path,checked=finalize(job,config,script,review,invoke)
             with lock(job/"state.lock"):
@@ -117,10 +117,12 @@ def review_script(job,config,invoke=ask):
                        previewFirst=False,digest=fingerprint(job,chosen,config),reviewFile=path.name))
                 status(job,"queued","Script checked · preparing the visual plan")
             return
-        if attempt==1:
+        # The independent reviewer may keep a valid opening and request only
+        # sentence changes. A failed full rewrite also gets this narrower path.
+        if attempt==1 or review["decision"]=="copy" or (job/"copy-repair.json").exists():
             status(job,"script_check","Finishing the corrected lines and verifying their sources")
             polished=proofread(config,script,review,invoke)
-            write(last,script)
+            write(last if attempt else original,script)
             write(job/"writing.json",polished)
             continue
         context={k:script[k] for k in ("topicId","format","language","claims","diagram")}

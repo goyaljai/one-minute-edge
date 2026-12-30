@@ -1,4 +1,5 @@
 import React from 'react';
+import {exampleChoice} from './metrics.mjs';
 import {box,c,cap,ease,shadow,step,text} from './design.mjs';
 
 const ink='#192642',sky='#96c8ff',sand='#fcd799';
@@ -38,7 +39,7 @@ function Contexts({d,go,final=false}) {
       <Key x={36} y={121+i*212} w={260} label={p} progress={enter} hot={!final&&go('contrast')>.25}/>
       <Key x={313} y={121+i*212} w={235} label={d.token} progress={enter} hot={final}/>
       <span style={{...box(563,156+i*212,73,70),...text(57,sky),opacity:enter}}>→</span>
-      <Key x={629} y={121+i*212} w={272} label={final?d.continuations[i][0]:'?'} progress={final?go('compare'):enter}/>
+      <Key x={629} y={121+i*212} w={272} label={final?exampleChoice(d,i).token:'?'} progress={final?go('compare'):enter}/>
     </React.Fragment>;
   })}<div style={{...box(53,524,834,60),...text(32,sky),opacity:go('mark')}}>
     {final?'Example completions':'Same last token · different context'}
@@ -68,12 +69,19 @@ function Embeddings({d,go}) {
   </Slate>;
 }
 function Attention({d,go}) {
-  const mix=go('mix',22);
+  const mix=go('mix',22),mask=go('keys',13);
   return <Slate>
-    <Key x={68} y={104} w={319} label={d.prefixes[0]}/>
-    <Key x={553} y={104} w={319} label={d.token} hot/>
+    <Key x={40} y={104} w={262} label={d.prefixes[0]}/>
+    <Key x={339} y={104} w={262} label={d.token} hot/>
+    <div style={{...box(639,104,260,132),borderRadius:24,border:'4px dashed '+sky,
+      overflow:'hidden',display:'grid',placeItems:'center',...text(36,sky)}}>
+      Later token
+      <div style={{...box(0,0,'100%','100%'),display:'grid',placeItems:'center',
+        transform:'translateX('+((1-mask)*101)+'%)',color:c.ivory,
+        background:'repeating-linear-gradient(115deg,#222f45 0 12px,#30445d 12px 24px)'}}>Masked</div>
+    </div>
     <svg style={box(0,0,940,588)} viewBox="0 0 940 588">
-      {[228,712].map((x,i)=><g key={x}>
+      {[171,470].map((x,i)=><g key={x}>
         <path d={'M'+x+' 257 C'+x+' 339 470 306 470 393'} stroke={i?sand:sky}
           strokeWidth={12} strokeLinecap="round" strokeDasharray="1" pathLength="1" strokeDashoffset={1-go('keys',19)} fill="none"/>
         <circle cx={x+(470-x)*mix} cy={257+136*mix} r={13} fill={i?sand:sky} opacity={go('keys')*(1-mix)}/>
@@ -92,12 +100,14 @@ function Distribution({d,go}) {
       <div style={text(47,c.ivory)}>{keyword} <span style={{color:sand}}>{d.token}</span> →</div>
       {[...d.continuations[i],'All others'].map((label,j)=>{
         const percent=d.weights[i][j],t=go(i?'contrast':'options',16);
+        const selected=exampleChoice(d,i).index===j;
         return <div key={j} style={{...box(0,79+j*73,845,69),opacity:t}}>
-          <div style={text(40,j===0?sand:c.ivory)}>{label}</div>
+          <div data-check="candidate" style={{...box(0,0,248,65),whiteSpace:'nowrap',
+            ...text(Math.min(40,Math.floor(315/label.trim().length)),selected?sand:c.ivory)}}>{label.trim()}</div>
           <div style={{...box(259,5,442,39),background:'#0c1b34',borderRadius:12,overflow:'hidden'}}>
-            <div style={{height:39,background:j===0?sand:sky,width:percent*t+'%'}}/>
+            <div style={{height:39,background:selected?sand:sky,width:percent*t+'%'}}/>
           </div>
-          <div style={{...box(704,0,133,60),textAlign:'right',...text(42,j===0?sand:c.ivory)}}>{percent}%</div>
+          <div style={{...box(704,0,133,60),textAlign:'right',...text(42,selected?sand:c.ivory)}}>{percent}%</div>
         </div>;
       })}
     </div>)}
@@ -105,7 +115,7 @@ function Distribution({d,go}) {
   </Slate>;
 }
 function Append({d,go}) {
-  const p=go('add',18),token=d.continuations[0][0];
+  const p=go('add',18),token=exampleChoice(d,0).token;
   return <Slate>
     <Key x={58} y={126} w={249} label={d.prefixes[0]}/><Key x={329} y={126} w={247} label={d.token}/>
     <Key x={604-280*(1-p)} y={126+223*(1-p)} w={270} label={token} hot progress={go('select')}/>

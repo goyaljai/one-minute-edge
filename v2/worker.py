@@ -144,6 +144,13 @@ def recover(job,reason):
             write(job/"proofread-request.json",dict(reason=str(reason)[:500]))
             status(job,"script_check","Correcting incomplete lines before direction")
             return True
+        if (not (job/"approval.json").exists() and (job/"writing.json").is_file()
+                and (job/"brief.json").is_file() and not (job/"editorial-original.json").exists()
+                and str(reason).startswith("writer rejected twice:")
+                and not (job/"copy-repair.json").exists()):
+            write(job/"copy-repair.json",dict(reason=str(reason)[:500]))
+            status(job,"script_check","Keeping the checked opening and correcting the remaining lines")
+            return True
         if (job/"recovery.json").exists():
             return False
         if (job/"approval.json").exists():

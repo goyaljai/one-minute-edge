@@ -2,7 +2,7 @@ import React from 'react';
 import {box,c,step,text,ease} from './design.mjs';
 import {Classifier} from './Classifier';
 import {Decoder} from './Decoder';
-import {measureCounts} from './metrics.mjs';
+import {measureCounts,exampleChoice} from './metrics.mjs';
 
 function CaptionNote({scene,frame}){
   const {diagram:d,layout,characters}=scene;
@@ -16,9 +16,9 @@ function CaptionNote({scene,frame}){
     triage:[b.tp+' correct · '+b.fp+' false',b.fn+' missed'],
     verdict:[a.fn+' → '+b.fn+' missed','Check the matrix'],
   }:{
-    contexts:[d.token,'One token, two contexts'],tokens:[d.token,'A word or a word part'],
+    contexts:[d.token,scene.copy.detail||'One token, two contexts'],tokens:[d.token,'A word or a word part'],
     attention:['Attention','Mix context into the token'],
-    append:[d.continuations[0][0],'One possible choice'],experiment:['Change one clue','Compare the next token'],
+    append:[exampleChoice(d,0).token,'One possible choice'],experiment:['Change one clue','Compare the next token'],
   };
   const note=messages[layout];
   const arrival=step(scene,scene.events[2].action,frame);

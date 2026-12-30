@@ -95,6 +95,36 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(check_approval(job,self.settings),0)
         self.assertEqual(len(list((self.settings.data/"jobs").iterdir())),1)
 
+    def test_failed_rewrite_recovers_with_a_line_edit_and_fresh_review(self):
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        before=read(job/"writing.json")
+        write(job/"recovery.json",dict(stage="script_check",resume="script_check"))
+        reason="writer rejected twice: Provide three distinct hooks of at most seven words"
+        status(job,"failed",reason)
+        self.assertTrue(recover(job,reason))
+        self.assertFalse(recover(job,reason))
+        calls=[]
+        def fake(c,role,prompt,schema,check):
+            calls.append(role)
+            if role=="script reviewer":
+                repair=len(calls)==1
+                return check(dict(decision="repair" if repair else "use",hook=2,
+                                  reason="Check",changes=["Clarify step-2"] if repair else []))
+            self.assertEqual(role,"copy editor")
+            lines=[b["line"] for b in before["beats"][1:-1]]
+            lines[1]="Dono results alag hain."
+            return check(dict(lines=lines,concise=lines))
+        review_script(job,self.settings,fake)
+        self.assertEqual(calls,["script reviewer","copy editor","script reviewer"])
+        after=read(job/"writing.json")
+        for k in ("hooks","claims","diagram"):
+            self.assertEqual(before[k],after[k])
+        self.assertEqual(before["beats"][-1],after["beats"][-1])
+        self.assertEqual(check_approval(job,self.settings),2)
+        self.assertFalse(recover(job,reason))
+
     def test_final_editor_can_correct_copy_but_cannot_approve_unsafe_claims(self):
         job=self.automatic()
         _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])

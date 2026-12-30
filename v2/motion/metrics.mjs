@@ -1,3 +1,10 @@
+// The last weight is the sum of all other tokens, never a candidate itself.
+export function exampleChoice(diagram,row) {
+  const [a,b]=diagram.weights[row];
+  const index=b>a?1:0;
+  return {index,token:diagram.continuations[row][index].trim()};
+}
+
 export function measureCounts({tp,fp,tn,fn}) {
   const alerts=tp+fp, positives=tp+fn, total=tp+fp+tn+fn;
   const rate=(n,den)=>den?Number((100*n/den).toFixed(1))+'%':'Undefined';

@@ -143,8 +143,8 @@ def validate_diagram(chart):
             chart["positive"].casefold()==chart["negative"].casefold()):
             raise ValueError("Both matrices need the same cases and the same two classes")
     elif family=="decoder":
-        if (len(set(chart["prefixes"]))!=2 or any(sum(row)!=100 for row in chart["weights"]) or
-                any(len(set(row))!=2 for row in chart["continuations"]) or not chart["weights"][0][0]):
+        if (len(set(chart["prefixes"]))!=2 or any(sum(row)!=100 or row[2]>=100 for row in chart["weights"]) or
+                any(len({x.strip() for x in row if x.strip()})!=2 for row in chart["continuations"])):
             raise ValueError("Use distinct contexts and tokens. All probability rows must sum to 100")
     return family
 
