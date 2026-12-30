@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
+from time import time
 
 from critic import assess,samples
 from branding import current_logo,save_logo
@@ -32,7 +33,7 @@ def pending_editions(config):
         except KeyError:
             continue
         row=read(folder/"state.json")
-        if row["stage"] in ACTIVE:
+        if row["stage"] in ACTIVE and row.get("retryAfter",0)<=time():
             yield (row["stage"]=="queued",row["updated"],folder)
 
 

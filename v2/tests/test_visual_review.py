@@ -4,6 +4,7 @@ from io import BytesIO
 import shutil
 import unittest
 from unittest.mock import patch
+from time import time
 from PIL import Image
 from test_phase1 import Workspace
 from test_owner import mocked_chain
@@ -263,6 +264,10 @@ class VisualReview(Workspace,unittest.TestCase):
         verify_source(self.settings,corrected)
         self.assertEqual(check_approval(corrected,self.settings),0)
         self.assertEqual(len(list(pending_editions(self.settings))),1)
+        queued=read(corrected/"state.json")
+        write(corrected/"state.json",dict(queued,retryAfter=time()+180))
+        self.assertEqual(list(pending_editions(self.settings)),[])
+        write(corrected/"state.json",queued)
         with self.assertRaisesRegex(ValueError,"already"):
             queue_correction(self.settings,self.job.name,all_drafts=True)
         write(corrected/"scenes.json",self.movie)
