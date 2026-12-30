@@ -52,6 +52,27 @@ class Flow(Workspace,unittest.TestCase):
         with self.assertRaisesRegex(NeedsRewrite,"step-1.*16 words"):
             schedule(script,0,2.3)
 
+    def test_comparison_values_remain_tied_to_script(self):
+        from storyboard import compile_notes
+        topic=read(ROOT/"fixtures/topics.json")[3]
+        job=submit(self.settings,dict(title=topic["title"],intent="create",nonce="b"*32))
+        answers,invoke=mocked_chain(topic)
+        prepare_script(job,self.settings,invoke)
+        brief,writing=read(job/"brief.json"),read(job/"writing.json")
+        visual=answers["director"]
+        for line,note in zip(writing["beats"],visual["instructions"]):
+            note["move"]["cue"]=line["groups"][0]
+        visual["demonstrations"]=[dict(step,view="auto") for step in writing["diagram"]["steps"]]
+        visual["demonstrations"][-1].update(view="compare",change="contrast")
+        pair=visual["instructions"][-2]
+        pair.update(detail="Earlier response",result="New response")
+        direction,_=compile_notes(brief,writing,0,self.settings,visual)
+        self.assertEqual(direction["placements"]["views"],{pair["id"]:"compare"})
+        for bad in ["New response","Earlier response 61%"]:
+            pair["detail"]=bad
+            with self.assertRaises(ValueError):
+                compile_notes(brief,writing,0,self.settings,visual)
+
     def test_twenty_bilingual_cases_plus_unrelated(self):
         subjects=read(ROOT/"fixtures/topics.json")+[
             dict(id=11,title="Why does bread rise?",required=["gas","dough"],

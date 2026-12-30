@@ -1,5 +1,5 @@
 import React,{createContext,useContext} from 'react';
-import {objectLens,stageBounds} from './moves.mjs';
+import {objectLens,stageBounds,comparisonShot,comparisonTile,quotedPair} from './moves.mjs';
 import {Img} from 'remotion';
 import {layerOpacity} from './kinetics.mjs';
 import {vectorPose,vectors} from './vectors.mjs';
@@ -68,11 +68,9 @@ function Movement({frame,scene,row,vertical}) {
   const start=vertical?[415,208]:[265,283],end=vertical?[490,384]:[690,283];
   const mid=vertical?[590,277]:[469,374];
   const pos=(k,p)=>(1-p)**2*start[k]+2*(1-p)*p*mid[k]+p*p*end[k];
-  if(row.change==='contrast')return <div style={{...box(467,87,5,347),background:c.amber,
-      transform:'scaleY('+action+')'}}/>;
   if(row.change==='inspect'){
     // Follow the two actual drawings, including the vertical handoff.
-    const a=stageBounds(scene.layout,false,0,null),b=stageBounds(scene.layout,false,1,null);
+    const a=stageBounds(scene.layout,!!scene.characters.length,0,null),b=stageBounds(scene.layout,!!scene.characters.length,1,null);
     const x=a.x+a.width*.5+(b.x+b.width*.5-a.x-a.width*.5)*action;
     const y=a.y+a.width*.41+(b.y+b.width*.41-a.y-a.width*.41)*action;
     return <div style={{...box(x-85,y-85,170,170),border:'7px solid '+color,
@@ -145,6 +143,49 @@ function SingleSubject({scene,frame,row,height,view}){
   </>;
 }
 
+function Comparison({row,scene,frame,view,lens,action,result}){
+  const assets=useContext(StudioAssets);
+  const actor=!!scene.characters.length;
+  const paired=view==='compare';
+  const quotes=!paired&&(!assets[row.source]?.parts||!assets[row.target]?.parts)&&quotedPair(scene.line);
+  return [row.source,row.target].map((slot,i)=>{
+    const p=comparisonTile(actor,i,lens);
+    const label=i?row.targetLabel:row.sourceLabel;
+    const reading=i?scene.copy.result:scene.copy.detail;
+    const arrive=i?action:ease((frame+1)/13);
+    const tone=i?c.amber:c.ivory;
+    const top=91,base=actor?522:paired?704:600;
+    if(quotes){
+      const words=quotes[i].split(/\s+/);
+      const emphasize=words.at(-1)===quotes[1-i].split(/\s+/).at(-1);
+      return <div key={i} style={{...box(p.mid-210,top,420,base-top),borderRadius:32,opacity:arrive,
+        background:i?'linear-gradient(145deg,#ffdf9c,#f5b95e)':'linear-gradient(140deg,#fff7dd,#f1deba)',
+        boxShadow:'inset 0 3px #ffffff49,0 10px #a8815e,0 20px 20px #0906048a'}}>
+        <div style={{...box(32,8,92,94),...text(100,'#815435')}}>“</div>
+        <div data-check="prop-label" style={{...box(26,91,368,base-top-128),display:'grid',alignItems:'center',
+          ...text(Math.min(48,Math.floor(440/Math.max(...words.map(w=>w.length)))),c.ink,1000)}}>
+          <span>{words.slice(0,-1).join(' ')} <span style={{borderRadius:10,padding:'0 4px',
+            background:emphasize?'rgba(77,172,131,'+result*.6+')':'transparent'}}>{words.at(-1)}</span></span>
+        </div>
+      </div>;
+    }
+    return <React.Fragment key={i}>
+      <div style={{...box(p.mid-210,top,420,base-top),borderRadius:32,opacity:arrive,
+        background:i?'linear-gradient(135deg,#604e3b,#392e27)':'linear-gradient(135deg,#414b52,#27333b)',
+        boxShadow:'inset 0 2px #ffefce32,0 9px #101b21,0 14px 18px #1012185e'}}/>
+      <div style={{opacity:arrive}}>
+        <StageProp slot={slot} row={row} target={!!i} x={p.x} y={p.y} width={p.width} frame={frame}
+          phase={i?result:0} angle={(i?-5:5)*(1-arrive)}/>
+        <div data-check="prop-label" style={{...box(p.mid-196,p.label,392,58),
+          ...text(Math.min(43,580/label.length),tone),whiteSpace:'nowrap',textAlign:'center'}}>{label}</div>
+      </div>
+      {paired&&<div data-check="prop-label" style={{...box(p.mid-193,p.reading,386,65),
+        opacity:i?result:action,borderRadius:17,background:tone,color:c.ink,display:'grid',placeItems:'center',
+        textAlign:'center',...text(Math.min(39,530/reading.length),c.ink,1000),whiteSpace:'nowrap'}}>{reading}</div>}
+    </React.Fragment>;
+  });
+}
+
 export function Story({scene,frame,stepIndex,schematic,view="auto"}){
   const row=scene.diagram.steps[stepIndex];
   const {layout}=scene;
@@ -154,7 +195,9 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
   const h=lonely?843:611;
   const result=step(scene,'result',frame,14),hold=step(scene,'hold',frame,14),action=step(scene,'act',frame,19);
   const left=scene.characters[0]?.position==='left'?421:74;
-  const color=['overload','reject'].includes(row.change)?c.coral:c.mint;
+  const paired=comparisonShot(row,view);
+  const color=paired?c.ivory:['overload','reject'].includes(row.change)?c.coral:
+    row.change==='recover'?c.mint:c.amber;
   const width=lonely?900:579;
   const lens=objectLens(scene,frame);
   const fade=lens&&lens.target!==-1?1-smooth(lens.phase*4):1;
@@ -163,7 +206,8 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
       background:'radial-gradient(ellipse at 22% 10%,#58483390,transparent 82%),linear-gradient(165deg,#2d353a,#182128)',
       boxShadow:'inset 0 3px #988d777a,0 12px #100d0c,0 32px 29px #0b070653'}}>
       <div style={{...box(0,33,940,48),textAlign:'center',...cap(29,c.amber)}}>{row.verb}</div>
-      {schematic?.parts?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
+      {paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result}}/>:
+        schematic?.parts?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
         row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view}/>:<>
       {[[row.source,row.sourceLabel],[row.target,row.targetLabel]].map(([id,label],i)=>{
         const pos=stageBounds(layout,!lonely,i,lens);
@@ -178,8 +222,9 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
         </div>;
       })}
       <div style={{opacity:fade}}>
-        {!close&&<Movement row={row} vertical={lower} frame={frame} scene={scene}/>}
-        {close&&<div style={{...box(501,240,113,128),...text(96,c.amber),opacity:action}}>→</div>}
+        {(!close||row.change==='inspect')&&<Movement row={row} vertical={lower} frame={frame} scene={scene}/>}
+        {close&&row.change!=='inspect'&&<div style={{...box(501,240,113,128),...text(96,color),opacity:action}}>
+          {['overload','reject'].includes(row.change)?'×':'→'}</div>}
       </div>
       </>}
       {!lonely&&<div style={{...box(82,542,776,8),background:color,transformOrigin:'left',transform:'scaleX('+hold+')'}}/>}

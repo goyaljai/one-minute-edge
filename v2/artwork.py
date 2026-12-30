@@ -199,9 +199,16 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
     role = ("Draw a free-standing prop, transparent around the silhouette, with a generous outer margin. "
             "No backdrop, no enclosing panel. The motion should move a meaningful named part."
             if kind in {"prop","diagram"} else "Draw an edge-to-edge illustration with a still background.")
-    brief = role + "\n" + json.dumps(request)
+    # Search tags can contain snippets of speech. They aren't part of the drawing.
+    brief = role + "\n" + json.dumps({k:request[k] for k in ("subject","style")})
     draw_prompt = (ROOT / "art/draw.txt").read_text() + "\n" + brief
     judge_prompt = (ROOT / "art/review.txt").read_text() + "\n" + brief
+    boundary=("\nOnly the shapes of this object belong to the illustration. The renderer owns every "
+              "letter, word, sentence, value and label. Even when the subject, style or feedback "
+              "mentions specific text, leave it out of the art. Never request lettering in a redraw. "
+              "Judge a writing surface by its silhouette and recognizable objects around it. "
+              "If the concept needs words to distinguish states, show a physical change in the object.")
+    judge_prompt+=boundary
     if kind=="prop":
         draw_prompt+=("\nUse visible=both for the fixed silhouette and shared details. For a change of state, "
             "use before for the old content and after for the new content in matching positions. Studio "
@@ -260,6 +267,8 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
     last_poses=None
     while len(history)<review_limit(kind,history) and sum("decision" in h for h in history)<3:
         prompt = draw_prompt + "".join("\nFeedback: "+entry["feedback"] for entry in history)
+        if kind!="action":
+            prompt+=boundary
         if last_poses:
             prompt+="\nPrevious key poses, numbered starting at 1 in the review. Retain what worked: "+json.dumps(last_poses)
         with TemporaryDirectory(dir=config.data / "tmp") as scratch:

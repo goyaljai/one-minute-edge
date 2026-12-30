@@ -3,7 +3,35 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {presets,assertMotion,cameraAt,assertTarget,viewport,reading,stableText,movePhase} from '../motion/moves.mjs';
 import {measure} from '../motion/layout.mjs';
-import {objectLens,stageBounds,panelCamera} from '../motion/moves.mjs';
+import {objectLens,stageBounds,panelCamera,comparisonShot,comparisonTile,quotedPair} from '../motion/moves.mjs';
+
+test('the wordless art fallback can show a pair of actual examples without inventing a third',()=>{
+  const phrases=['North side','South side'];
+  assert.deepEqual(quotedPair('“North side” and “South side”'),phrases);
+  assert.deepEqual(quotedPair('"North side" aur "South side".'),phrases);
+  for(const s of ['Only “North side”','“A” “B” “C”','“” “B”','“A” and “A”','“A” or “'+'a'.repeat(41)+'”']){
+    assert.equal(quotedPair(s),null);
+  }
+});
+
+test('a contrast never becomes a transfer or hides the other reading at full zoom',()=>{
+  const row={source:'before',target:'after',change:'contrast'};
+  assert(comparisonShot(row,'auto'));
+  assert(!comparisonShot({...row,change:'inspect'},'auto'));
+  assert(!comparisonShot({...row,target:'before'},'balance'));
+  assert(comparisonShot({...row,target:'before'},'compare'));
+  for(const actor of [true,false])for(const target of [-1,0,1]){
+    for(let i=0;i<=30;i++){
+      const [left,right]=[0,1].map(k=>comparisonTile(actor,k,{phase:i/30,target}));
+      assert(left.x+left.width<right.x);
+      for(const pos of [left,right]){
+        assert(pos.y>90&&pos.y+pos.width*336/410<pos.label);
+        assert(pos.label+58<pos.reading&&pos.reading+65<(actor?542:800));
+        assert(pos.mid-210>0&&pos.mid+210<940);
+      }
+    }
+  }
+});
 
 test('a diagram close-up preserves both ends of every row, including the far unit',()=>{
   for(const kind of ['trace','classifier','decoder'])for(const target of ['reading','subject','evidence']){

@@ -105,6 +105,26 @@ export function objectLens(scene,frame){
   return {target,phase,zoom:scene.move.zoom,landed:a.landed};
 }
 
+// A comparison always keeps both states visible. A close-up can emphasize a
+// side, but must never turn the comparison into a one-way transfer.
+export function comparisonShot(row,view) {
+  return view==='compare'||(row.change==='contrast'&&row.source!==row.target);
+}
+export function quotedPair(line){
+  // Only reproduce two complete quoted examples. Never infer a missing value.
+  const matches=[...line.matchAll(/“([^“”]*)”|"([^"]*)"/gu)].map(m=>(m[1]??m[2]).trim());
+  if(matches.length!==2||matches[0]===matches[1]||
+    !matches.every(s=>s.length>0&&s.length<=40&&s.split(/\s+/).every(w=>w.length<=14)))return null;
+  return matches;
+}
+export function comparisonTile(actor,i,lens){
+  const phase=lens&&[i,-1].includes(lens.target)?lens.phase:0;
+  const width=(actor?286:360)+24*phase;
+  const mid=i?692:248;
+  const cy=actor?231:312;
+  return {x:mid-width/2,y:cy-width*168/410,width,mid,
+    label:actor?370:488,reading:actor?440:574};
+}
 export function stageBounds(layout,actor,i,lens){
   const close=['lesson','detail'].includes(layout);
   const p=close?[[38,94,460],[597,142,290]]:layout==='handoff'?

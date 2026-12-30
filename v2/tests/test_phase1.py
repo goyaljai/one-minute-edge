@@ -300,13 +300,15 @@ class Library(Workspace, unittest.TestCase):
     def test_high_craft_scores_cannot_override_redraw(self):
         reviews=[]
         def request(c,role,prompt,schema,images=()):
+            self.assertNotIn("private-speech-tag",prompt)
+            self.assertIn("Never request lettering",prompt)
             if role=="illustrator":
                 if reviews:
                     self.assertIn("Remove invented figures",prompt)
                 return layers()
             reviews.append(role)
             return dict(decision="redraw",style=5,recognisability=5,phone=5,feedback="Remove invented figures")
-        result=acquire(self.settings,self.job,self.request,request)
+        result=acquire(self.settings,self.job,dict(self.request,tags=["private-speech-tag","other"]),request)
         self.assertTrue(result["fallback"])
         self.assertEqual(len(reviews),3)
         self.assertFalse(list((self.settings.data/"library").iterdir()))

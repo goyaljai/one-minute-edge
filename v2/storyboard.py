@@ -7,7 +7,7 @@ import re
 
 from contracts import ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS, TABLEAU, validate
 
-VIEW=one("auto","detail","balance","pivot","resolve","project","compensate")
+VIEW=one("auto","detail","compare","balance","pivot","resolve","project","compensate")
 
 POSITION = one("left","right")
 NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(32),result=text(22),detail=text(25),
@@ -184,8 +184,18 @@ def compile_notes(brief,writing,selection,config,result):
     views={}
     if "demonstrations" in result:
         direction["demonstrations"]=[]
-        for shot,step in zip(shots[1:-1],result["demonstrations"],strict=True):
+        confirmed=set()
+        def numbers(line):
+            return set(re.findall(r"(?<!\w)\d+(?:[.,]\d+)*%?",line))
+        for shot,step,(beat,_) in zip(shots[1:-1],result["demonstrations"],windows[1:-1],strict=True):
+            confirmed.update(numbers(beat["line"]))
             view=validate(VIEW,step["view"])
+            if view=="compare":
+                left,right=shot["copy"]["detail"],shot["copy"]["result"]
+                if left.strip().casefold()==right.strip().casefold():
+                    raise ValueError(f"Show the different observations on {shot['id']} in detail and result")
+                if not (numbers(left)|numbers(right))<=confirmed:
+                    raise ValueError(f"Only compare quantities already established by this point on {shot['id']}")
             direction["demonstrations"].append({k:v for k,v in step.items() if k!="view"})
             if view!="auto":
                 views[shot["id"]]=view
