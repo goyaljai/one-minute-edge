@@ -17,6 +17,25 @@ from worker import work
 
 
 class Flow(Workspace,unittest.TestCase):
+    def test_visual_correction_goes_to_director_without_rewriting_speech(self):
+        from director import direct
+        topic=read(ROOT/"fixtures/topics.json")[0]
+        job=submit(self.settings,dict(title=topic["title"],intent="create",nonce="7"*32))
+        answers,invoke=mocked_chain(topic)
+        prepare_script(job,self.settings,invoke)
+        before=read(job/"writing.json")
+        change="Show the input and output together in step-2"
+        answers["script reviewer"]=dict(decision="visual",hook=1,reason="Fix the diagram",changes=[change])
+        review_script(job,self.settings,invoke)
+        after=read(job/"writing.json")
+        self.assertEqual(before,after)
+        self.assertFalse((job/"editorial-original.json").exists())
+        chosen=check_approval(job,self.settings)
+        self.assertEqual(chosen,1)
+        with patch("director.direct_lesson") as make_plan:
+            direct(job,read(job/"brief.json"),after,chosen,self.settings)
+            self.assertIn(change,make_plan.call_args.args[5])
+
     def test_measured_pace_decides_instead_of_the_conservative_writing_estimate(self):
         from timeline import NeedsRewrite, schedule
         topic=read(ROOT/"fixtures/topics.json")[1]

@@ -10,7 +10,7 @@ from jobs import read,write,status,lock,fingerprint
 from timeline import schedule
 from writer import draft,normalize,budget
 
-RESPONSE=obj(decision=one("use","repair"),hook=integer(0,2),reason=text(360),
+RESPONSE=obj(decision=one("use","repair","visual"),hook=integer(0,2),reason=text(360),
              changes=array(text(240),0,8))
 
 
@@ -92,15 +92,15 @@ def review_script(job,config,invoke=ask):
         path=job/("editorial-"+digest[:16]+".json")
         def check(response):
             validate(RESPONSE,response)
-            if (response["decision"]=="repair")!=bool(response["changes"]):
-                raise ValueError("Return changes only for a required repair")
+            if (response["decision"]!="use")!=bool(response["changes"]):
+                raise ValueError("Provide changes for repair or visual only")
             return response
         review=check(read(path) if path.exists() else invoke(config,"script reviewer",prompt,RESPONSE,check=check))
         if not path.exists():
             write(path,review)
-        if review["decision"]=="use" or attempt==2:
+        if review["decision"] in {"use","visual"} or attempt==2:
             checked=script
-            if review["decision"]!="use":
+            if review["decision"]=="repair":
                 status(job,"script_check","Verifying the final corrections against the source material")
                 path,checked=finalize(job,config,script,review,invoke)
             with lock(job/"state.lock"):
@@ -113,6 +113,7 @@ def review_script(job,config,invoke=ask):
                     write(job/"writing.json",checked)
                 write(job/"selection.json",dict(hook=chosen))
                 write(job/"approval.json",dict(hook=chosen,timestamp=time(),reviewedBy="independent-script-reviewer",
+                       visualNotes=review["changes"] if review["decision"]=="visual" else [],
                        previewFirst=False,digest=fingerprint(job,chosen,config),reviewFile=path.name))
                 status(job,"queued","Script checked · preparing the visual plan")
             return
