@@ -5,8 +5,38 @@ import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
 
 export const StudioAssets=createContext({});
 
+// A failed illustration may never become a blank panel. Build an illustrative
+// state from the approved event and use its existing object label outside the art.
+export function EventSymbol({row,phase,target=false}){
+  const blocked=['reject','overload'].includes(row?.change);
+  const ok=row?.change==='recover';
+  const ink=blocked?c.coral:ok?c.mint:c.amber;
+  const p=smooth(phase);
+  const filled=target||p>.35;
+  return <svg viewBox="0 0 410 336" style={box(0,0,'100%','100%')}>
+    <g transform={'translate(205 168) rotate('+((target?4:-5)*(1-.5*p))+') translate(-205 -168)'}>
+      <rect x="66" y="36" rx="22" width="257" height="277" fill="#504740"/>
+      <rect x="66" y="26" rx="21" width="257" height="276" fill="#B88D63"/>
+      <rect x="66" y="18" rx="21" width="257" height="274" fill="#FEF2D9"/>
+      <path d="M94 54h103 M94 75h64" stroke="#503A2C" strokeWidth="10" strokeLinecap="round"/>
+      <path d="M92 110h201 M92 246h201" stroke="#9B8568" strokeWidth="4" strokeDasharray="8 6"/>
+      {[0,1].map(i=><g key={i} transform={'translate('+(96+(i?68*(1-p):0))+' '+(130+i*53)+')'} opacity={i?(ok?1-p:p):1}>
+        <path d="M7 0h104v12a9 9 0 0 0 0 18v10H7V30a9 9 0 0 0 0-18Z" fill={i&&blocked?'#BF4734':'#186B69'}/>
+        <path d="M32 12h48 M32 26h29" stroke="#FCEDD1" strokeWidth="5" strokeLinecap="round"/>
+      </g>)}
+      <g transform={'translate(300 177) scale('+(.7+.3*p)+')'}>
+        <circle cy="7" r="71" fill="#302626" opacity=".35"/>
+        <circle r="70" fill={filled?ink:'#F4DCC2'} stroke="#302923" strokeWidth="6"/>
+        <path d={blocked?'M-21 -21L21 21M-21 21L21 -21':ok?'M-31 0L-7 24L34 -23':
+          row?.change==='inspect'?'M-4 19a23 23 0 1 1 1 0L24 41':'M-31 0H31M8 -23L31 0L8 23'}
+          stroke="#302923" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+      </g>
+    </g>
+  </svg>;
+}
+
 // The asset registry chooses the object. Only the timing functions live here.
-export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false}){
+export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false,row,target=false}){
   const asset=useContext(StudioAssets)[slot];
   const h=width*336/410;
   const first=ease((frame+1)/16);
@@ -20,10 +50,7 @@ export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=
     <div style={{...box(0,0,width,h),overflow:'hidden',filter:shadow?'drop-shadow(8px 18px 16px #100a083d)':'none'}}>
       {asset?.parts?.map(part=><Img key={part.name} src={part.image}
         style={{...box(part.dx*p*scale,part.dy*p*scale,width,h)}}/>)}
-      {!asset?.parts&&<div style={{...box(0,'20%',width,'60%'),display:'grid',placeItems:'center',
-        border:'3px dashed '+c.amber,borderRadius:30,textAlign:'center',
-        padding:20,...text(Math.min(42,width/11),c.paper)}}>
-        {asset?.label||'Draft · Missing artwork'}</div>}
+      {!asset?.parts&&<EventSymbol row={row} phase={p} target={target}/>}
     </div>
     {label&&<div data-check="prop-label" style={{...box(0,h+8,width,62),...text(Math.min(46,1.55*width/label.length),c.ivory),
       textAlign:'center',whiteSpace:'nowrap'}}>{label}</div>}
@@ -89,7 +116,7 @@ export function Story({scene,frame,stepIndex,schematic}){
         const fixed=stageBounds(layout,!lonely,i,null);
         const caption=lens?.target===i&&lens.landed&&scene.move.preset==='map_dive'&&scene.move.label||label;
         return <div key={i} style={{...box(0,0,940,h),opacity:pos.opacity*(i?(.26+.74*action):1)}}>
-          <StageProp slot={id} x={pos.x} y={pos.y} width={pos.width} frame={frame} phase={i?result:action}
+          <StageProp slot={id} row={row} target={i===1} x={pos.x} y={pos.y} width={pos.width} frame={frame} phase={i?result:action}
             angle={pos.angle} muted={i===0&&layout==='solve'&&result>.9&&fade===1}/>
           <div data-check="prop-label" style={{...box(pos.x,pos.y+pos.width*336/410+8,pos.width,62),
             ...text(Math.min(46,1.52*fixed.width/Math.max(1,caption.length)),c.ivory),textAlign:'center',

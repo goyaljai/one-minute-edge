@@ -95,6 +95,36 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(check_approval(job,self.settings),0)
         self.assertEqual(len(list((self.settings.data/"jobs").iterdir())),1)
 
+    def test_final_editor_can_correct_copy_but_cannot_approve_unsafe_claims(self):
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        before=read(job/"writing.json")
+        def fake(c,role,prompt,schema,check):
+            if role=="script reviewer":
+                return check(dict(decision="repair",hook=1,reason="Review",changes=["Narrow the claim"]))
+            if role=="copy editor":
+                lines=[b["line"] for b in before["beats"][1:-1]]
+                return check(dict(lines=lines,concise=lines))
+            if role=="final editor":
+                return check(dict(decision=verdict,reason="Check the claim",direction="Show the example",
+                           edits=[dict(id="step-2",line="Check the example again.",stress="example")]))
+            return invoke(c,role,prompt,schema,check)
+        verdict="unsafe"
+        with self.assertRaisesRegex(ValueError,"Unresolved factual error"):
+            review_script(job,self.settings,fake)
+        self.assertFalse((job/"approval.json").exists())
+        self.assertFalse((job/"video.mp4").exists())
+        (job/"final-editor.json").unlink()
+        verdict="approve"
+        review_script(job,self.settings,fake)
+        self.assertEqual(check_approval(job,self.settings),1)
+        self.assertEqual(read(job/"approval.json")["reviewFile"],"final-editor.json")
+        after=read(job/"writing.json")
+        self.assertEqual(before["claims"],after["claims"])
+        self.assertEqual(after["beats"][2]["line"],"Check the example again.")
+        self.assertEqual(after["beats"][2]["claimIds"],before["beats"][2]["claimIds"])
+
     def test_recovery_is_bounded_and_does_not_rewrite_a_movie(self):
         job=self.automatic()
         status(job,"failed","copy")

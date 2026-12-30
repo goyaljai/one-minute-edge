@@ -17,6 +17,21 @@ The owner approved the 12-second study and asked for Bit’s mouth to follow the
 - After local owner tests, serve private owner authoring under /v2 with a separate access boundary. Keep existing preview links read-only and keep v1 running. Future v1 retirement and permanent host changes require separate authorization. No secrets in source.
 - The owner has not supplied a logo. Keep an explicit draft end card, the configured app name and Play Store action. No QR, course promises or made-up app artwork.
 
+### Implementation and evidence · December 30
+
+| Area | Implementation | Evidence and remaining checks |
+| --- | --- | --- |
+| Isolated portrait engine | Flask owner UI, queue, one limited worker, JSON contracts, Remotion, FFmpeg | Running privately. 50 Python and 16 JS checks passed. V1 passed 189 Python and 124 JS checks before and after. |
+| Research and copy | Claim ledger, three hooks, writer, independent script check, copy edit if needed. The writer now supplies complete lines. Code groups captions. | 22 simulated owner paths cover both languages and an unrelated topic. Live evidence pending for the two scripts that exceeded their reading windows. |
+| Motion | Ten presets, fixed typography, per-frame bounds, single and paired targets. Nine motion-study stills and a 12-second test. | Owner approved the study. The paired-target fix keeps both objects visible. Verify the subsequent movies on a phone. |
+| Characters | Bit uses three Blender plate sequences with tracked faces, poses, timed holds, expression and gesture layers. Supporting presenters are vector characters. | Plate anchors checked for all 168 frames. New approved action data can retime or combine existing poses. New anatomical rigs still require a reviewed component. |
+| Visual library | Props, environments, layered schematics and timed actions. Validate, rasterize, review independently, retry twice, then fall back. Job-local copies survive disable or deletion. | Real props and scenery passed. The first two custom gestures needed fallback. Validate a real reviewed diagram and gesture in the queue. No code can be supplied by the drawing agent. |
+| Owner access | Private sign-in, one-time device links, weekly usage, guide, one searchable My videos collection, progress, per-video app and logo, optional scene editing | Phone and laptop tests passed. Read-only preview is separate. Keep links, listings, access hashes, runtime and the account out of Git. |
+| Export and review | Silent H.264, SRT, recording script, sources, post copy, single ZIP, per-frame checks, independent critic, owner scoring | First two downloads verified in both layouts. Draft means playable with unresolved review or branding. Inspect the remaining English and Hinglish outputs. Never claim a human score from a machine review. |
+| Release | Standalone V2 services with a separate private owner route. | Temporary access survives session closure. Persistent deployment, user acceptance, migration and irreversible V1 cleanup remain separate release steps. |
+
+Current counts come from the live job records. The table above records verification milestones. A passed unit test, a rendered draft, an editorial pass and release approval are different milestones.
+
 ### Owner release checklist
 - Treat all jobs, including the bilingual suite, as the owner’s videos. One searchable library. Language is a property of a video. Keep earlier pilots in the archive with their original files. Show the active stage, queue order, artwork progress, render percentage and recovery status.
 - Port the private usage meter and How to Use guide as independent v2 features. The web process reads a sanitized weekly snapshot only. Account credentials stay with the isolated worker.

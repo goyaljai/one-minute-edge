@@ -246,6 +246,20 @@ def layers():
 
 
 class Library(Workspace, unittest.TestCase):
+    def test_high_craft_scores_cannot_override_redraw(self):
+        reviews=[]
+        def request(c,role,prompt,schema,images=()):
+            if role=="illustrator":
+                if reviews:
+                    self.assertIn("Remove invented figures",prompt)
+                return layers()
+            reviews.append(role)
+            return dict(decision="redraw",style=5,recognisability=5,phone=5,feedback="Remove invented figures")
+        result=acquire(self.settings,self.job,self.request,request)
+        self.assertTrue(result["fallback"])
+        self.assertEqual(len(reviews),3)
+        self.assertFalse(list((self.settings.data/"library").iterdir()))
+
     def test_action_is_approved_from_frames_and_pinned_across_library_changes(self):
         commands=[]
         keys=[dict(at=t,plate=p,x=0,y=0,angle=a,scale=100) for t,p,a in
@@ -256,7 +270,7 @@ class Library(Workspace, unittest.TestCase):
                 return dict(clip="directed-pointup",keys=keys)
             self.assertEqual([p.name for p in images],["preview.png","phone.png"])
             self.assertNotIn('"keys"',prompt)
-            return dict(style=4,recognisability=4,phone=5,feedback="Clear hold")
+            return dict(decision="approve",style=4,recognisability=4,phone=5,feedback="Clear hold")
         def render(folder,program):
             self.assertEqual(program["keys"],keys)
             paths=[folder/name for name in ("preview.png","phone.png")]
@@ -280,7 +294,7 @@ class Library(Workspace, unittest.TestCase):
                 return art
             self.assertNotIn("<svg",prompt)
             self.assertEqual(len(images),4)
-            return dict(style=5,recognisability=5,phone=4,feedback="Clear")
+            return dict(decision="approve",style=5,recognisability=5,phone=4,feedback="Clear")
         saved=acquire(self.settings,self.job,self.request,fake,kind="diagram")
         self.assertEqual(saved["kind"],"diagram")
         self.assertFalse(saved["fallback"])
@@ -320,7 +334,7 @@ class Library(Workspace, unittest.TestCase):
             self.assertNotIn("<svg",prompt)
             self.assertEqual(len(images),4)
             for p in images:self.assertTrue(p.read_bytes().startswith(b"\x89PNG"))
-            return dict(style=4,recognisability=5,phone=2 if len(calls)==2 else 4,feedback="increase contrast")
+            return dict(decision="approve",style=4,recognisability=5,phone=2 if len(calls)==2 else 4,feedback="increase contrast")
         result=acquire(self.settings,self.job,self.request,fake)
         self.assertEqual(calls,["illustrator","art director"]*2)
         duplicate=acquire(self.settings,create(self.settings),self.request,None)
@@ -350,7 +364,7 @@ class Library(Workspace, unittest.TestCase):
         def fake(cfg,role,prompt,schema,images=()):
             if role=="illustrator":
                 return layers()
-            return dict(style=5,recognisability=4,phone=5,feedback="Pass")
+            return dict(decision="approve",style=5,recognisability=4,phone=5,feedback="Pass")
         request=dict(self.request,slot="next")
         original=acquire(self.settings,self.job,self.request,fake)
         history=self.job/"asset-review-next.json"

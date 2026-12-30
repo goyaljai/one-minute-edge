@@ -6,4 +6,6 @@ from storyboard import direct_lesson
 
 def direct(job,brief,writing,selection,config):
     notes=read(job/"request.json").get("prompt","") if (job/"request.json").exists() else ""
+    if (job/"final-editor.json").is_file():
+        notes+="\nSource and illustration guidance: "+read(job/"final-editor.json")["direction"]
     return direct_lesson(brief,writing,selection,config,ask,notes,commissions=(job/"request.json").exists())

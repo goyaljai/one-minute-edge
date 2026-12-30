@@ -54,7 +54,7 @@ function Headline({scene,frame}) {
 function Poster({scene,frame,cover}){
   const lift=1-ease(frame/14);
   const settle=scene.move?smooth((frame-(scene.duration-20))/19):0;
-  return <>{scene.layout==='teaser'?<StageProp slot={cover} x={134} y={663} width={804} frame={frame} hero/>:
+  return <>{scene.layout==='teaser'?<StageProp slot={cover} row={scene.diagram.steps?.[0]} x={134} y={663} width={804} frame={frame} hero/>:
      <Phone x={282+39*settle} y={631+lift*20-51*settle} width={510-72*settle} frame={frame} hero tilt={-12+2*lift}
       stallAt={at(scene,'stall')}/>}
   </>;

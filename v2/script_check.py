@@ -46,6 +46,36 @@ def proofread(config,script,review,invoke):
     return invoke(config,"copy editor",prompt,response,check=check)
 
 
+def finalize(job,config,script,review,invoke):
+    middle={b["id"]:b for b in script["beats"][1:-1]}
+    contract=obj(decision=one("approve","unsafe"),reason=text(480),direction=text(480),
+                 edits=array(obj(id=one(*middle),line=text(220),stress=text(36)),0,len(middle)))
+    prompt=(ROOT/"final-editor.txt").read_text()+"\n"+json.dumps(dict(script=script,
+          objections=review["changes"],maxWords=budget(config.wps,len(middle))),ensure_ascii=False)
+    def apply(result):
+        validate(contract,result)
+        if result["decision"]=="unsafe":
+            return result,None
+        edits={change["id"]:change for change in result["edits"]}
+        if len(edits)!=len(result["edits"]):
+            raise ValueError("Edit each affected line only once")
+        beats=[{**b,**edits.get(b["id"],{})} for b in script["beats"]]
+        corrected=normalize(dict(script,beats=beats),script["beats"][-1]["line"])
+        for b in corrected["beats"][1:-1]:
+            if len(b["line"].split())>budget(config.wps,len(middle)):
+                raise ValueError(f"Rewrite only {b['id']} in 8 to 12 spoken words. Preserve its qualifications.")
+        for i in range(3):
+            schedule(corrected,i,config.wps)
+        return result,validate(WRITING,corrected)
+    path=job/"final-editor.json"
+    result,corrected=(apply(read(path)) if path.exists() else invoke(config,"final editor",prompt,contract,check=apply))
+    if not path.exists():
+        write(path,result)
+    if corrected is None:
+        raise ValueError("Unresolved factual error. "+result["reason"])
+    return path,corrected
+
+
 def review_script(job,config,invoke=ask):
     brief=read(job/"brief.json")
     request=read(job/"request.json")
@@ -71,19 +101,24 @@ def review_script(job,config,invoke=ask):
         review=check(read(path) if path.exists() else invoke(config,"script reviewer",prompt,RESPONSE,check=check))
         if not path.exists():
             write(path,review)
-        if review["decision"]=="use":
+        if review["decision"]=="use" or attempt==2:
+            checked=script
+            if review["decision"]!="use":
+                status(job,"script_check","Verifying the final corrections against the source material")
+                path,checked=finalize(job,config,script,review,invoke)
             with lock(job/"state.lock"):
                 if (read(job/"state.json")["stage"]!="script_check" or script!=read(job/"writing.json")
                         or (job/"video.mp4").exists()):
                     raise ValueError("Writing changed during independent review")
                 chosen=review["hook"]
+                if checked!=script:
+                    write(job/"before-final-editor.json",script)
+                    write(job/"writing.json",checked)
                 write(job/"selection.json",dict(hook=chosen))
                 write(job/"approval.json",dict(hook=chosen,timestamp=time(),reviewedBy="independent-script-reviewer",
                        previewFirst=False,digest=fingerprint(job,chosen,config),reviewFile=path.name))
                 status(job,"queued","Script checked · preparing the visual plan")
             return
-        if attempt==2:
-            raise ValueError("Could not verify the corrected example. "+review["reason"])
         if attempt==1:
             status(job,"script_check","Finishing the corrected lines and verifying their sources")
             polished=proofread(config,script,review,invoke)

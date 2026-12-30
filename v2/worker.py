@@ -129,7 +129,11 @@ def recover(job,reason):
             return False
         if (job/"editorial-original.json").exists() and not (job/"approval.json").exists():
             if (job/"editorial-before-polish.json").exists():
-                return False
+                if (job/"final-editor.json").exists() or (job/"resolution.json").exists():
+                    return False
+                write(job/"resolution.json",dict(reason=str(reason)[:500]))
+                status(job,"script_check","Checking the final source-backed wording")
+                return True
             if (job/"proofread-request.json").exists():
                 if (job/"shorten-request.json").exists():
                     return False
@@ -152,23 +156,36 @@ def recover(job,reason):
         return True
 
 
-def resume_layout(job,config):
+def resume_layout(job,config,*,recall=False):
     """Recheck interrupted automatic work. Preserve the script, pinned assets and old measurements."""
     with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
         state=read(job/"state.json")
+        history=job/("recalled-assets" if recall else "layout-correction")
         if (state["stage"] not in {"rendering","failed","previewing"} or (job/"video.mp4").exists()
-                or not read(job/"request.json").get("automatic") or (job/"resume-layout").exists()):
+                or not read(job/"request.json").get("automatic") or history.exists()):
             raise ValueError("Only unfinished automatic layouts can resume")
         check_approval(job,config)
         if not (job/"scenes.json").is_file():
             raise ValueError("No saved layout")
-        history=job/"resume-layout"
+        recalled=[]
+        if recall:
+            for path in (job/"assets").glob("*/asset.json"):
+                info=read(path)
+                if not info.get("id") or info.get("fallback"):
+                    continue
+                entry=config.data/"library"/info["id"]/"asset.json"
+                if entry.is_file() and not read(entry)["enabled"]:
+                    recalled.append(path.parent)
+            if not recalled:
+                raise ValueError("No disabled artwork to replace")
         history.mkdir(mode=0o700)
+        for folder in recalled:
+            folder.rename(history/folder.name)
         for item in ["preflight","stills-approval.json","previews.json","progress.json","video.partial.mp4"]:
             p=job/item
             if p.exists():
                 p.rename(history/item)
-        status(job,"queued","Rechecking the camera before the final export")
+        status(job,"queued","Replacing withdrawn artwork" if recalled else "Rechecking the camera before the final export")
 
 
 def process(job, config):
@@ -260,6 +277,7 @@ if __name__ == "__main__":
     actions.add_argument("--once", action="store_true")
     actions.add_argument("--recover", metavar="JOB_ID", help="Resume an interrupted automatic job in place")
     actions.add_argument("--resume-layout",metavar="JOB_ID",help="Check a stopped layout again before export")
+    actions.add_argument("--repair-assets",metavar="JOB_ID",help="Replace disabled assets in one stopped, uncommitted automatic job")
     actions.add_argument("--approve-stills", metavar="JOB_ID", help="Queue the reviewed pilot once and exit")
     actions.add_argument("--verify", metavar="JOB_ID", help="Recheck an existing export without rendering")
     options = parser.parse_args()
@@ -267,7 +285,9 @@ if __name__ == "__main__":
     settings=Settings.load()
     if settings.preview:
         raise SystemExit("Preview mode cannot run jobs")
-    if options.resume_layout:
+    if options.repair_assets:
+        resume_layout(lookup(settings,options.repair_assets),settings,recall=True)
+    elif options.resume_layout:
         resume_layout(lookup(settings,options.resume_layout),settings)
     elif options.recover:
         folder=lookup(settings,options.recover)
