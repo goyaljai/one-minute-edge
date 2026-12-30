@@ -24,6 +24,7 @@ for(const [i,image] of images.entries()){
   layers.push(layer);
   await sharp(layer).png().toFile(resolve(folder,i+'.png'));
 }
+let previous;
 for(const t of [0,1]){
   const composite = await sharp({create:{width:450,height:376,channels:4,background:'#0000'}})
     .composite(layers.flatMap((input,i)=>layerOpacity(parts[i],t)?
@@ -42,5 +43,8 @@ for(const t of [0,1]){
     if(coverage<410*336*.04||coverage>410*336*.93)throw Error('Invalid prop silhouette');
   }
   await sharp(preview).toFile(resolve(folder,t?'end.png':'preview.png'));
-  await sharp(preview).resize(156).toFile(resolve(folder,t?'phone-end.png':'phone.png'));
+  const reduced=await sharp(preview).resize(156).png().toBuffer();
+  if(previous&&parts.some(p=>p.visible)&&previous.equals(reduced))throw Error('No visible pose change');
+  previous=reduced;
+  await sharp(reduced).toFile(resolve(folder,t?'phone-end.png':'phone.png'));
 }

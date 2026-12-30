@@ -246,12 +246,34 @@ def layers():
 
 
 class Library(Workspace, unittest.TestCase):
+    def test_a_failed_translation_check_never_uses_up_the_last_visual_review(self):
+        slot=self.request["slot"]
+        folder=self.job/"assets"/slot
+        folder.mkdir(parents=True)
+        write(folder/"asset.json",dict(kind="prop",fallback=True))
+        write(self.job/"asset-review-feed.json",[dict(decision="redraw",feedback="Refine shape"),
+             dict(feedback="At least one part should move"),dict(decision="redraw",feedback="Leave room")])
+        status(self.job,"artwork","Running")
+        calls=[]
+        def order(cfg,role,prompt,schema,images=()):
+            calls.append(role)
+            if role=="illustrator":
+                a=layers()
+                a["layers"][0]["shapes"]='<rect x="36" y="26" width="261" height="190" fill="#ffeedd"/>'
+                for part in a["layers"]:part["visible"]="both"
+                return a
+            return dict(decision="approve",style=4,recognisability=5,phone=5,feedback="OK")
+        self.assertFalse(acquire(self.settings,self.job,self.request,order,kind="prop")["fallback"])
+        self.assertEqual(calls,["illustrator","art director"])
+        self.assertTrue(read(self.job/"superseded-fallbacks/feed/asset.json")["fallback"])
+        self.assertEqual(sum("decision" in h for h in read(self.job/"asset-review-feed.json")),3)
+
     def test_reviewer_sees_both_prop_states_and_shared_silhouette(self):
         from artwork import assemble
         art=layers()
         base,mark=art["layers"]
         base.update(visible="both",shapes='<rect x="40" y="38" width="270" height="228" fill="#ffaaff"/>')
-        mark.update(visible="before",shapes='<circle cx="118" cy="98" r="44" fill="#333333"/>')
+        mark.update(visible="before",dx=0,dy=0,shapes='<circle cx="118" cy="98" r="44" fill="#333333"/>')
         art["layers"].append(dict(mark,name="result",visible="after",
                                 shapes='<rect x="190" y="72" width="66" height="130" fill="#007744"/>'))
         def generate(cfg,role,prompt,schema,images=()):
@@ -264,6 +286,10 @@ class Library(Workspace, unittest.TestCase):
         self.assertFalse(result["fallback"])
         parts=read(self.job/"assets/feed/animation.json")
         self.assertEqual([p["visible"] for p in parts],["both","before","after"])
+        art["layers"][2]["shapes"]=mark["shapes"]
+        svg,still=assemble(art,prop=True)
+        with self.assertRaisesRegex(ValueError,"previews match"):
+            render_previews(self.tmp,svg,still,transparent=True)
         base["visible"]="before"
         with self.assertRaisesRegex(ValueError,"shared silhouette"):
             assemble(art,prop=True)

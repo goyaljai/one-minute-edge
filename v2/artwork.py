@@ -49,14 +49,14 @@ def assemble(candidate, *, prop=False):
         groups.append('<g id="'+layer["name"]+'">'+layer["shapes"]+'</g>')
     raw='<svg xmlns="http://www.w3.org/2000/svg" width="410" height="336" viewBox="0 0 410 336">'
     drawing=dict(svg=raw+''.join(groups)+'</svg>',parts=parts)
-    svg=sanitize(drawing)
+    svg=sanitize(drawing,state_change=prop and any(layer["visible"]!="both" for layer in layers))
     if prop:
         for part,layer in zip(parts,layers,strict=True):
             part["visible"]=layer["visible"]
     return svg,parts
 
 
-def sanitize(drawing):
+def sanitize(drawing,*,state_change=False):
     validate(DRAW, drawing)
     raw = drawing["svg"]
     if "<!" in raw or "<?" in raw or "&" in raw:
@@ -86,7 +86,7 @@ def sanitize(drawing):
                                                   "stroke-linecap","stroke-linejoin"]
                 if key not in allowed or not re.fullmatch(COMMON.get(key,r"-?\d{1,4}(\.\d+)?"),val):
                     raise ValueError("Invalid SVG attribute " + key)
-    if not any(p["dx"] or p["dy"] for p in drawing["parts"]):
+    if not state_change and not any(p["dx"] or p["dy"] for p in drawing["parts"]):
         raise ValueError("At least one part should move")
     return ET.tostring(root,encoding="unicode")
 
@@ -107,6 +107,8 @@ def render_previews(folder, svg, parts, *, transparent=False):
                               result.stderr,re.M)
         if explanation:
             raise ValueError(explanation[1]+" Give the affected object more room around all four edges.")
+        if "No visible pose change" in result.stderr:
+            raise ValueError("The phone previews match. Reveal a clearly visible change or move a part.")
         raise ValueError("Raster check failed. Verify paths, part visibility and motion staying in bounds.")
     return [folder / name for name in ("preview.png","end.png","phone.png","phone-end.png")]
 
@@ -161,6 +163,13 @@ def mirror_action(job,slot):
                for s in direction["shots"])
 
 
+def review_limit(kind,history):
+    # Versions before state layers counted a rejected translation check as a
+    # visual review. Permit one replacement for that technical failure alone.
+    obsolete=any("decision" not in r and r.get("feedback")=="At least one part should move" for r in history)
+    return 4 if kind=="prop" and obsolete else 3
+
+
 def acquire(config, job, request, invoke=ask, *, kind="image"):
     validate(REQUEST, request)
     if kind not in {"image","prop","scenery","diagram","action"}:
@@ -169,11 +178,19 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
         raise ValueError("Invalid asset slot")
     library = config.data / "library"
     destination = job / "assets" / request["slot"]
+    history_file = job / ("asset-review-"+request["slot"]+".json")
+    history = read(history_file) if history_file.exists() else []
     if (destination / "asset.json").is_file():
         saved=read(destination/"asset.json")
         if saved.get("kind","image")!=kind or saved.get("requestSubject",saved.get("subject")) not in (None, request["subject"]):
             raise ValueError("This slot already contains a different approved asset. Use a new slot.")
-        return saved
+        if not (saved.get("fallback") and len(history)==3 and review_limit(kind,history)>3
+                and (job/"state.json").is_file() and read(job/"state.json")["stage"]=="artwork"
+                and not any((job/f).exists() for f in ("stills-approval.json","video.mp4","video.partial.mp4"))):
+            return saved
+        archive=job/"superseded-fallbacks"
+        archive.mkdir(exist_ok=True,mode=0o700)
+        destination.rename(archive/destination.name)
     used = {read(path).get("hash") for path in (job / "assets").glob("*/asset.json")}
     with lock(config.data / "library.lock"):
         match = search(config, request, used,kind=kind)
@@ -189,7 +206,8 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
         draw_prompt+=("\nUse visible=both for the fixed silhouette and shared details. For a change of state, "
             "use before for the old content and after for the new content in matching positions. Studio "
             "crossfades them. Keep a single object and two clear states. For a simple gesture all layers "
-            "may stay visible. Move a small part 1–10 pixels within the object. Do not draw data or gauges.")
+            "may stay visible. An actually visible before/after replacement counts as motion even when all "
+            "offsets are zero. Otherwise move a small part 1–10 pixels. Do not draw data or gauges.")
         judge_prompt+=("\nAssess the two endpoint states of the object. The compositor supplies captions, "
             "measurements, arrows and scene transitions. Require only the changes described for this object.")
     if kind=="scenery":
@@ -235,10 +253,8 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
         judge_prompt+=(" These are the poses at their actual screen orientation. The pointing clip lifts a "
                        "finger on screen "+side+". Judge its readable direction and held timing. The "
                        "illustrator can retime the poses and lean the torso but cannot remodel fingers.")
-    history_file = job / ("asset-review-"+request["slot"]+".json")
-    history = read(history_file) if history_file.exists() else []
-    for attempt in range(len(history), 3):
-        prompt = draw_prompt + ("\nFeedback: "+history[-1]["feedback"] if history else "")
+    while len(history)<review_limit(kind,history) and sum("decision" in h for h in history)<3:
+        prompt = draw_prompt + "".join("\nFeedback: "+entry["feedback"] for entry in history)
         with TemporaryDirectory(dir=config.data / "tmp") as scratch:
             staging = Path(scratch)
             try:
