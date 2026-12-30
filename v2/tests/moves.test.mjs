@@ -3,7 +3,15 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {presets,assertMotion,cameraAt,assertTarget,viewport,reading,stableText,movePhase} from '../motion/moves.mjs';
 import {measure} from '../motion/layout.mjs';
-import {objectLens,stageBounds,panelCamera,comparisonShot,comparisonTile,quotedPair} from '../motion/moves.mjs';
+import {objectLens,stageBounds,panelCamera,comparisonShot,comparisonTile,quotedPair,coverSlot} from '../motion/moves.mjs';
+
+test('use approved opening artwork before a placeholder, never pull an unrelated later prop',()=>{
+  const d={steps:[{source:'a',target:'b'},{source:'z',target:'c'}]};
+  const art={parts:[{}]};
+  assert.equal(coverSlot(d,undefined,{a:{label:'Draft'},b:art,z:art}),'b');
+  assert.equal(coverSlot(d,'hero',{hero:art,a:art,b:art}),'hero');
+  assert.equal(coverSlot(d,undefined,{z:art}),'a');
+});
 
 test('the wordless art fallback can show a pair of actual examples without inventing a third',()=>{
   const phrases=['North side','South side'];

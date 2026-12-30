@@ -107,6 +107,14 @@ export function objectLens(scene,frame){
 
 // A comparison always keeps both states visible. A close-up can emphasize a
 // side, but must never turn the comparison into a one-way transfer.
+// Keep the poster tied to the first demonstration. An unavailable lead
+// drawing can delegate to its real counterpart, never to unrelated stock art.
+export function coverSlot(diagram,requested,assets) {
+  const opening=diagram.steps?.[0];
+  const options=[requested,opening?.source,opening?.target].filter(Boolean);
+  return options.find(slot=>assets[slot]?.parts?.length)||options[0];
+}
+
 export function comparisonShot(row,view) {
   return view==='compare'||(row.change==='contrast'&&row.source!==row.target);
 }

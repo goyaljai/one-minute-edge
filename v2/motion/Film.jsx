@@ -11,7 +11,7 @@ import {Lesson} from './Lesson';
 import {StudioAssets, Story, StageProp} from './Story';
 import {Trace, Ruler, Result, Evidence, Outcome} from './Instruments';
 import {Direction} from './Direction';
-import {panelCamera} from './moves.mjs';
+import {panelCamera,coverSlot} from './moves.mjs';
 import {FoldingScope} from './FoldingScope';
 
 function Workbench({scene,frame,scenery}) {
@@ -131,7 +131,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
                    (scene.layout==='focus'&&scene.move?.preset==='count_up');
   const Visual=instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
   const Prior=previous&&(components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
-  const cover=placements.cover??scene.diagram.steps?.[0].source;
+  const cover=coverSlot(scene.diagram,placements.cover,assets);
   const example=placements.gallery?.[1];
   const shown=scene.layout==='replay'&&scene.diagram.presentation;
   const ticks=shown&&scene.copy.result.replaceAll(' ','')===shown.before+'→'+shown.after;
