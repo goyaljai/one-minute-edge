@@ -167,6 +167,8 @@ def create_app(config=None):
             if request.args.get("edition")=="corrected":
                 if config.preview or request.method not in {"GET","HEAD"}:
                     abort(403)
+                if (lookup(config,ident)/"promotion.json").is_file():
+                    return promoted_edition(config,ident)
                 return edition(config,ident)
             if request.args.get("edition") not in {None,"original"}:
                 abort(400)

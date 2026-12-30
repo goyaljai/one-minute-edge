@@ -326,3 +326,8 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertFalse((self.job/"video.mp4").exists())
         with self.client.get(url+"/video.mp4",base_url=self.base) as response:
             self.assertEqual(response.data,accepted)
+        (corrected/"video.mp4").write_bytes(b"DAMAGED")
+        self.assertEqual(self.client.get(url+"/video.mp4",base_url=self.base).status_code,409)
+        self.assertEqual(self.client.get(url+"/video.mp4?edition=corrected",base_url=self.base).status_code,409)
+        self.assertIn("Accepted correction needs an integrity check",
+                      self.client.get("/v2/videos",base_url=self.base).text)

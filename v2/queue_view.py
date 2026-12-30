@@ -42,7 +42,11 @@ def collections(config,rows):
     tests=test_ids(config)
     for row in rows:
         folder=config.data/"jobs"/row["id"]
-        promoted=promoted_edition(config,row["id"])
+        try:
+            promoted=promoted_edition(config,row["id"])
+        except (ValueError,OSError,KeyError):
+            row={**row,"stage":"failed","message":"Accepted correction needs an integrity check"}
+            promoted=None
         if promoted is not None:
             folder=promoted
             row={**row,**read(promoted/"state.json")}
@@ -50,10 +54,12 @@ def collections(config,rows):
         stage=row["stage"]
         row["live"]=stage in ACTIVE and running(folder)
         row["label"]=LABELS.get(stage,stage.replace("_"," ").capitalize())
+        if row.get("message")=="Accepted correction needs an integrity check":
+            row["label"]=row["message"]
         if row.get("promoted"):
             row["label"]="Play accepted correction"
         row["playable"]=stage in WATCHABLE
-        row["poster"]=(folder/"previews.json").is_file()
+        row["poster"]=(folder/"previews.json").is_file() and row.get("message")!="Accepted correction needs an integrity check"
         row["bucket"]="playable" if row["playable"] else "working" if stage in ACTIVE else "attention" if stage in ("failed","rewrite") else "saved"
         if row["live"] and stage=="rendering" and (folder/"progress.json").is_file():
             row["label"]="Rendering "+str(read(folder/"progress.json")["percent"])+"%"
