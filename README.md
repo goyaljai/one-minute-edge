@@ -67,6 +67,8 @@ Before running a production job, configure these dependencies.
 
 The [web service](edge-studio.service) and [worker service](edge-worker.service) are deployment examples. Set the paths, bind address and service account for your machine. Give the worker write access to the data directory and `models/runtime`. Serve the portal through an HTTPS reverse proxy. Generate a random private access key in the data directory's `access` file, with permissions 0600. Use it as the URL fragment for the first visit. The browser exchanges it for a secure session cookie.
 
+To open Studio on another device, use **Open on phone** in an authenticated browser. It creates a single-use link valid for 24 hours and establishes a 30-day session on the new device. The URL fragment is exchanged in the browser and is not sent as part of the initial page request. Device-link tokens are stored as hashes in the private data directory; they are consumed on first use. A plain Studio URL on a new device cannot access private runs until that device has paired.
+
 The worker processes one job at a time. The configured budget is 45 minutes per production attempt. A download starts a 24-hour retention period. Keep the deployment URL, credentials and production data private.
 
 For an existing voiced Reel, select **Create slower silent version** on the run page. Studio retains the picture and captions, lengthens them together where the runtime permits, and removes the audio track. It creates a linked run, so the earlier cut remains available.

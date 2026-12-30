@@ -2579,6 +2579,27 @@ class Portal(unittest.TestCase):
         self.assertEqual(result.status_code,201)
         self.assertTrue(studio.read(studio.RUNS/result.json['id']/'packet.json')['silent'])
         self.assertEqual(self.client.get('/api/parler/sample').status_code,404)
+    def test_phone_link_is_single_use_and_never_returns_master_key(self):
+        self.assertEqual(self.client.post('/api/device-link',headers=self.h).status_code,401)
+        self.client.set_cookie('studio','test-token')
+        response=self.client.post('/api/device-link',headers=self.h)
+        self.assertEqual(response.status_code,200)
+        token=response.json['token']
+        self.assertNotEqual(token,'test-token')
+        self.assertNotIn(token,(self.data/'device-links.json').read_text())
+        self.assertEqual(self.client.post('/session',data=token).status_code,200)
+        self.assertEqual(self.client.post('/session',data=token).status_code,403)
+        self.assertEqual(self.client.post('/session',data='test-token').status_code,200)
+
+    def test_expired_phone_link_is_rejected(self):
+        self.client.set_cookie('studio','test-token')
+        token=self.client.post('/api/device-link',headers=self.h).json['token']
+        invitations=self.data/'device-links.json'
+        saved=studio.read(invitations)
+        for digest in saved: saved[digest]=time.time()-1
+        studio.write(invitations,saved)
+        self.assertEqual(self.client.post('/session',data=token).status_code,403)
+
     def test_private(self):
         self.assertEqual(self.client.get('/api/jobs').status_code,401)
         self.assertEqual(self.client.post('/session',data='invalid').status_code,403)

@@ -42,6 +42,19 @@ $('#options').onclick=()=>{
 }
 $('#topic').oninput=()=>$('#chars').textContent=$('#topic').value.length+' / 4,000'
 $('#runs').onclick=()=>location.assign('?runs')
+$('#device-link').onclick=async()=>{
+  const button=$('#device-link')
+  try{
+    const {token}=await request('api/device-link','{}')
+    const link=location.origin+location.pathname+location.search+'#'+token
+    if(navigator.share) await navigator.share({title:'Your private Studio link',url:link})
+    else if(navigator.clipboard?.writeText){
+      await navigator.clipboard.writeText(link)
+      button.textContent='Link copied'
+      setTimeout(()=>button.textContent='Open on phone',4000)
+    }else window.prompt('Copy this private phone link',link)
+  }catch(error){if(error.name!=='AbortError')fail(error)}
+}
 let storeReady
 function loadStoreDefaults(){return request('api/store-settings').then(settings=>{
   for(const key of ['app','store_url']){
@@ -411,6 +424,7 @@ async function init(){
   storeReady=loadStoreDefaults().catch(error=>{fail(error)})
   await storeReady
   const [health,jobs]=await Promise.all([request('health'),request('api/jobs?view=episodes')])
+  $('#device-link').hidden=false
   $('#health').textContent=health.ready?'Studio online':'Worker offline'
   $('.status').classList.toggle('online',health.ready)
   $('#count').textContent=jobs.length||''

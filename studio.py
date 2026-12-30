@@ -164,11 +164,33 @@ def static(name):
 
 @app.post('/session')
 def session():
-    if not hmac.compare_digest(request.get_data(),key().encode()):
-        abort(403)
+    supplied=request.get_data()
+    if len(supplied)>128: abort(403)
+    if not hmac.compare_digest(supplied,key().encode()):
+        digest=hashlib.sha256(supplied).hexdigest()
+        with locked():
+            invitations=DATA/'device-links.json'
+            links=read(invitations) if invitations.is_file() else {}
+            expiry=links.pop(digest,None)
+            if expiry is not None: write(invitations,links)
+        if not isinstance(expiry,(int,float)) or expiry<=time.time():
+            abort(403)
     response=jsonify(ok=True)
     response.set_cookie('studio',key(),secure=True,httponly=True,samesite='Strict',path='/studio/',max_age=86400*30)
     return response
+
+@app.post('/api/device-link')
+def device_link():
+    """Let an authenticated browser pair one other browser without exposing the master key."""
+    token=secrets.token_urlsafe(32)
+    expires=time.time()+86400
+    with locked():
+        invitations=DATA/'device-links.json'
+        links=read(invitations) if invitations.is_file() else {}
+        links={digest:until for digest,until in links.items() if until>time.time()}
+        links[hashlib.sha256(token.encode()).hexdigest()]=expires
+        write(invitations,links)
+    return {'token':token,'expires':expires}
 
 def visible_job(path):
     info=read(path/'state.json')
