@@ -318,9 +318,15 @@ class Library(Workspace, unittest.TestCase):
         def generate(cfg,role,prompt,schema,images=()):
             commands.append(role)
             if role=="choreographer":
+                if len(commands)>1:
+                    self.assertIn("Previous key poses",prompt)
+                    self.assertIn("Hold pose 2",prompt)
+                    self.assertIn('"plate": 48',prompt)
                 return dict(clip="directed-pointup",keys=keys)
             self.assertEqual([p.name for p in images],["preview.png","phone.png"])
             self.assertNotIn('"keys"',prompt)
+            if len(commands)==2:
+                return dict(decision="redraw",style=4,recognisability=3,phone=3,feedback="Hold pose 2")
             return dict(decision="approve",style=4,recognisability=4,phone=5,feedback="Clear hold")
         def render(folder,program,*,mirrored):
             self.assertTrue(mirrored)
@@ -334,7 +340,7 @@ class Library(Workspace, unittest.TestCase):
             shots=[dict(id="show",layout="probe",characters=[dict(id="bit",position="right")])]))
         with patch("artwork.preview_action",side_effect=render):
             saved=acquire(self.settings,self.job,self.request,generate,kind="action")
-        self.assertEqual(commands,["choreographer","art director"])
+        self.assertEqual(commands,["choreographer","art director"]*2)
         self.assertFalse(saved["fallback"])
         change_asset(self.settings,saved["id"],"delete")
         self.assertEqual(read(self.job/"assets/feed/animation.json")["keys"],keys)

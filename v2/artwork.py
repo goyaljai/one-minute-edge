@@ -253,8 +253,11 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
         judge_prompt+=(" These are the poses at their actual screen orientation. The pointing clip lifts a "
                        "finger on screen "+side+". Judge its readable direction and held timing. The "
                        "illustrator can retime the poses and lean the torso but cannot remodel fingers.")
+    last_poses=None
     while len(history)<review_limit(kind,history) and sum("decision" in h for h in history)<3:
         prompt = draw_prompt + "".join("\nFeedback: "+entry["feedback"] for entry in history)
+        if last_poses:
+            prompt+="\nPrevious key poses, numbered starting at 1 in the review. Retain what worked: "+json.dumps(last_poses)
         with TemporaryDirectory(dir=config.data / "tmp") as scratch:
             staging = Path(scratch)
             try:
@@ -269,6 +272,8 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
                     raise ValueError("An adjacent post already uses this drawing. Change the subject and silhouette.")
                 previews=(preview_action(staging,animation,mirrored=mirrored) if kind=="action" else
                           render_previews(staging,svg,animation,transparent=kind in {"prop","diagram"}))
+                if kind=="action":
+                    last_poses=animation
             except (ValueError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as error:
                 review = {"feedback": str(error)[:500]}
             else:
