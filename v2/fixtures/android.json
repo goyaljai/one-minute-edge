@@ -1,0 +1,206 @@
+{
+  "topicId": 6,
+  "language": "hinglish",
+  "format": "B",
+  "rationale": "Ek hi app, do refresh rates. Trace se pata chalta hai ki frame kis kaam ki wajah se late hua.",
+  "hooks": [
+    "Scroll atka. Kotlin ki galti ya aapki?",
+    "Fast phone, slow scroll?",
+    "120 Hz pe jhatka?"
+  ],
+  "description": "60 Hz aur 120 Hz ka farq dekhiye. Ek illustrative Perfetto trace mein main thread ko check karke, wahi scroll dobara measure kijiye.",
+  "claims": [
+    {
+      "id": "refresh",
+      "claim": "At a fixed refresh rate, the interval between refreshes is 1000 divided by Hz in milliseconds. This is about 16.7 ms at 60 Hz or 8.3 ms at 120 Hz. An app's scheduled deadline may differ.",
+      "url": "https://developer.android.com/topic/performance/issues/render",
+      "location": "Slow rendering, UI rendering and target frame rates"
+    },
+    {
+      "id": "work",
+      "claim": "Long tasks on the main thread can delay UI updates. Move suitable non-UI work to a worker thread, keeping UI updates on the main thread.",
+      "url": "https://developer.android.com/topic/performance/threads",
+      "location": "Main thread and Threads and UI object references"
+    },
+    {
+      "id": "trace",
+      "claim": "FrameTimeline in Perfetto on Android 12 and newer lets you compare expected and actual frame timings. The example is a simplified illustration, not a captured trace.",
+      "url": "https://perfetto.dev/docs/data-sources/frametimeline",
+      "location": "UI, Expected Timeline and Actual Timeline"
+    }
+  ],
+  "diagram": {
+    "rates": [
+      60,
+      120
+    ],
+    "workMs": 12,
+    "uiMs": 5,
+    "task": "JSON parse",
+    "lanes": [
+      "Main thread",
+      "Worker"
+    ],
+    "illustrative": true
+  },
+  "beats": [
+    {
+      "id": "hook",
+      "line": "Scroll atka. Kotlin ki galti ya aapki?",
+      "tag": "fiction",
+      "claimIds": [],
+      "stress": "aapki",
+      "delivery": "Pehle hairaani, phir halka sa challenge.",
+      "pause": 0.36,
+      "groups": [
+        "Scroll atka.",
+        "Kotlin ki galti",
+        "ya aapki?"
+      ]
+    },
+    {
+      "id": "question",
+      "line": "Wahi app 60 Hz par smooth thi. 120 Hz par kyun atki?",
+      "tag": "fiction",
+      "claimIds": [
+        "refresh"
+      ],
+      "stress": "kyun",
+      "delivery": "Dono numbers alag boliye. Sawaal pe rukiye.",
+      "pause": 0.62,
+      "groups": [
+        "Wahi app",
+        "60 Hz par",
+        "smooth thi.",
+        "120 Hz par",
+        "kyun atki?"
+      ]
+    },
+    {
+      "id": "interval",
+      "line": "Do refresh ke beech 60 Hz par kareeb 16.7 milliseconds milte hain. 120 par sirf 8.3.",
+      "tag": "fact",
+      "claimIds": [
+        "refresh"
+      ],
+      "stress": "sirf",
+      "delivery": "Numbers saaf boliye. Doosra interval chhota hai.",
+      "pause": 0.67,
+      "groups": [
+        "Do refresh ke beech",
+        "60 Hz par",
+        "kareeb 16.7 milliseconds",
+        "milte hain.",
+        "120 par",
+        "sirf 8.3."
+      ]
+    },
+    {
+      "id": "inspect",
+      "line": "Maan lo, Perfetto trace mein main thread 12 milliseconds tak JSON parse kar raha hai.",
+      "tag": "fiction",
+      "claimIds": [
+        "work",
+        "trace"
+      ],
+      "stress": "12",
+      "delivery": "Maan lo par thehriye. Ye example hai.",
+      "pause": 0.76,
+      "groups": [
+        "Maan lo,",
+        "Perfetto trace mein",
+        "main thread",
+        "12 milliseconds tak",
+        "JSON parse kar",
+        "raha hai."
+      ]
+    },
+    {
+      "id": "miss",
+      "line": "Itne mein agla refresh aa gaya. Frame abhi taiyaar hi nahi tha.",
+      "tag": "fiction",
+      "claimIds": [
+        "refresh",
+        "work"
+      ],
+      "stress": "nahi",
+      "delivery": "Refresh ke baad ek chhota pause.",
+      "pause": 0.68,
+      "groups": [
+        "Itne mein",
+        "agla refresh",
+        "aa gaya.",
+        "Frame abhi",
+        "taiyaar hi nahi tha."
+      ]
+    },
+    {
+      "id": "move",
+      "line": "Parsing background thread par le gaye. Ab wahi scroll dobara record karte hain.",
+      "tag": "fiction",
+      "claimIds": [
+        "work",
+        "trace"
+      ],
+      "stress": "dobara",
+      "delivery": "Kaam shift hota dekhiye. Phir test repeat kijiye.",
+      "pause": 0.65,
+      "groups": [
+        "Parsing background thread",
+        "par le gaye.",
+        "Ab wahi scroll",
+        "dobara record",
+        "karte hain."
+      ]
+    },
+    {
+      "id": "proof",
+      "line": "Is baar frame time pe aa gaya. Galti Kotlin ki nahi, kaam ki jagah ki thi.",
+      "tag": "fiction",
+      "claimIds": [
+        "work",
+        "trace"
+      ],
+      "stress": "jagah",
+      "delivery": "Result bolkar thehriye, phir wajah batayiye.",
+      "pause": 0.66,
+      "groups": [
+        "Is baar frame",
+        "time pe aa gaya.",
+        "Galti Kotlin ki nahi,",
+        "kaam ki jagah",
+        "ki thi."
+      ]
+    },
+    {
+      "id": "takeaway",
+      "line": "Interview mein optimization ka proof maangein, toh dono traces dikhao.",
+      "tag": "opinion",
+      "claimIds": [
+        "trace"
+      ],
+      "stress": "proof",
+      "delivery": "Seedhi salah, jaise colleague ko bata rahe hain.",
+      "pause": 0.7,
+      "groups": [
+        "Interview mein",
+        "optimization ka proof",
+        "maangein, toh",
+        "dono traces dikhao."
+      ]
+    },
+    {
+      "id": "cta",
+      "line": "Play Store se app download karo.",
+      "tag": "opinion",
+      "claimIds": [],
+      "stress": "download",
+      "delivery": "Ek seedha invitation. Ant mein screen rukne dijiye.",
+      "pause": 0.6,
+      "groups": [
+        "Play Store se",
+        "app download karo."
+      ]
+    }
+  ]
+}

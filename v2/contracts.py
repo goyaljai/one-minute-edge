@@ -1,0 +1,84 @@
+"""Closed contracts for pilot inputs and frame-based scene documents."""
+import json
+from pathlib import Path
+from jsonschema import Draft202012Validator
+
+CATALOG = json.loads((Path(__file__).parent / "motion/catalog.json").read_text())
+
+FPS = 30
+MAX_FRAMES = 75 * FPS
+CTA_FRAMES = 5 * FPS
+
+
+def obj(**properties):
+    return {"type": "object", "properties": properties,
+            "required": list(properties), "additionalProperties": False}
+
+
+def one(*choices):
+    return {"type": "string", "enum": list(choices)}
+
+
+def array(item, minimum=0, maximum=24):
+    return {"type": "array", "items": item, "minItems": minimum, "maxItems": maximum}
+
+
+def integer(start=0, stop=MAX_FRAMES):
+    return {"type": "integer", "minimum": start, "maximum": stop}
+
+
+def text(limit=500):
+    return {"type": "string", "minLength": 1, "maxLength": limit, "pattern": r"\S"}
+
+
+def bounded(start, stop):
+    return {"type": "number", "minimum": start, "maximum": stop}
+
+
+def validate(schema, data):
+    error = next(Draft202012Validator(schema).iter_errors(data), None)
+    if error:
+        field = ".".join(str(k) for k in error.absolute_path) or "document"
+        raise ValueError(f"{field}: {error.message}")
+    return data
+
+
+FORMAT = one("A", "B")
+LANGUAGE = one("hinglish", "english")
+TOPIC = obj(id=integer(1, 2147483647), title=text(), format=FORMAT, hook=text(70),
+            required=array(text(), 2), reject=text())
+SOURCE = obj(id=text(32), claim=text(), url={"type": "string", "pattern": "^https://[^/ ]+/.+"},
+             location=text())
+LINE = dict(id=text(32), line=text(300), tag=one("fact", "opinion", "fiction"),
+            claimIds=array(text(32)), stress=text(36), delivery=text(180))
+BEAT = obj(**LINE, pause=bounded(0, 2), groups=array(text(100), 1))
+# Only shipped components may be requested. Extend these when a new asset is reviewed.
+ACTOR = obj(id=one("bit"), position=one("left", "right"),
+            action=one("idle", "point", "celebrate"), emotion=one("calm"))
+ACTION = one(*sorted({a for item in CATALOG.values() for a in item["sequence"]}))
+SHORT = {"type": "string", "maxLength": 38}
+SHOT = dict(copy=obj(label=SHORT, result=SHORT, detail=SHORT),
+            preview={"anyOf": [one("hook","diagnosis","result"), {"type": "null"}]},
+            layout=one(*CATALOG),
+            set=one("phone", "office", "terminal"), camera=one("push", "locked"),
+            transition=one("cut", "focus", "match", "wipe"),
+            title={"type": "string", "maxLength": 44}, characters=array(ACTOR, 0, 1))
+MEASUREMENT = obj(rates=array(integer(24, 480), 2, 2), workMs=bounded(.1, 100), uiMs=bounded(.1, 100),
+                  task=text(18), lanes=array(text(16), 2, 2), illustrative={"const": True, "type": "boolean"})
+ILLUSTRATION = obj(subject=text(), style=text(), tags=array(text(40),2,12))
+ILLUSTRATIONS = obj(feed=ILLUSTRATION, next=ILLUSTRATION)
+SHOTS = array(obj(id=text(32), **SHOT, events=array(obj(
+    at=bounded(0,.99), action=ACTION), 1, 12)), 4)
+DIRECTION = obj(shots=SHOTS, illustrations=ILLUSTRATIONS)
+WRITING = obj(topicId=integer(1, 2147483647), language=LANGUAGE, format=FORMAT, rationale=text(),
+             hooks=array(text(64), 3, 3), description=text(), claims=array(SOURCE, 1),
+             diagram=MEASUREMENT, beats=array(BEAT, 4))
+SCRIPT = obj(**WRITING["properties"], shots=SHOTS)
+CAPTION = obj(words=array(text(42), 1, 4), highlight=integer(0, 3),
+              start=integer(), duration=integer(1))
+SCENE = obj(**LINE, **SHOT, format=FORMAT, start=integer(), duration=integer(1),
+            captions=array(CAPTION, 1), events=array(obj(offset=integer(), action=ACTION), 1, 12),
+            diagram=MEASUREMENT)
+MOVIE = obj(version={"type": "integer", "const": 1}, language=LANGUAGE, topic=text(),
+            fps=integer(FPS, FPS), frames=integer(1), scenes=array(SCENE, 4),
+            appName={"type": "string", "maxLength": 36}, draft={"type": "boolean", "const": True})

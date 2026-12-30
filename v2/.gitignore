@@ -1,0 +1,10 @@
+/.env
+/.work/
+/.venv/
+/node_modules/
+/runtime/
+/bundle/
+/.chromium/
+__pycache__/
+*.pyc
+*.partial.*

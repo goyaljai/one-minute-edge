@@ -1,0 +1,87 @@
+{
+  "hero": {
+    "description": "Hero object stalls under a swipe. The entire title is the approved first line.",
+    "sequence": [
+      "swipe",
+      "stall"
+    ],
+    "actor": false
+  },
+  "split": {
+    "description": "Two matched devices, low then high refresh rate. Result and detail under each.",
+    "sequence": [
+      "compare",
+      "swipe",
+      "stall"
+    ],
+    "actor": false
+  },
+  "ruler": {
+    "description": "Two proportional refresh intervals in sequence. Put the conclusion in result and its scope in detail.",
+    "sequence": [
+      "measure",
+      "low",
+      "mark",
+      "high"
+    ],
+    "actor": true
+  },
+  "scope": {
+    "description": "Inspect an illustrative sample of work on one thread. A lead-in, then the bar appears.",
+    "sequence": [
+      "inspect",
+      "scan",
+      "parse",
+      "mark"
+    ],
+    "actor": false
+  },
+  "focus": {
+    "description": "Focus on the missed refresh as the busy thread crosses the marker. Explain the miss in result and detail.",
+    "sequence": [
+      "parse",
+      "deadline",
+      "late",
+      "mark"
+    ],
+    "actor": true
+  },
+  "lanes": {
+    "description": "Shift the same work block between two tracks. Result labels its verification step.",
+    "sequence": [
+      "parse",
+      "move",
+      "swipe",
+      "record"
+    ],
+    "actor": false
+  },
+  "replay": {
+    "description": "Side-by-side evidence on a shared time axis after retesting. State the outcome in result and what changed in detail.",
+    "sequence": [
+      "swipe",
+      "onTime",
+      "compare",
+      "mark"
+    ],
+    "actor": true
+  },
+  "receipts": {
+    "description": "Two printed before and after readings. End on proof the viewer can take away.",
+    "sequence": [
+      "before",
+      "after",
+      "mark"
+    ],
+    "actor": false
+  },
+  "end": {
+    "description": "Required five-second draft placeholder. Ask about the skill gap in the title.",
+    "sequence": [
+      "brand",
+      "invite",
+      "mark"
+    ],
+    "actor": true
+  }
+}

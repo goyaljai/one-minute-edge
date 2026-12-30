@@ -1,0 +1,210 @@
+"""The private Studio v2 portal. All routes and cookies live under /v2."""
+from datetime import timedelta
+import hmac
+import re
+import secrets
+
+from flask import (Blueprint, Flask, abort, jsonify, redirect, render_template,
+                   request, send_file, session, url_for)
+from itsdangerous import URLSafeTimedSerializer, BadData
+
+from artwork import change_asset
+from config import Settings
+from jobs import approve, approve_stills, create, lookup, pilot, read, render_fingerprint
+
+MATERIAL = {"recording_script.md":"Recording guide","captions.srt":"Captions",
+            "sources.json":"Sources","post.txt":"Post copy"}
+LINK_SECONDS=7*24*3600
+
+
+def preview_signer(secret):
+    return URLSafeTimedSerializer(secret, salt="v2-private-film-preview")
+
+
+def create_app(config=None):
+    config = config or Settings.load()
+    config.prepare()
+    app = Flask(__name__,static_folder=None)
+    app.config.update(SECRET_KEY=config.secret, SESSION_COOKIE_NAME="edge_studio_v2",
+                      SESSION_COOKIE_PATH="/v2", SESSION_COOKIE_SECURE=True,
+                      SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
+                      PERMANENT_SESSION_LIFETIME=timedelta(days=7), SESSION_REFRESH_EACH_REQUEST=False,
+                      MAX_CONTENT_LENGTH=16384)
+    app.jinja_env.globals["private_preview"]=bool(config.preview)
+    web = Blueprint("studio",__name__,url_prefix="/v2",static_folder="static")
+
+    @app.after_request
+    def security(response):
+        response.headers.update({"Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer",
+                                 "X-Content-Type-Options":"nosniff",
+                                 "Content-Security-Policy":"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
+        return response
+
+    @web.before_request
+    def authorize():
+        if request.endpoint in {"studio.static","studio.health"}:
+            return
+        if request.method=="POST":
+            token=session.get("csrf")
+            if not token or not hmac.compare_digest(request.form.get("csrf","").encode(), token.encode()):
+                abort(403)
+        if request.endpoint not in {"studio.home","studio.login"} and not session.get("authenticated"):
+            abort(401)
+        if config.preview:
+            if request.method not in {"GET","HEAD"} and request.endpoint not in {"studio.login","studio.logout"}:
+                abort(403)
+            if request.endpoint not in {"studio.home","studio.login","studio.logout","studio.library",
+                    "studio.thumbnail","studio.job_page","studio.video","studio.material","studio.still","studio.job_state"}:
+                abort(404)
+
+    @web.get("/health")
+    def health():
+        return jsonify(service="studio-v2")
+
+    @web.get("/")
+    def home():
+        session.setdefault("csrf",secrets.token_hex(24))
+        if not session.get("authenticated"):
+            return render_template("studio.html",page="login")
+        if config.preview:
+            return redirect(url_for("studio.job_page",ident=config.preview),303)
+        brief,writing=pilot()
+        recent=[read(p/"state.json") for p in (config.data/"jobs").iterdir()
+                if not p.is_symlink() and (p/"state.json").is_file()]
+        return render_template("studio.html",page="home",brief=brief,writing=writing,
+                               recent=sorted(recent,key=lambda job:-job["updated"]))
+
+    @web.post("/session")
+    def login():
+        approved=hmac.compare_digest(request.form.get("access","").encode(),config.access.encode())
+        if config.preview and request.form.get("preview"):
+            try:
+                approved=preview_signer(config.secret).loads(request.form["preview"],max_age=LINK_SECONDS)==config.preview
+            except BadData:
+                approved=False
+            if not approved:
+                return render_template("studio.html",page="login",expired=True),401
+        if not approved:
+            abort(401)
+        session.clear()
+        session.update(authenticated=True,csrf=secrets.token_hex(24))
+        session.permanent=True
+        return redirect(url_for("studio.home"),303)
+
+    @web.post("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("studio.home"),303)
+
+    @web.post("/jobs")
+    def new_job():
+        job=create(config)
+        return redirect(url_for("studio.job_page",ident=job.name),303)
+
+    def job_path(ident):
+        if config.preview and ident!=config.preview:
+            abort(404)
+        try:
+            return lookup(config,ident)
+        except KeyError:
+            abort(404)
+
+    @web.get("/jobs/<ident>")
+    def job_page(ident):
+        job=job_path(ident)
+        state=read(job/"state.json")
+        selected=read(job/"approval.json")["hook"] if (job/"approval.json").exists() else 0
+        return render_template("studio.html",page="job",state=state,writing=read(job/"writing.json"),
+                               brief=read(job/"brief.json"),selected=selected,
+                               previews=read(job/"previews.json") if (job/"previews.json").is_file() else [],
+                               version=render_fingerprint(job,config) if state["stage"]=="stills" and not config.preview else None,
+                               assessment=read(job/"review.json")["assessment"] if (job/"review.json").is_file() else None,
+                               material={file:title for file,title in MATERIAL.items()
+                                         if (job/file).is_file()} if (job/"verification.json").is_file() else {},
+                               progress=read(job/"progress.json") if (job/"progress.json").is_file() else None)
+
+    @web.post("/jobs/<ident>/approve")
+    def accept(ident):
+        try:
+            approve(job_path(ident),int(request.form.get("hook","")),config)
+        except ValueError as exc:
+            abort(409,description=str(exc))
+        return redirect(url_for("studio.job_page",ident=ident),303)
+
+    @web.get("/api/jobs/<ident>")
+    def job_state(ident):
+        job=job_path(ident)
+        state=read(job/"state.json")
+        if (job/"progress.json").is_file():
+            state["progress"]=read(job/"progress.json")
+        return jsonify(state)
+
+    @web.post("/jobs/<ident>/approve-stills")
+    def accept_stills(ident):
+        try:
+            approve_stills(job_path(ident),config,request.form.get("version",""))
+        except ValueError as exc:
+            abort(409,description=str(exc))
+        return redirect(url_for("studio.job_page",ident=ident),303)
+
+    @web.get("/jobs/<ident>/video.mp4")
+    def video(ident):
+        job=job_path(ident)
+        if read(job/"state.json")["stage"] not in {"draft","review"}:
+            abort(404)
+        target=job/"video.mp4"
+        if not target.is_file() or target.resolve()!=target:
+            abort(404)
+        return send_file(target,mimetype="video/mp4",as_attachment=request.args.get("download")=="1",
+                         download_name="video.mp4",conditional=True)
+
+    @web.get("/jobs/<ident>/<role>.png")
+    def still(ident,role):
+        job=job_path(ident)
+        if role not in {"hook","diagnosis","result"} or not (job/"previews.json").is_file():
+            abort(404)
+        return send_file(job/(role+".png"))
+
+    @web.get("/jobs/<ident>/material/<name>")
+    def material(ident,name):
+        job=job_path(ident)
+        if (name not in MATERIAL or read(job/"state.json")["stage"] not in {"draft","review"} or
+            not (job/"verification.json").is_file()):
+            abort(404)
+        target=job/name
+        if not target.is_file() or target.resolve()!=target:
+            abort(404)
+        return send_file(target,as_attachment=True,download_name=name)
+
+    def entry(ident):
+        folder=config.data/"library"/ident
+        if (not re.fullmatch(r"[a-f0-9]{20}-[0-9]+",ident) or folder.resolve()!=folder or
+                not (folder/"asset.json").is_file()):
+            abort(404)
+        return folder
+
+    @web.get("/library")
+    def library():
+        assets=[read(p/"asset.json") for p in (config.data/"library").iterdir()
+                if not p.is_symlink() and (p/"asset.json").is_file()]
+        return render_template("studio.html",page="library",assets=assets)
+
+    @web.get("/library/<ident>/preview.png")
+    def thumbnail(ident):
+        return send_file(entry(ident)/"preview.png")
+
+    @web.post("/library/<ident>/<operation>")
+    def manage(ident,operation):
+        try:
+            change_asset(config,ident,operation)
+        except (ValueError, KeyError):
+            abort(404)
+        return redirect(url_for("studio.library"),303)
+
+    app.register_blueprint(web)
+    return app
+
+
+if __name__ == "__main__":
+    settings=Settings.load()
+    create_app(settings).run(host="127.0.0.1",port=settings.port)

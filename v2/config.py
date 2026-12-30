@@ -1,0 +1,100 @@
+"""Studio v2 settings. Only the v2 installation can supply defaults."""
+import json
+import math
+import os
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import shlex
+from urllib.parse import urlsplit, parse_qs
+
+ROOT = Path(__file__).resolve().parent
+
+
+def local_settings():
+    settings = {}
+    local = ROOT / ".env"
+    if local.is_file():
+        for line in local.read_text().splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            key, value = line.split("=", 1)
+            if not re.fullmatch(r"STUDIO_V2_[A-Z_]+", key):
+                raise ValueError("Only STUDIO_V2 settings are allowed in .env")
+            parts = shlex.split(value)
+            if len(parts) > 1:
+                raise ValueError(f"Quote the value of {key}")
+            settings[key] = parts[0] if parts else ""
+    return {**settings, **os.environ}
+
+
+def private_root(env):
+    raw = Path(env.get("STUDIO_V2_DATA", ""))
+    if not raw.is_absolute():
+        raise ValueError("STUDIO_V2_DATA must be an absolute path")
+    root = raw.resolve()
+    protected = {Path("/var/lib/edge-studio"), ROOT.parent / "data"}
+    if env.get("STUDIO_DATA"):
+        protected.add(Path(env["STUDIO_DATA"]))
+    for other in protected:
+        other = other.resolve()
+        if other.is_relative_to(root) or root.is_relative_to(other):
+            raise ValueError("STUDIO_V2_DATA overlaps v1 storage")
+    if root != raw or any((root / child).is_symlink() for child in (
+            "jobs", "worker.lock", "tmp", "library", "library.lock", "asset-versions.json")):
+        raise ValueError("Use a canonical, non-symlinked v2 data directory")
+    return root
+
+
+@dataclass(frozen=True)
+class Settings:
+    data: Path
+    secret: str
+    access: str
+    port: int
+    wps: float
+    app: dict
+    preview: str = ""
+
+    @classmethod
+    def load(cls, env=None):
+        env = local_settings() if env is None else env
+        data = private_root(env)
+        def get(name, default=""):
+            return env.get("STUDIO_V2_" + name, default).strip()
+        port = int(get("PORT", "8473"))
+        if port == 8472 or not 1024 <= port <= 65535:
+            raise ValueError("Configure a distinct v2 port")
+        secret, access = get("SECRET"), get("ACCESS")
+        if min(len(secret), len(access)) < 32 or secret == access:
+            raise ValueError("Use independent v2 session and access secrets of at least 32 characters")
+        wps = float(get("WPS", "2.3"))
+        if not math.isfinite(wps) or not 0 < wps <= 2.5:
+            raise ValueError("Reading rate must be positive and at most 2.5 words per second")
+        url = get("STORE_URL")
+        if url:
+            parts = urlsplit(url)
+            ids = parse_qs(parts.query).get("id", [])
+            if (parts.scheme != "https" or parts.netloc != "play.google.com"
+                    or parts.path != "/store/apps/details" or len(ids) != 1
+                    or not re.fullmatch(r"\w+(\.\w+)+", ids[0], re.ASCII)
+                    or any(c.isspace() for c in url)):
+                raise ValueError("Invalid configured Google Play listing")
+        app = dict(name=get("APP_NAME"), storeUrl=url, icon=get("ICON"),
+                   screenshots=json.loads(get("SCREENS", "[]")),
+                   courses=json.loads(get("COURSES", "[]")))
+        for key in ("courses", "screenshots"):
+            if not isinstance(app[key], list) or not all(isinstance(v, str) and v for v in app[key]):
+                raise ValueError(f"Invalid {key} in v2 configuration")
+        if len(app["name"]) > 36 or any(ord(c) < 32 for c in app["name"]):
+            raise ValueError("Invalid app name")
+        preview=get("PREVIEW")
+        if preview and not re.fullmatch(r"[0-9a-f]{32}",preview):
+            raise ValueError("Preview access must be limited to one job ID")
+        return cls(data, secret, access, port, wps, app, preview)
+
+    def prepare(self):
+        for path in (self.data, self.data / "jobs", self.data / "tmp", self.data / "library"):
+            if path.is_symlink() or path.resolve() != path:
+                raise ValueError("Unsafe v2 storage path")
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)

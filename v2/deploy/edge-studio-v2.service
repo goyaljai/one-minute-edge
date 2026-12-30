@@ -1,0 +1,29 @@
+[Unit]
+Description=Studio v2 private web application
+After=network.target
+
+[Service]
+User=studio-v2
+Group=studio-v2
+WorkingDirectory=/opt/edge-studio-v2
+EnvironmentFile=/etc/edge-studio-v2.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PATH=/opt/edge-studio-v2/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TMPDIR=/var/lib/edge-studio-v2/tmp
+ExecStart=/opt/edge-studio-v2/.venv/bin/gunicorn --workers 1 --bind 127.0.0.1:${STUDIO_V2_PORT} app:create_app()
+Restart=on-failure
+RestartSec=10
+UMask=0077
+Nice=5
+MemoryMax=384M
+CPUQuota=30%
+TasksMax=32
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+InaccessiblePaths=-/var/lib/edge-studio -/opt/edge-studio
+ReadWritePaths=/var/lib/edge-studio-v2
+
+[Install]
+WantedBy=multi-user.target

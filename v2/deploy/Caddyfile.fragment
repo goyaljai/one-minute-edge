@@ -1,0 +1,5 @@
+# Only inside the chosen HTTPS site. Preserve the Flask prefix.
+redir /v2 /v2/ 308
+handle /v2/* {
+    reverse_proxy 127.0.0.1:8473
+}

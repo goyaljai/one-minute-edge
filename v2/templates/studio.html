@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio v2 · One-Minute Edge</title>
+  <link rel="stylesheet" href="{{ url_for('studio.static',filename='studio.css') }}">
+</head>
+<body>
+{% macro form(action) -%}
+<form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
+{%- endmacro %}
+<header><a href="{{ url_for('studio.home') }}"><b>Studio</b> <em>v2</em></a>
+  {% if session.authenticated %}<nav><a href="{{ url_for('studio.library') }}">Artwork</a>
+    {{ form(url_for('studio.logout')) }}<button class="plain">Sign out</button></form></nav>{% endif %}
+</header>
+<main>
+{% if page == 'login' %}
+  <p class="label">Private workspace</p><h1>Open Studio</h1>
+  {% if expired %}<p>That private link has expired or is invalid. Use a current preview link.</p>{% endif %}
+  {% if private_preview %}<script src="{{ url_for('studio.static',filename='preview.js') }}" defer></script>{% endif %}
+  {{ form(url_for('studio.login')) }}<label>Access key <input type="password" name="access" required autocomplete="current-password"></label>
+  <button>Sign in</button></form>
+{% elif page == 'library' %}
+  <p class="label">Approved illustrations</p><h1>Artwork</h1>
+  {% if private_preview %}<p>Illustrations used in the pilot. <a href="{{ url_for('studio.home') }}">Return to the video</a></p>
+  {% else %}<p>Existing videos keep their own copies. Disable a design to stop reusing it in new videos.</p>{% endif %}
+  <div class="tiles">{% for asset in assets %}
+    <article>
+      <img src="{{ url_for('studio.thumbnail',ident=asset.id) }}" alt="{{ asset.subject }}">
+      <p class="label">{{ asset.slot }} · v{{ asset.version }} · {{ 'Available' if asset.enabled else 'Disabled' }}</p>
+      <h2>{{ asset.subject }}</h2>
+      <p>{{ asset.tags|join(' · ') }}</p>
+      <p>Recognition {{ asset.review.recognisability }}/5 · Style {{ asset.review.style }}/5 · Phone {{ asset.review.phone }}/5</p>
+      {% if not private_preview %}{{ form(url_for('studio.manage',ident=asset.id,operation='disable' if asset.enabled else 'enable')) }}
+        <button>{{ 'Disable' if asset.enabled else 'Enable' }}</button></form>
+      <details><summary>Delete from library</summary>
+        {{ form(url_for('studio.manage',ident=asset.id,operation='delete')) }}
+        <button class="remove">Permanently delete library copy</button></form>
+      </details>{% endif %}
+    </article>
+  {% else %}<p>The first approved illustration will appear here.</p>{% endfor %}</div>
+{% else %}
+  <p class="label">Hinglish · 9:16 · Silent pilot</p><h1 {% if private_preview %}class="compact"{% endif %}>{{ brief.title }}</h1>
+  {% if page == 'home' %}
+    <p>Review the opening and script, then prepare three frames for the Android pilot.</p>
+    {{ form(url_for('studio.new_job')) }}<button>Review pilot script</button></form>
+    {% if recent %}<h2>Recent work</h2>
+      {% for job in recent %}<p><a href="{{ url_for('studio.job_page',ident=job.id) }}">{{ job.message }} · {{ job.id[:6] }}</a></p>{% endfor %}
+    {% endif %}
+  {% else %}
+    {% if state.stage in ['queued','directing','artwork','previewing','render_queued','rendering','checking','reviewing'] %}
+      <script src="{{ url_for('studio.static',filename='progress.js') }}" defer></script>
+      <div id="live" data-stage="{{ state.stage }}" data-endpoint="{{ url_for('studio.job_state',ident=state.id) }}">
+        <p aria-live="polite">{{ state.message }}</p>
+        <progress aria-label="Render progress" max="100" {% if progress %}value="{{ progress.percent }}"{% endif %}></progress>
+      </div>
+    {% else %}<p>{{ state.message }}</p>{% endif %}
+    {% if state.stage in ['draft','review'] %}
+      <div class="playback">
+        <video playsinline muted controls preload="metadata" poster="{{ url_for('studio.still',ident=state.id,role='hook') }}"
+          src="{{ url_for('studio.video',ident=state.id) }}"></video>
+        <div><p class="label">Silent MP4 · Draft</p>
+          <h2>{{ writing.hooks[selected] }}</h2>
+          <p>Record your voice separately. The app artwork is a placeholder.</p>
+          <a class="download" href="{{ url_for('studio.video',ident=state.id,download=1) }}">Download MP4</a>
+          {% if material %}<div class="material">
+            {% for file,title in material.items() %}
+              <a href="{{ url_for('studio.material',ident=state.id,name=file) }}">{{ title }}</a>
+            {% endfor %}
+          </div>{% endif %}
+        </div>
+      </div>
+    {% endif %}
+    {% if assessment and state.stage=='draft' %}
+      <details class="review">
+        <summary>Independent review · {{ assessment.findings|length }} observations</summary>
+        <p>{{ assessment.verdict }}</p>
+        {% for finding in assessment.findings %}
+          <article><span class="label">{{ '%.2f'|format(finding.frame/30) }}s · {{ finding.severity }}</span>
+            <p>{{ finding.observation }}</p>{{ finding.suggestion }}</article>
+        {% endfor %}
+        <p>{{ assessment.limits }}</p>
+      </details>
+    {% endif %}
+    {% if previews %}<div class="tiles">{% for p in previews %}
+      <a href="{{ url_for('studio.still',ident=state.id,role=p.role) }}"><img src="{{ url_for('studio.still',ident=state.id,role=p.role) }}" alt="{{ p.role }}">
+      {{ p.role|title }} · {{ '%.2f'|format(p.frame/30) }}s</a>{% endfor %}</div>{% endif %}
+    {% if state.stage=='stills' and not private_preview %}
+      {{ form(url_for('studio.accept_stills',ident=state.id)) }}
+        <input type="hidden" name="version" value="{{ version }}">
+        <button>Approve stills and render once</button>
+      </form>
+    {% endif %}
+    {% if state.stage=='script' and not private_preview %}
+      {{ form(url_for('studio.accept',ident=state.id)) }}
+      <h2>Choose your opening</h2>
+      {% for hook in writing.hooks %}<label class="choice"><input type="radio" name="hook" required value="{{ loop.index0 }}">{{ hook }}</label>{% endfor %}
+    {% elif state.stage not in ['draft','review'] %}<h2>{{ writing.hooks[selected] }}</h2>{% endif %}
+    <h2>Recording lines</h2>
+    {% for b in writing.beats[1:] %}<p>{{ b.line }}</p>{% endfor %}
+    {% if state.stage=='script' and not private_preview %}<button>Approve script and prepare stills</button></form>{% endif %}
+  {% endif %}
+{% endif %}
+</main></body></html>

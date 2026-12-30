@@ -1,0 +1,33 @@
+import sharp from 'sharp';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+
+sharp.concurrency(1);
+const folder = resolve(process.argv[2]);
+const {parts,images}=JSON.parse(readFileSync(0,'utf8'));
+const layers=[];
+for(const [i,image] of images.entries()){
+  const buffer=await sharp(Buffer.from(image)).ensureAlpha().raw().toBuffer();
+  const {dx,dy}=parts[i];
+  let visible=0;
+  for(let p=3;p<buffer.length;p+=4){
+    if(!buffer[p])continue;
+    const x=Math.floor(p/4)%450-20, y=Math.floor(p/1800)-20;
+    if([0,1].some(t=>x+dx*t<0||x+dx*t>=410||y+dy*t<0||y+dy*t>=336))
+      throw Error('Moving part leaves canvas');
+    visible++;
+  }
+  if(visible<4)throw Error('Empty part');
+  const layer=await sharp(buffer,{raw:{width:450,height:376,channels:4}})
+    .extract({left:20,top:20,width:410,height:336}).png().toBuffer();
+  layers.push(layer);
+  await sharp(layer).png().toFile(resolve(folder,i+'.png'));
+}
+for(const t of [0,1]){
+  const composite = await sharp({create:{width:450,height:376,channels:4,background:'#0000'}})
+    .composite(layers.map((input,i)=>({input,left:20+t*parts[i].dx,top:20+t*parts[i].dy})))
+    .png().toBuffer();
+  const preview=await sharp(composite).extract({left:20,top:20,width:410,height:336}).png().toBuffer();
+  await sharp(preview).toFile(resolve(folder,t?'end.png':'preview.png'));
+  await sharp(preview).resize(156).toFile(resolve(folder,t?'phone-end.png':'phone.png'));
+}

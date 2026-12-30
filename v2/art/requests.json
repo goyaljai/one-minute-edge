@@ -1,0 +1,20 @@
+{
+  "feed": {
+    "slot": "feed",
+    "subject": "An original national park travel illustration for a phone feed, sun over mountain peaks, pines and a winding river",
+    "tags": [
+      "phone",
+      "feed",
+      "travel",
+      "mountains",
+      "sunset"
+    ],
+    "style": "Warm editorial screenprint, buttery ivory sun on sunset amber, burnt orange, oxblood and deep charcoal conifers. Strong distant and near silhouettes. An off-centre sun and curving river are legible on a small display."
+  },
+  "next": {
+    "slot": "next",
+    "subject": "Close aerial view of a bright golden kayak crossing dark teal water diagonally. Show its double-ended paddle, inset cockpit and a long graphic wake.",
+    "tags": ["phone", "feed", "kayak", "lake", "water"],
+    "style": "Editorial screenprint, matching a warm outdoor travel series. One bold amber and ivory kayak, large in the upper half. Soft jade and deep petroleum-green water with elegant, curving ivory ripples. No horizon, no letters or people."
+  }
+}

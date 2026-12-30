@@ -1,0 +1,294 @@
+import copy
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from app import create_app
+from artwork import acquire, change_asset, render_previews, sanitize
+from config import ROOT, Settings
+from contracts import DIRECTION, MOVIE, WRITING, validate
+from director import direct
+from jobs import (approve, check_approval, check_render_approval, create, lock, pilot, read,
+                  render_fingerprint, status, write)
+from timeline import NeedsRewrite, caption_groups, compile_movie, validate_brief
+from worker import work
+from verify import check_streams
+
+
+class Workspace:
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name)
+        self.env = dict(STUDIO_V2_DATA=str(self.tmp / "new"), STUDIO_DATA=str(self.tmp / "protected"),
+                        STUDIO_V2_SECRET="a"*48,STUDIO_V2_ACCESS="b"*48)
+        self.settings=Settings.load(self.env)
+        self.settings.prepare()
+
+    def login(self):
+        app = create_app(self.settings)
+        self.client = app.test_client()
+        self.base = "https://studio.test"
+        self.client.set_cookie("studio","b"*48,domain="studio.test")
+        self.assertEqual(self.client.get("/v2/library",base_url=self.base).status_code,401)
+        html=self.client.get("/v2/",base_url=self.base).text
+        csrf=re.search('name="csrf" value="([^"]+)"',html)[1]
+        result=self.client.post("/v2/session",base_url=self.base,
+                                data={"csrf":csrf,"access":self.settings.access})
+        self.assertEqual(result.status_code,303)
+        cookie=result.headers["Set-Cookie"]
+        for part in ["edge_studio_v2=","Secure","HttpOnly","Path=/v2","SameSite=Strict"]:
+            self.assertIn(part,cookie)
+        home=self.client.get("/v2/",base_url=self.base).text
+        self.csrf=re.search('name="csrf" value="([^"]+)"',home)[1]
+
+
+class Isolated(Workspace, unittest.TestCase):
+    def test_root_guard(self):
+        old = Path(self.env["STUDIO_DATA"])
+        old.mkdir()
+        (self.tmp/"alias").symlink_to(old)
+        for root in [old,old/"runs",old.parent,self.tmp/"alias","/var/lib/edge-studio",
+                     "/var/lib/edge-studio/runs","/", "relative"]:
+            with self.subTest(root=root), self.assertRaises(ValueError):
+                Settings.load(dict(self.env,STUDIO_V2_DATA=str(root)))
+        (self.settings.data/"jobs").rmdir()
+        (self.settings.data/"jobs").symlink_to(old)
+        with self.assertRaises(ValueError):
+            Settings.load(self.env)
+        self.assertEqual(list(old.iterdir()), [])
+
+    def test_one_worker_approval_and_invalidation(self):
+        job=create(self.settings)
+        with lock(self.settings.data/"worker.lock"), self.assertRaises(BlockingIOError):
+            work(self.settings,True)
+        with patch("worker.direct") as director:
+            work(self.settings,True)
+            director.assert_not_called()
+        approve(job,1,self.settings)
+        self.assertEqual(check_approval(job,self.settings),1)
+        with self.assertRaises(ValueError): approve(job,0,self.settings)
+        write(job/"writing.json",{})
+        with self.assertRaisesRegex(ValueError,"changed"):
+            check_approval(job,self.settings)
+
+    def test_live_direction_contract_includes_distinct_art_briefs(self):
+        job=create(self.settings)
+        brief,script=pilot()
+        proposal=read(ROOT/"fixtures/sample-direction.json")
+        proposal["illustrations"]={slot: {k:v for k,v in req.items() if k!="slot"}
+                                   for slot,req in read(ROOT/"art/requests.json").items()}
+        def structured_response(config,role,prompt,schema,check):
+            self.assertEqual(role,"director")
+            self.assertIn(script["hooks"][0],prompt)
+            return check(validate(schema,proposal))
+        with patch("director.ask",structured_response):
+            direction,movie=direct(job,brief,script,0,self.settings)
+            self.assertEqual(set(direction["illustrations"]),{"feed","next"})
+            self.assertEqual(movie["scenes"][0]["line"],script["hooks"][0])
+            proposal["illustrations"]["next"]=proposal["illustrations"]["feed"]
+            with self.assertRaisesRegex(ValueError,"distinct subjects"):
+                direct(job,brief,script,0,self.settings)
+
+    def test_approval_is_bound_to_stills_and_rendered_once(self):
+        self.login()
+        job=create(self.settings)
+        approve(job,0,self.settings)
+        write(job/"scenes.json",{})
+        write(job/"previews.json",[])
+        for role in ("hook","diagnosis","result"):
+            (job/(role+".png")).write_bytes(b"preview")
+        status(job,"stills","review")
+        url="/v2/jobs/"+job.name
+        self.assertEqual(self.client.get(url+"/video.mp4",base_url=self.base).status_code,404)
+        def submit(digest):
+            return self.client.post(url+"/approve-stills",base_url=self.base,
+                                    data={"csrf":self.csrf,"version":digest}).status_code
+        digest=render_fingerprint(job,self.settings)
+        self.assertEqual(submit("expired"),409)
+        self.assertEqual(submit(digest),303)
+        self.assertEqual(submit(digest),409)
+        check_render_approval(job,self.settings)
+        (job/"result.png").write_bytes(b"changed")
+        with patch("worker.run_renderer") as command:
+            work(self.settings,True)
+            command.assert_not_called()
+            self.assertEqual(read(job/"state.json")["stage"],"failed")
+
+    def test_interrupted_render_cannot_trigger_another_attempt(self):
+        job=create(self.settings)
+        approve(job,0,self.settings)
+        brief,writing=pilot()
+        direction=read(ROOT/"fixtures/sample-direction.json")
+        write(job/"direction.json",direction)
+        write(job/"scenes.json",compile_movie(brief,{**writing,**direction},0,2.3,""))
+        status(job,"rendering","interrupted")
+        with patch("worker.run_renderer") as render, patch("worker.check_render_approval"),patch("worker.check_previews"):
+            work(self.settings,True)
+            render.assert_not_called()
+            self.assertIn("interrupted",read(job/"state.json")["message"])
+
+    def test_prefix_auth_and_approval(self):
+        self.login()
+        self.assertEqual(self.client.get("/library",base_url=self.base).status_code,404)
+        self.assertEqual(self.client.post("/v2/jobs",base_url=self.base).status_code,403)
+        response=self.client.post("/v2/jobs",base_url=self.base,data={"csrf":self.csrf})
+        url=response.headers["Location"]
+        self.assertTrue(url.startswith("/v2/jobs/"))
+        html=self.client.get(url,base_url=self.base).text
+        self.assertEqual(html.count('name="hook"'),3)
+        self.assertTrue(all(path.startswith("/v2/") for path in re.findall('(?:href|action|src)="([^"]+)"',html)))
+        self.assertEqual(self.client.post(url+"/approve",base_url=self.base,
+                                         data={"csrf":self.csrf,"hook":0}).status_code,303)
+        self.assertEqual(self.client.get(url.replace("v2/","v2/api/"),base_url=self.base).json["stage"],"queued")
+
+
+class Contracts(unittest.TestCase):
+    def setUp(self):
+        self.brief, self.script=pilot()
+        self.script.update(read(ROOT/"fixtures/sample-direction.json"))
+
+    def test_all_ten_briefs_and_caption_roundtrip(self):
+        topics=read(ROOT/"fixtures/topics.json")
+        self.assertEqual({t["id"] for t in topics},set(range(1,11)))
+        self.assertEqual(len({t["title"] for t in topics}),10)
+        for topic in topics:
+            with self.subTest(title=topic["title"]):
+                validate_brief(topic)
+                words=topic["hook"].split()
+                captions=caption_groups([" ".join(words[n:n+4]) for n in range(0,len(words),4)],words[0],90)
+                self.assertEqual(" ".join(w for g in captions for w in g["words"]),topic["hook"])
+                self.assertEqual(sum(g["duration"] for g in captions),90)
+                self.assertTrue(all(0<=g["highlight"]<len(g["words"])<=4 for g in captions))
+
+    def test_closed_contracts(self):
+        def verify(schema):
+            if not isinstance(schema,dict): return
+            if schema.get("type")=="object":
+                self.assertEqual(set(schema["properties"]),set(schema["required"]))
+                self.assertIs(schema["additionalProperties"],False)
+                for prop in schema["properties"].values(): verify(prop)
+            if "items" in schema: verify(schema["items"])
+            for variant in schema.get("anyOf",[]):verify(variant)
+        for schema in [WRITING,DIRECTION,MOVIE]: verify(schema)
+
+    def test_one_clock(self):
+        for i in range(3):
+            m=compile_movie(self.brief,self.script,i,2.3,"")
+            self.assertLessEqual(m["frames"],2250)
+            self.assertEqual(m["scenes"][0]["line"],self.script["hooks"][i])
+            self.assertEqual(m["scenes"][-1]["duration"],150)
+            self.assertTrue(m["draft"])
+            cursor=0
+            for s in m["scenes"]:
+                self.assertEqual(cursor,s["start"])
+                self.assertLessEqual(30*len(s["line"].split())/s["duration"],2.5)
+                self.assertEqual(sum(g["duration"] for g in s["captions"]),s["duration"])
+                cursor+=s["duration"]
+            self.assertEqual(m["frames"],cursor)
+        with self.assertRaises(NeedsRewrite): compile_movie(self.brief,self.script,0,1,"")
+
+    def test_unverified_facts_invalid_math_and_unknown_fields_fail(self):
+        for field, key, value in [("beats","claimIds",[]),("shots","layout","injected"),
+                                   ("shots","unsafe",True),("shots","events",[])]:
+            script=copy.deepcopy(self.script)
+            script[field][2][key]=value
+            with self.assertRaises(ValueError): compile_movie(self.brief,script,0,2.3,"")
+        self.script["diagram"]["workMs"]=6
+        with self.assertRaises(ValueError): compile_movie(self.brief,self.script,0,2.3,"")
+
+    def test_export_gate_rejects_audio_wrong_color_and_excess_time(self):
+        movie = compile_movie(self.brief,self.script,0,2.3,"")
+        duration = str(movie["frames"]/30)
+        stream = dict(codec_type="video",codec_name="h264",width=1080,height=1920,
+                      pix_fmt="yuv420p",color_space="bt709",color_primaries="bt709",
+                      color_transfer="bt709",r_frame_rate="30/1",avg_frame_rate="30/1",
+                      nb_read_frames=str(movie["frames"]),duration=duration)
+        meta = {"format":{"duration":duration},"streams":[stream]}
+        check_streams(meta,movie)
+        for change in [{"pix_fmt":"yuv444p"},{"color_space":"unknown"},{"duration":"75.0001"},
+                       {"color_transfer":None},{"color_primaries":"bt2020"},{"nb_read_frames":"100"},
+                       {"r_frame_rate":"30000/1001"},{"height":1280}]:
+            with self.assertRaises(ValueError):
+                check_streams(dict(meta,streams=[dict(stream,**change)]),movie)
+        with self.assertRaises(ValueError):
+            check_streams(dict(meta,streams=[stream,{"codec_type":"audio"}]),movie)
+
+
+def drawing():
+    return {"svg":'<svg xmlns="http://www.w3.org/2000/svg" width="410" height="336" viewBox="0 0 410 336">'
+            '<g id="sky"><rect width="410" height="336" fill="#ff9933"/></g>'
+            '<g id="sun"><circle cx="60" cy="70" r="48" fill="#fffefe"/></g></svg>',
+            "parts":[{"name":"sky","dx":0,"dy":0},{"name":"sun","dx":4,"dy":0}]}
+
+
+class Library(Workspace, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.request=read(ROOT/"art/requests.json")["feed"]
+        self.job=create(self.settings)
+
+    def test_reject_unsafe_svg_mismatches_and_overflow(self):
+        for fragment in ['<script/>','<image href="a"/>','<g/>','<rect style="x"/>',
+                         '<path onload="x"/>','<path fill="url(file:///example)"/>']:
+            art=drawing()
+            art["svg"]=art["svg"].replace("<circle",fragment+"<circle")
+            with self.assertRaises(ValueError): sanitize(art)
+        art=drawing()
+        art["parts"][0]["name"]="wrong"
+        with self.assertRaises(ValueError): sanitize(art)
+        art=drawing()
+        art["parts"][0]["dx"]=1
+        with self.assertRaises(ValueError):render_previews(self.tmp,sanitize(art),art["parts"])
+
+    def test_separate_review_cache_disable_delete(self):
+        calls=[]
+        def fake(cfg,role,prompt,schema,images=()):
+            calls.append(role)
+            if role=="illustrator":
+                if len(calls)==3:self.assertIn("increase contrast",prompt)
+                return drawing()
+            self.assertNotIn("<svg",prompt)
+            self.assertEqual(len(images),4)
+            for p in images:self.assertTrue(p.read_bytes().startswith(b"\x89PNG"))
+            return dict(style=4,recognisability=5,phone=2 if len(calls)==2 else 4,feedback="increase contrast")
+        result=acquire(self.settings,self.job,self.request,fake)
+        self.assertEqual(calls,["illustrator","art director"]*2)
+        duplicate=acquire(self.settings,create(self.settings),self.request,None)
+        self.assertEqual(duplicate["id"],result["id"])
+        self.login()
+        self.assertIn("Recognition",self.client.get("/v2/library",base_url=self.base).text)
+        for op in ("disable","delete"):
+            self.assertEqual(self.client.post("/v2/library/"+result["id"]+"/"+op,base_url=self.base,
+                                              data={"csrf":self.csrf}).status_code,303)
+            if op=="disable":
+                self.assertFalse(read(self.settings.data/"library"/result["id"]/"asset.json")["enabled"])
+        self.assertFalse(list((self.settings.data/"library").iterdir()))
+        self.assertEqual(acquire(self.settings,self.job,self.request,None)["id"],result["id"])
+        self.assertTrue((self.job/"assets/feed/art.svg").exists())
+        revision=acquire(self.settings,create(self.settings),self.request,fake)
+        self.assertEqual(revision["version"],2)
+        self.assertNotEqual(revision["id"],result["id"])
+
+    def test_two_redraws_then_fallback(self):
+        def bad(*args,**kwargs):
+            return {"svg":"<script/>","parts":drawing()["parts"]}
+        self.assertTrue(acquire(self.settings,self.job,self.request,bad)["fallback"])
+        self.assertEqual(len(read(self.job/"asset-review-feed.json")),3)
+        self.assertFalse(list((self.settings.data/"library").iterdir()))
+
+    def test_no_adjacent_repeat_and_resume_redraw_budget(self):
+        def fake(cfg,role,prompt,schema,images=()):
+            if role=="illustrator":
+                return drawing()
+            return dict(style=5,recognisability=4,phone=5,feedback="Pass")
+        request=dict(self.request,slot="next")
+        original=acquire(self.settings,self.job,self.request,fake)
+        history=self.job/"asset-review-next.json"
+        write(history,[{"feedback":"Different artwork needed"}]*2)
+        self.assertTrue(acquire(self.settings,self.job,request,fake)["fallback"])
+        self.assertEqual(len(read(history)),3)
+        self.assertEqual(acquire(self.settings,create(self.settings),request,None)["id"],original["id"])

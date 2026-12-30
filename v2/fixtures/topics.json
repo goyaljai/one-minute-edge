@@ -1,0 +1,133 @@
+[
+  {
+    "id": 1,
+    "title": "AI Is Moving to Your Phone. Are Android Developers Ready? (SLMs, on-device AI)",
+    "format": "B",
+    "hook": "Internet band. AI phir bhi chalu?",
+    "required": [
+      "memory",
+      "latency",
+      "battery",
+      "cloud fallback"
+    ],
+    "reject": "Every phone runs every model"
+  },
+  {
+    "id": 2,
+    "title": "AI Can Write Your Code. But Can It Survive Your Production Environment? (agents, debugging, MCP)",
+    "format": "A",
+    "hook": "AI ko raat 3 baje on-call diya",
+    "required": [
+      "agent loop",
+      "MCP tool calls",
+      "verification",
+      "approval"
+    ],
+    "reject": "MCP is the model or agent"
+  },
+  {
+    "id": 3,
+    "title": "You Use ChatGPT Every Day. But Do You Actually Understand What's Happening Inside It?",
+    "format": "B",
+    "hook": "ChatGPT ko agla word kaise pata?",
+    "required": [
+      "tokens",
+      "embeddings",
+      "attention",
+      "next-token prediction"
+    ],
+    "reject": "A response is a database lookup"
+  },
+  {
+    "id": 4,
+    "title": "Your App Works With 1,000 Users. What Breaks at 10 Million?",
+    "format": "A",
+    "hook": "Sale live. Server gayab.",
+    "required": [
+      "bottleneck",
+      "cache",
+      "load balancer",
+      "partitioning",
+      "queue",
+      "trade-offs"
+    ],
+    "reject": "Just add servers"
+  },
+  {
+    "id": 5,
+    "title": "Five Years of Experience. Are You Actually a Better Engineer?",
+    "format": "A",
+    "hook": "5 saal, ya 1 saal 5 baar?",
+    "required": [
+      "before and after",
+      "ownership",
+      "judgment"
+    ],
+    "reject": "Generic motivation or invented statistics"
+  },
+  {
+    "id": 6,
+    "title": "Your Android App Is Slow. Stop Blaming Kotlin.",
+    "format": "B",
+    "hook": "Kotlin ko arrest kar liya. Galat suspect.",
+    "required": [
+      "main thread",
+      "frame budget by refresh rate",
+      "trace",
+      "fix",
+      "re-measure"
+    ],
+    "reject": "16 ms for every display"
+  },
+  {
+    "id": 7,
+    "title": "Your ML Model Has 95% Accuracy. Would You Trust It?",
+    "format": "B",
+    "hook": "95% accurate, phir bhi useless?",
+    "required": [
+      "imbalance",
+      "confusion matrix",
+      "precision",
+      "recall"
+    ],
+    "reject": "Incorrect totals"
+  },
+  {
+    "id": 8,
+    "title": "ChatGPT Knows Almost Everything. Why Not Your Company's Policies? (RAG, vector DB)",
+    "format": "A",
+    "hook": "AI ne nayi leave policy bana di",
+    "required": [
+      "chunk",
+      "embed",
+      "retrieve",
+      "cite",
+      "access control"
+    ],
+    "reject": "RAG retrains or eliminates hallucinations"
+  },
+  {
+    "id": 9,
+    "title": "Your Code Passed Every Test. Why Did Production Crash?",
+    "format": "A",
+    "hook": "Sab tests green. Production red.",
+    "required": [
+      "realistic failure",
+      "logs",
+      "metrics",
+      "traces"
+    ],
+    "reject": "Tests are useless"
+  },
+  {
+    "id": 10,
+    "title": "The Best Coder May Not Be the Most Valuable Engineer Anymore. (agentic workflows)",
+    "format": "B",
+    "hook": "Sabse fast coder, phir bhi peeche?",
+    "required": [
+      "what agents automate",
+      "what engineers own"
+    ],
+    "reject": "Job losses as settled fact"
+  }
+]
