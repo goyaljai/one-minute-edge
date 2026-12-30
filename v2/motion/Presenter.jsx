@@ -75,12 +75,13 @@ export function Presenter({actor,scene,frame,program}) {
   const adjusted=actor.action==='run'?ease(frame/30):arrival;
   return <div style={{...box(left,top,size,size),opacity:arrival}}>
     <div style={{...box('10%','83%','80%','12%'),background:'radial-gradient(ellipse,#100b09ee,transparent 68%)'}}/>
-    <div data-box="presenter" style={{...box(0,0,'100%','100%'),transformOrigin:'center 78%',
+    <div data-box={actor.id==='bit'?undefined:'presenter'} style={{...box(0,0,'100%','100%'),transformOrigin:'center 78%',
       transform:'translate('+((flip?1:-1)*(1-adjusted)*(actor.action==='run'?12:6))+'%,'+
         ((1-arrival)*5-s.jump/size*100-8*s.fall)+'%) scaleX('+(flip?-1:1)+') scale('+(1-.33*s.fall)+') rotate('+s.rotation+'deg)',
       filter:'drop-shadow(6px 9px 7px #0c080650)'}}>
       {actor.id==='bit'?<>
-        <div style={{...box(0,0,'100%','100%'),transform:perform?pose(program.keys,progress):'none'}}>
+        {/* Measure the transformed performer against titles, the board and captions. */}
+        <div data-box="presenter" style={{...box(0,0,'100%','100%'),transform:perform?pose(program.keys,progress):'none'}}>
           <Img src={staticFile('bit/'+clip+'/'+String(index).padStart(3,'0')+'.webp')} style={box(0,0,'100%','100%')}/>
           <Expression actor={actor} state={s}/>
           <Hands actor={actor} frame={frame} state={s}/>

@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 
 sharp.concurrency(1);
 const folder = resolve(process.argv[2]);
-const {parts,images,transparent}=JSON.parse(readFileSync(0,'utf8'));
+const {parts,images,transparent,build=false}=JSON.parse(readFileSync(0,'utf8'));
 const layers=[];
 for(const [i,image] of images.entries()){
   const buffer=await sharp(Buffer.from(image)).ensureAlpha().raw().toBuffer();
@@ -27,7 +27,7 @@ for(const [i,image] of images.entries()){
 let previous;
 for(const t of [0,1]){
   const composite = await sharp({create:{width:450,height:376,channels:4,background:'#0000'}})
-    .composite(layers.flatMap((input,i)=>layerOpacity(parts[i],t)?
+    .composite(layers.flatMap((input,i)=>(!build||i===0||t===1)&&layerOpacity(parts[i],t)?
       [{input,left:20+t*parts[i].dx,top:20+t*parts[i].dy}]:[]))
     .png().toBuffer();
   const preview=await sharp(composite).extract({left:20,top:20,width:410,height:336}).png().toBuffer();
@@ -44,7 +44,7 @@ for(const t of [0,1]){
   }
   await sharp(preview).toFile(resolve(folder,t?'end.png':'preview.png'));
   const reduced=await sharp(preview).resize(156).png().toBuffer();
-  if(previous&&parts.some(p=>p.visible)&&previous.equals(reduced))throw Error('No visible pose change');
+  if(previous&&(build||parts.some(p=>p.visible))&&previous.equals(reduced))throw Error('No visible pose change');
   previous=reduced;
   await sharp(reduced).toFile(resolve(folder,t?'phone-end.png':'phone.png'));
 }

@@ -91,7 +91,7 @@ def sanitize(drawing,*,state_change=False):
     return ET.tostring(root,encoding="unicode")
 
 
-def render_previews(folder, svg, parts, *, transparent=False):
+def render_previews(folder, svg, parts, *, transparent=False, build=False):
     """Rasterize on a padded canvas so the original viewport cannot hide overflow."""
     root = ET.fromstring(svg)
     images = []
@@ -100,7 +100,7 @@ def render_previews(folder, svg, parts, *, transparent=False):
         item.append(root[i])
         images.append(ET.tostring(item,encoding="unicode"))
     result = subprocess.run(["node","art/check.mjs",str(folder)],cwd=ROOT,
-                            input=json.dumps({"parts":parts,"images":images,"transparent":transparent}),text=True,
+                            input=json.dumps({"parts":parts,"images":images,"transparent":transparent,"build":build}),text=True,
                             capture_output=True,timeout=25)
     if result.returncode:
         explanation=re.search(r"^Error: (Layer [a-z0-9-]+ (?:exceeds canvas|contains no visible pixels)[a-z0-9., -]*|Prop touches the edge of the artwork|Invalid prop silhouette)$",
@@ -223,8 +223,12 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
         draw_prompt+=("\nCreate a precise schematic for the requested relationship with 3–6 ordered layers. "
             "First the structure, then the visible inputs, then links, then the result. Do not embed text. "
             "Use a transparent background. Leave at least 14 pixels on each edge. "
-            "The actual labels come from the approved script. Keep structure visible at both poses.")
-        judge_prompt+="\nAlso check the stated relationship, arrow direction and absence of extra data."
+            "The first pose shows ONLY layer one. It must contain the complete initial structure, including "
+            "the starting object. Studio then adds each remaining layer in sequence. Place new items at "
+            "their final positions, with small motion offsets. The actual labels come from the approved script.")
+        judge_prompt+=("\nThe first image is the initial structure. Later layers appear one by one and "
+                       "remain visible through the final image. Check the relationship, arrow direction "
+                       "and absence of extra data in the final state. Do not require a result in the first pose.")
     if kind=="action":
         mirrored=mirror_action(job,request["slot"])
         draw_prompt=("Choreograph one purposeful, readable reaction for a silent robot presenter. Use its closest clip "
@@ -271,7 +275,7 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
                 if digest in used:
                     raise ValueError("An adjacent post already uses this drawing. Change the subject and silhouette.")
                 previews=(preview_action(staging,animation,mirrored=mirrored) if kind=="action" else
-                          render_previews(staging,svg,animation,transparent=kind in {"prop","diagram"}))
+                          render_previews(staging,svg,animation,transparent=kind in {"prop","diagram"},build=kind=="diagram"))
                 if kind=="action":
                     last_poses=animation
             except (ValueError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as error:

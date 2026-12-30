@@ -347,6 +347,7 @@ class Library(Workspace, unittest.TestCase):
         self.assertEqual(acquire(self.settings,self.job,self.request,None,kind="action")["id"],saved["id"])
 
     def test_new_diagram_is_validated_before_the_reviewer_sees_renders(self):
+        import subprocess
         from artwork import assemble
         art=layers()
         art["layers"][0]["shapes"]='<rect x="48" y="35" width="276" height="160" fill="#ff9933"/>'
@@ -355,6 +356,13 @@ class Library(Workspace, unittest.TestCase):
                 return art
             self.assertNotIn("<svg",prompt)
             self.assertEqual(len(images),4)
+            # The second layer overlaps the first. It must be absent until the
+            # build begins, as in the Remotion scene, even if dx/dy are tiny.
+            pixels=subprocess.check_output(["node","--input-type=module","-e",
+                "import sharp from 'sharp';for(const f of process.argv.slice(1))"
+                "process.stdout.write(await sharp(f).extract({left:68,top:72,width:1,height:1}).ensureAlpha().raw().toBuffer());",
+                *images[:2]],cwd=ROOT)
+            self.assertEqual(pixels,bytes.fromhex("ff9933ff fffefeff"))
             return dict(decision="approve",style=5,recognisability=5,phone=4,feedback="Clear")
         saved=acquire(self.settings,self.job,self.request,fake,kind="diagram")
         self.assertEqual(saved["kind"],"diagram")

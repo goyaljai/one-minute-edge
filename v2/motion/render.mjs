@@ -4,6 +4,7 @@ import {openBrowser,renderStill,renderMedia,selectComposition} from '@remotion/r
 import {movie,scene,chooseFrames,encoding} from './contract.mjs';
 import {assertMotion} from './moves.mjs';
 import {withinFrame} from './kinetics.mjs';
+import {stage} from './presenter.mjs';
 import {reportPrefix} from './layout.mjs';
 
 const job=realpathSync(process.argv[2]);
@@ -132,6 +133,17 @@ try {
         const frame=s.start+Math.min(s.duration-1,e.offset+14);
         if(samples.some(p=>Math.abs(p.frame-frame)<=4))continue;
         samples.push({frame,role:String(frame)});
+      }
+      if(placements.performance?.scene===s.id){
+        const actor=s.characters.find(a=>a.id==='bit');
+        const keys=assets[placements.performance.slot]?.program?.keys;
+        if(actor&&keys){
+          const start=Math.max(0,Math.min(stage(s,actor,0).cue-16,s.duration-60));
+          for(const key of keys){
+            const frame=s.start+start+Math.round(key.at*59/100);
+            if(!samples.some(p=>p.frame===frame))samples.push({frame,role:String(frame)});
+          }
+        }
       }
     }
     const target=mode==='scene'?plan.scenes[read('scene-request.json').index]:null;
