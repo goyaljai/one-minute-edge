@@ -17,6 +17,7 @@ from frame_audit import audit_movie
 from director import direct
 from storyboard import directed_script
 from artwork import acquire
+from branding import current_logo
 from jobs import (approve_stills, check_approval, check_render_approval, lock,
                   lookup, read, render_fingerprint, status, write)
 from timeline import NeedsRewrite, compile_movie
@@ -94,11 +95,16 @@ def finish(job, config, selection, stage):
     status(job,"reviewing","Reviewing the frames decoded from this export")
     review = review_export(job,config)
     preview=read(job/"visual-verdict.json") if (job/"visual-verdict.json").is_file() else None
+    unapproved=any(read(p).get("fallback") for p in (job/"assets").glob("*/asset.json"))
+    app=job_app(job,config)
     if needs_attention(review) or (preview and not preview["passed"]):
         status(job,"draft","Draft · reviewer flagged issues. Check the findings before sharing.")
+    elif unapproved:
+        status(job,"draft","Draft · replacement artwork needs review.")
+    elif not current_logo(job) or not app["name"] or not app["storeUrl"]:
+        status(job,"draft","Draft · upload your app logo or complete the app details.")
     else:
-        status(job, "draft", "Draft · ready for your review" if (job/"logo.png").is_file()
-               else "Draft · upload your app logo for future videos")
+        status(job,"ready","Complete · silent video and recording guide are ready")
 
 
 def accept_preflight(job, config):

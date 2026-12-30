@@ -26,7 +26,7 @@ def recording_material(job, config):
     if movie["appName"] != app["name"]:
         raise ValueError("App configuration changed since approval")
     guide = ["# " + movie["topic"], "",
-             "Silent draft · Read the opening title once. Follow each cue and leave space for the pause.",
+             "Silent video · Read the opening title once. Follow each cue and leave space for the pause.",
              "Illustrative example." + ("" if (job/"logo.png").is_file() else " Draft · app logo pending."), "",
              "| Window | Line | Delivery | Stress |",
              "| --- | --- | --- | --- |"]
