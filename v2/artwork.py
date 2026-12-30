@@ -179,7 +179,28 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
     library = config.data / "library"
     destination = job / "assets" / request["slot"]
     history_file = job / ("asset-review-"+request["slot"]+".json")
+    timeout_file = job / ("asset-timeouts-"+request["slot"]+".json")
     history = read(history_file) if history_file.exists() else []
+
+    def clear_timeout(role):
+        if timeout_file.exists() and read(timeout_file).get("role")==role:
+            timeout_file.unlink()
+
+    def service_timeout(error, role):
+        # A provider outage says nothing about the drawing. Keep it out of the
+        # visual review history and let the worker serve another job first.
+        previous=read(timeout_file) if timeout_file.exists() else {}
+        count = (previous.get("count",0) if previous.get("role")==role else 0) + 1
+        write(timeout_file, {"count": count, "role":role,"reason": str(error)[:200]})
+        if count < 2:
+            raise TimeoutError("Artwork service timed out; this asset will be retried") from error
+        destination.mkdir(parents=True, exist_ok=True)
+        fallback = {"slot": request["slot"], "fallback": True, "kind": kind,
+                    "requestSubject": request["subject"],
+                    "label": "Draft · Artwork service unavailable",
+                    "reason": "The artwork service timed out on two separate attempts"}
+        write(destination / "asset.json", fallback)
+        return fallback
     if (destination / "asset.json").is_file():
         saved=read(destination/"asset.json")
         if saved.get("kind","image")!=kind or saved.get("requestSubject",saved.get("subject")) not in (None, request["subject"]):
@@ -277,9 +298,12 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
                 if kind=="action":
                     svg=""
                     animation=invoke(config,"choreographer",prompt,PERFORMANCE)
+                    clear_timeout("choreographer")
                 else:
                     schema=PROP_LAYERS if kind=="prop" else LAYERED
-                    svg,animation=assemble(invoke(config,"illustrator",prompt,schema),prop=kind=="prop")
+                    candidate=invoke(config,"illustrator",prompt,schema)
+                    clear_timeout("illustrator")
+                    svg,animation=assemble(candidate,prop=kind=="prop")
                 digest=hashlib.sha256((svg+json.dumps(animation,sort_keys=True)).encode()).hexdigest()
                 if digest in used:
                     raise ValueError("An adjacent post already uses this drawing. Change the subject and silhouette.")
@@ -287,7 +311,11 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
                           render_previews(staging,svg,animation,transparent=kind in {"prop","diagram"},build=kind=="diagram"))
                 if kind=="action":
                     last_poses=animation
-            except (ValueError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as error:
+            except TimeoutError as error:
+                return service_timeout(error,"choreographer" if kind=="action" else "illustrator")
+            except subprocess.TimeoutExpired as error:
+                return service_timeout(error,"preview")
+            except (ValueError, RuntimeError) as error:
                 review = {"feedback": str(error)[:500]}
             else:
                 try:
@@ -297,8 +325,11 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
                         answer=invoke(config,"art director",judge_prompt,REVIEW,images=previews)
                     except (TimeoutError,subprocess.TimeoutExpired):
                         answer=invoke(config,"art director",judge_prompt,REVIEW,images=previews)
+                    clear_timeout("art director")
                     review = validate(REVIEW,answer)
-                except (ValueError, RuntimeError, TimeoutError, subprocess.TimeoutExpired) as error:
+                except (TimeoutError, subprocess.TimeoutExpired) as error:
+                    return service_timeout(error,"art director")
+                except (ValueError, RuntimeError) as error:
                     review = {"feedback": str(error)[:500]}
             history.append(review)
             write(history_file, history)

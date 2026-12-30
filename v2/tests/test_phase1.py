@@ -77,6 +77,21 @@ class Isolated(Workspace, unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"changed"):
             check_approval(job,self.settings)
 
+    def test_artwork_service_pause_preserves_job_and_runs_another(self):
+        blocked=create(self.settings)
+        ready=create(self.settings)
+        status(blocked,"artwork","Artwork service timed out")
+        state=read(blocked/"state.json")
+        write(blocked/"state.json",{**state,"retryAfter":state["updated"]+180})
+        status(ready,"queued","Ready for direction")
+        with patch("worker.process") as process:
+            work(self.settings,True)
+            process.assert_called_once_with(ready,self.settings)
+        write(blocked/"state.json",{**read(blocked/"state.json"),"retryAfter":0})
+        with patch("worker.process") as process:
+            work(self.settings,True)
+            process.assert_called_once_with(blocked,self.settings)
+
     def test_live_direction_contract_includes_distinct_art_briefs(self):
         job=create(self.settings)
         brief,script=pilot()
@@ -246,6 +261,35 @@ def layers():
 
 
 class Library(Workspace, unittest.TestCase):
+    def test_provider_timeout_does_not_consume_visual_redraws(self):
+        calls=[]
+        def unavailable(cfg,role,prompt,schema,images=()):
+            calls.append(role)
+            raise TimeoutError("Codex illustrator timed out")
+        with self.assertRaisesRegex(TimeoutError,"retried"):
+            acquire(self.settings,self.job,self.request,unavailable)
+        self.assertEqual(calls,["illustrator"])
+        self.assertFalse((self.job/"asset-review-feed.json").exists())
+        saved=acquire(self.settings,self.job,self.request,unavailable)
+        self.assertTrue(saved["fallback"])
+        self.assertIn("unavailable",saved["label"])
+        self.assertEqual(read(self.job/"asset-timeouts-feed.json")["count"],2)
+        self.assertFalse((self.job/"asset-review-feed.json").exists())
+
+    def test_provider_recovery_preserves_redraw_budget_and_approved_art(self):
+        def unavailable(*args,**kwargs):
+            raise TimeoutError("temporary artwork outage")
+        with self.assertRaises(TimeoutError):
+            acquire(self.settings,self.job,self.request,unavailable)
+        def restored(cfg,role,prompt,schema,images=()):
+            if role=="illustrator":
+                return layers()
+            return dict(decision="approve",style=4,recognisability=5,phone=5,feedback="Clear")
+        saved=acquire(self.settings,self.job,self.request,restored)
+        self.assertFalse(saved["fallback"])
+        self.assertFalse((self.job/"asset-timeouts-feed.json").exists())
+        self.assertEqual(len(read(self.job/"asset-review-feed.json")),1)
+
     def test_art_review_timeout_keeps_the_exact_pose_and_costs_no_redraw(self):
         calls=[]
         def request(c,role,prompt,schema,images=()):

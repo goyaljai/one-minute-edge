@@ -274,6 +274,15 @@ def process(job, config):
         run_renderer(job,config,"preflight")
         if accept_preflight(job,config):
             finish(job,config,selection,"render_queued")
+    except TimeoutError as error:
+        state=read(job/"state.json")
+        if state["stage"]=="artwork":
+            # A transient asset outage is independent of the movie. Preserve
+            # finished assets and let another queued video use the worker.
+            write(job/"state.json", {**state, "message":str(error)[:320],
+                                      "retryAfter":time.time()+180, "updated":time.time()})
+        elif not recover(job,error):
+            status(job,"review" if (job/"video.mp4").is_file() else "failed",str(error)[:400])
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, KeyError) as error:
         if not recover(job,error):
             failed="rewrite" if isinstance(error,NeedsRewrite) else "failed"
@@ -289,6 +298,7 @@ def work(config, once=False):
             Thread(target=refresh,args=(config,),daemon=True).start()
         while True:
             pending = []
+            waiting_for_service = False
             tests=test_ids(config)
             for path in (config.data / "jobs").iterdir():
                 try:
@@ -297,8 +307,11 @@ def work(config, once=False):
                     continue
                 state = read(job / "state.json")
                 if state["stage"] in ACTIVE:
+                    if state.get("retryAfter",0)>time.time():
+                        waiting_for_service = True
+                        continue
                     pending.append((order(state,tests),job))
-            if not pending:
+            if not pending and not waiting_for_service:
                 queue_reviewed_drafts(config,tests)
                 pending=[((waiting,stamp),folder) for waiting,stamp,folder in pending_editions(config)]
             if pending:
