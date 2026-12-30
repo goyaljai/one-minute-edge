@@ -57,7 +57,7 @@ def preview_sheets(job):
     return index,pages
 
 
-def repair(job,config,review,pages,invoke=ask):
+def repair(job,config,review,pages,invoke=ask,feedback=""):
     old=read(job/"direction.json")
     writing=read(job/"writing.json")
     family=writing["diagram"].get("kind","trace")
@@ -75,6 +75,8 @@ def repair(job,config,review,pages,invoke=ask):
     contract=obj(**fields)
     payload=dict(script=writing,scenePlan=read(job/"scenes.json"),findings=review["findings"],
                  layouts=eligible(family),moves=PRESETS,placements=old.get("placements",{}))
+    if feedback:
+        payload["previousRepairFailure"]=feedback
     payload["resources"]=list(resources.values())
     prompt=(ROOT/"lesson-direction.txt").read_text()+"\n"+(ROOT/"visual-repair.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
     placements=old.get("placements",{})
@@ -135,6 +137,7 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
     """Review, repair twice at most, then export with an honest status."""
     folder=job/"visual-review"
     folder.mkdir(exist_ok=True,mode=0o700)
+    failure=""
     for attempt in range(3):
         digest=render_fingerprint(job,config)
         saved=folder/f"round-{attempt}.json"
@@ -151,14 +154,14 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
                 else invoke(config,"independent preview critic",prompt,REVIEW,images=pages,check=lambda r:assess(r,index)))
         if not saved.exists():write(saved,dict(digest=digest,assessment=result))
         if not needs_attention(result) or attempt==2:
-            write(job/"visual-verdict.json",dict(digest=digest,passed=not needs_attention(result),rounds=attempt+1,assessment=result))
+            write(job/"visual-verdict.json",dict(digest=digest,passed=not needs_attention(result),rounds=attempt+1,assessment=result,**({"error":failure} if failure else {})))
             return result
         status(job,"visual_review","Correcting the rejected scenes before export")
         try:
-            proposal,movie=repair(job,config,result,pages,invoke)
+            proposal,movie=repair(job,config,result,pages,invoke,failure)
         except (ValueError,RuntimeError,TimeoutError,subprocess.SubprocessError) as exc:
-            write(job/"visual-verdict.json",dict(digest=digest,passed=False,rounds=attempt+1,assessment=result,error=str(exc)[:300]))
-            return result
+            failure=str(exc)[:300]
+            continue
         archive=folder/f"before-{attempt}"
         archive.mkdir(exist_ok=True)
         names=("direction.json","scenes.json","placements.json","previews.json","stills-approval.json","hook.png","diagnosis.png","result.png")
@@ -187,6 +190,7 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
             status(job,"previewing","Checking the corrected scene previews")
             render(job,config,"preflight")
             inspect(job,config)
+            failure=""
         except (ValueError,RuntimeError,TimeoutError,subprocess.SubprocessError) as exc:
             for name in names:
                 if (archive/name).is_file():shutil.copyfile(archive/name,job/name)
@@ -194,6 +198,6 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
             shutil.copytree(archive/"preflight",job/"preflight")
             shutil.rmtree(job/"assets")
             shutil.copytree(archive/"assets",job/"assets")
-            write(job/"visual-verdict.json",dict(digest=digest,passed=False,rounds=attempt+1,assessment=result,error=str(exc)[:300]))
-            return result
+            failure=str(exc)[:300]
+            continue
     raise ValueError("Preview review does not match the saved direction")

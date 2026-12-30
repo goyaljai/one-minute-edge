@@ -99,8 +99,10 @@ class VisualReview(Workspace,unittest.TestCase):
             folder.mkdir()
             write(folder/"asset.json",dict(fallback=True))
         judge=lambda c,r,p,s,images,check:check(self.bad)
-        with patch("visual_review.repair",side_effect=fix),patch("visual_review.acquire",side_effect=rejected):
+        with patch("visual_review.repair",side_effect=fix) as repairs,patch("visual_review.acquire",side_effect=rejected):
             review_before_encode(self.job,self.settings,lambda *a:self.fail("Do not render rejected art"),None,judge)
+        self.assertEqual(repairs.call_count,2)
+        self.assertIn("Replacement artwork",repairs.call_args.args[-1])
         self.assertEqual((self.job/"direction.json").read_bytes(),initial)
         self.assertEqual((folder/"art.svg").read_text(),"approved illustration")
         self.assertFalse(read(self.job/"visual-verdict.json")["passed"])
