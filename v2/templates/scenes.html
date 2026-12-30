@@ -1,0 +1,16 @@
+<p class="label">Scene preview · {{ scenes|length }} scenes</p>
+<h1 class="compact">{{ brief.title }}</h1><p role="status">{{ state.message }}</p>
+<div class="tiles">{% for s in scenes %}<article class="compose">
+  <img src="{{ url_for('studio.scene_image',ident=state.id,index=loop.index0) }}" alt="Scene {{ loop.index }}">
+  <span class="label">{{ clock(s.start) }} – {{ clock(s.start+s.duration) }}</span>
+  <p>{{ s.line }}</p><small>{{ s.delivery }} · Stress “{{ s.stress }}”</small>
+  {{ form(url_for('studio.change_scene',ident=state.id)) }}
+    <input type="hidden" name="version" value="{{ edit_version }}">
+    <input type="hidden" name="scene" value="{{ loop.index0 }}">
+    <label>Direction<textarea name="notes" rows="2" maxlength="500" placeholder="Adjust camera, gesture or emphasis"></textarea></label>
+    <button class="secondary" name="intent" value="regenerate">Revise this scene</button>
+  </form>
+</article>{% endfor %}</div>
+{{ form(url_for('studio.change_scene',ident=state.id)) }}<input type="hidden" name="version" value="{{ edit_version }}">
+<button name="intent" value="render">Render once</button></form>
+{{ form(url_for('studio.revise_job',ident=state.id)) }}<button class="plain">Start an editable copy</button></form>

@@ -1,0 +1,39 @@
+<div class="workbench">
+<section>
+  <p class="label">Creator workspace · 9:16</p>
+  <h1>{{ 'Edit brief' if state else 'New video' }}</h1>
+  <form action="{{ url_for('studio.new_job',ident=state.id) if state else url_for('studio.new_job') }}" method="post" class="compose">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    {% if state %}<input type="hidden" name="version" value="{{ edit_version }}">
+    {% else %}<input type="hidden" name="nonce" value="{{ nonce }}">{% endif %}
+    <label>Topic<input name="title" type="text" placeholder="What should your viewer be curious about?" value="{{ params.title }}" required maxlength="180"></label>
+    <label>Brief<textarea name="brief" rows="4" placeholder="One idea to teach, who it's for and any sources" maxlength="3000">{{ params.brief }}</textarea></label>
+    <div class="pair">
+      <label>Language<select name="language">
+        <option value="hinglish">Hinglish · Roman</option><option value="english" {{ 'selected' if params.language=='english' }}>English</option></select></label>
+      <label>Story<select name="format">
+        <option value="auto">Let the writer choose</option><option value="A" {{ 'selected' if params.format=='A' }}>Comedy</option><option value="B" {{ 'selected' if params.format=='B' }}>Curiosity</option>
+      </select></label>
+    </div>
+    <details {{ 'open' if params.prompt }}><summary>Creative direction</summary>
+      <label>Prompt<textarea name="prompt" rows="3" maxlength="1800" placeholder="Setting, visual analogy or tone">{{ params.prompt }}</textarea></label>
+    </details>
+    <div class="actions"><button name="intent" value="write">Prepare script</button>
+      <button name="intent" class="secondary" value="save">Save draft</button></div>
+    <p class="hint">Review three openings and edit your lines before anything renders. Each video is silent and lasts up to 75 seconds.</p>
+  </form>
+</section>
+<aside>
+  {% if state %}
+    <h2>This video</h2><p role="status">{{ state.message }}</p>
+    <a href="{{ url_for('studio.brand',ident=state.id) }}">{{ 'Change' if has_logo else 'Choose' }} this video’s logo →</a>
+    <p><a href="{{ url_for('studio.home') }}">← All jobs</a></p>
+  {% else %}
+    <h2 id="jobs">Jobs <span class="count">{{ recent|length }}</span></h2>
+    {% for job in recent %}
+      <a class="job-row" href="{{ url_for('studio.job_page',ident=job.id) }}">
+        <strong>{{ job.title }}</strong><small>{{ job.stage|replace('_',' ')|capitalize }} · {{ job.id[:6] }}</small></a>
+    {% else %}<p>Saved drafts and exports will appear here. You can pick them up on any signed-in device.</p>{% endfor %}
+  {% endif %}
+</aside>
+</div>

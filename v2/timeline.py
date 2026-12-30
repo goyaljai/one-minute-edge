@@ -40,11 +40,33 @@ def validate_brief(brief):
     return brief
 
 
+def verify_illustration(chart, lines):
+    """Spoken observations have to be demonstrable on the chosen instrument."""
+    if "rates" not in chart:
+        return
+    intervals=[1000/r for r in chart["rates"]]
+    shown=[*intervals,chart["workMs"],chart["uiMs"],chart["workMs"]-intervals[1]]
+    for line in lines:
+        if re.search(r"\bdeadlines?\b",line,re.I):
+            raise NeedsRewrite("This trace shows refresh ticks, not scheduler deadlines. Describe the next refresh and display ticks.")
+        for value,unit in re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(Hz|ms|milliseconds?)\b",line,re.I):
+            number=float(value)
+            if unit.lower()=="hz":
+                if number not in chart["rates"]:
+                    raise NeedsRewrite("Use only the two supplied refresh rates")
+            elif not any(abs(number-t)<=.051 for t in shown):
+                raise NeedsRewrite(f"{value} ms is not shown. Use only the recorded task times or refresh intervals")
+
+
 def schedule(script, selection, wps):
     """Calculate reading windows before requesting any visual direction."""
     if not 0 < wps <= 2.5:
         raise ValueError("Invalid reading speed")
     hooks = script["hooks"]
+    verify_illustration(script["diagram"],[*hooks,*[b["line"] for b in script["beats"]]])
+    if script["language"]=="hinglish" and any(re.search(r"[\u0900-\u097f]",s) for s in
+            (*hooks,script["rationale"],script["description"],*[b["delivery"] for b in script["beats"]])):
+        raise NeedsRewrite("Keep copy, hooks and directions in Roman script")
     if len(set(hooks)) != 3 or any(len(h.split()) > 7 for h in hooks):
         raise NeedsRewrite("Provide three distinct hooks of at most seven words")
     if type(selection) is not int or not 0 <= selection < len(hooks):
@@ -84,6 +106,8 @@ def schedule(script, selection, wps):
             frames = max(4 * FPS, frames)
             if frames > 8 * FPS:
                 raise NeedsRewrite(f"Split long beat {beat['id']}")
+        if any(not 1<=len(g.split())<=4 for g in beat["groups"]):
+            raise NeedsRewrite(f"Use one to four words per caption in {beat['id']}")
         windows.append((beat, frames))
     total = sum(frames for _, frames in windows)
     if total > MAX_FRAMES:
@@ -93,7 +117,13 @@ def schedule(script, selection, wps):
 
 def validate_diagram(chart):
     family=chart.get("kind","trace")
-    if family=="trace":
+    if family=="story":
+        names={p["slot"] for p in chart["props"]}
+        subjects={p["subject"].strip().casefold() for p in chart["props"]}
+        used={s[k] for s in chart["steps"] for k in ("source","target")}
+        if names!=used or len(names)!=len(chart["props"]) or len(subjects)!=len(names):
+            raise ValueError("Supply one distinct prop brief per referenced slot and no unused props")
+    elif family=="trace":
         if not chart["uiMs"] < 1000/chart["rates"][1] < chart["workMs"] < 1000/chart["rates"][0]:
             raise ValueError("Measurements do not support a missed interval followed by recovery")
         if "presentation" in chart:
@@ -120,6 +150,8 @@ def compile_movie(brief, script, selection, wps, app_name):
         raise ValueError("Mismatched brief or missing direction")
     chart = script["diagram"]
     family=validate_diagram(chart)
+    if family=="story" and len(chart["steps"])!=len(script["beats"])-2:
+        raise ValueError("Plan one demonstration for each middle beat")
     windows = schedule(script, selection, wps)
     cursor = 0
     scenes = []
@@ -139,8 +171,7 @@ def compile_movie(brief, script, selection, wps, app_name):
             raise ValueError(f"Unordered or sparse events on {beat['id']}")
         if chart["illustrative"] and family=="trace":
             copy = " ".join((shot["title"], *shot["copy"].values()))
-            if re.search(r"\bdeadline\b", copy, re.I):
-                raise ValueError("Do not infer a scheduler deadline from the interval. Fix all affected labels.")
+            verify_illustration(chart,[copy])
             if shot["layout"] in {"scope", "focus", "replay", "receipts"} and not re.search(
                     "illustrative|example", shot["copy"]["label"], re.I):
                 raise ValueError("Example traces must be labelled illustrative")

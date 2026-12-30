@@ -11,8 +11,6 @@ from time import time
 
 from config import ROOT
 from branding import current_logo, logo_id, save_logo
-from contracts import WRITING, validate
-from timeline import validate_brief
 
 
 def read(path):
@@ -46,27 +44,12 @@ def status(job, stage, message):
     write(job / "state.json", dict(id=job.name, stage=stage, message=message, updated=time()))
 
 
-def pilot():
-    writing = validate(WRITING, read(ROOT / "fixtures/android.json"))
-    briefs = read(ROOT / "fixtures/topics.json")
-    brief = next(row for row in briefs if row["id"] == writing["topicId"])
-    return validate_brief(brief), writing
-
-
-def create(config, *, prepared=None):
+def new_folder(config):
     if config.preview:
         raise ValueError("Preview sessions cannot create jobs")
-    brief, writing = prepared if prepared else pilot()
-    validate_brief(brief)
-    validate(WRITING, writing)
-    if brief["id"] != writing["topicId"]:
-        raise ValueError("Writing must belong to the chosen topic")
     job = config.data / "jobs" / secrets.token_hex(16)
     job.mkdir(mode=0o700)
-    write(job / "brief.json", brief)
-    write(job / "writing.json", writing)
     save_logo(job, current_logo(config.data))
-    status(job, "script", "Choose a hook and approve the script")
     return job
 
 
@@ -102,6 +85,10 @@ def render_fingerprint(job, config):
     files = [job / name for name in ("scenes.json", "previews.json", "hook.png",
                                     "diagnosis.png", "result.png")]
     files.extend(sorted((job / "assets").glob("*/*")))
+    if (job/"placements.json").exists():
+        files.append(job/"placements.json")
+    if read(job/"approval.json").get("previewFirst"):
+        files.extend(sorted((job/"preflight").glob("*")))
     for path in files:
         if path.resolve() != path or not path.is_file():
             raise ValueError("A preview or asset is missing or unsafe")
@@ -112,7 +99,7 @@ def render_fingerprint(job, config):
 
 def approve_stills(job, config, expected, *, reviewer="owner"):
     with lock(job / "state.lock"):
-        if read(job / "state.json")["stage"] != "stills" or (job / "video.mp4").exists():
+        if read(job / "state.json")["stage"] not in {"stills","approved_render"} or (job / "video.mp4").exists():
             raise ValueError("The job is not awaiting stills approval")
         if render_fingerprint(job, config) != expected:
             raise ValueError("The preview changed. Review the current frames before rendering.")

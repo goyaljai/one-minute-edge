@@ -66,7 +66,7 @@ def sanitize(drawing):
     return ET.tostring(root,encoding="unicode")
 
 
-def render_previews(folder, svg, parts):
+def render_previews(folder, svg, parts, *, transparent=False):
     """Rasterize on a padded canvas so the original viewport cannot hide overflow."""
     root = ET.fromstring(svg)
     images = []
@@ -75,21 +75,22 @@ def render_previews(folder, svg, parts):
         item.append(root[i])
         images.append(ET.tostring(item,encoding="unicode"))
     result = subprocess.run(["node","art/check.mjs",str(folder)],cwd=ROOT,
-                            input=json.dumps({"parts":parts,"images":images}),text=True,
+                            input=json.dumps({"parts":parts,"images":images,"transparent":transparent}),text=True,
                             capture_output=True,timeout=25)
     if result.returncode:
         raise ValueError("Raster check failed. Verify paths, part visibility and motion staying in bounds.")
     return [folder / name for name in ("preview.png","end.png","phone.png","phone-end.png")]
 
 
-def search(config, request, excluded=()):
+def search(config, request, excluded=(), *, kind="image"):
     tags = {s.casefold() for s in request["tags"]}
     options = []
     for path in (config.data / "library").glob("*/asset.json"):
         if path.parent.is_symlink() or path.is_symlink():
             continue
         meta = read(path)
-        if not meta["enabled"] or meta["hash"] in excluded:
+        if (not meta["enabled"] or meta["hash"] in excluded or meta.get("kind","image")!=kind
+                or any(meta["review"].get(k,0)<4 for k in SCORES)):
             continue
         prior = {s.casefold() for s in meta["tags"]}
         similarity = len(prior & tags)/len(prior | tags)
@@ -108,21 +109,30 @@ def pin(source, destination):
     return read(destination / "asset.json")
 
 
-def acquire(config, job, request, invoke=ask):
+def acquire(config, job, request, invoke=ask, *, kind="image"):
     validate(REQUEST, request)
+    if kind not in {"image","prop","scenery"}:
+        raise ValueError("Unknown asset role")
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}",request["slot"]):
         raise ValueError("Invalid asset slot")
     library = config.data / "library"
     destination = job / "assets" / request["slot"]
     if (destination / "asset.json").is_file():
-        return read(destination / "asset.json")
+        saved=read(destination/"asset.json")
+        if saved.get("kind","image")!=kind or saved.get("requestSubject",saved.get("subject")) not in (None, request["subject"]):
+            raise ValueError("This slot already contains a different approved asset. Use a new slot.")
+        return saved
     used = {read(path).get("hash") for path in (job / "assets").glob("*/asset.json")}
     with lock(config.data / "library.lock"):
-        match = search(config, request, used)
+        match = search(config, request, used,kind=kind)
         if match:
-            return pin(match,destination)
-    draw_prompt = (ROOT / "art/draw.txt").read_text() + "\n" + json.dumps(request)
-    judge_prompt = (ROOT / "art/review.txt").read_text() + "\n" + json.dumps(request)
+            return pin_request(match,destination,request)
+    role = ("Draw a free-standing prop, transparent around the silhouette, with a generous outer margin. "
+            "No backdrop, no enclosing panel. The motion should move a meaningful named part."
+            if kind=="prop" else "Draw an edge-to-edge illustration with a still background.")
+    brief = role + "\n" + json.dumps(request)
+    draw_prompt = (ROOT / "art/draw.txt").read_text() + "\n" + brief
+    judge_prompt = (ROOT / "art/review.txt").read_text() + "\n" + brief
     history_file = job / ("asset-review-"+request["slot"]+".json")
     history = read(history_file) if history_file.exists() else []
     for attempt in range(len(history), 3):
@@ -135,7 +145,7 @@ def acquire(config, job, request, invoke=ask):
                 digest = hashlib.sha256((svg+json.dumps(drawing["parts"], sort_keys=True)).encode()).hexdigest()
                 if digest in used:
                     raise ValueError("An adjacent post already uses this drawing. Change the subject and silhouette.")
-                previews = render_previews(staging, svg, drawing["parts"])
+                previews = render_previews(staging, svg, drawing["parts"],transparent=kind=="prop")
             except (ValueError, TimeoutError, subprocess.TimeoutExpired) as error:
                 review = {"feedback": str(error)[:500]}
             else:
@@ -149,7 +159,7 @@ def acquire(config, job, request, invoke=ask):
                 continue
             with lock(config.data / "library.lock"):
                 library.mkdir(mode=0o700,exist_ok=True)
-                match = search(config,request,used)
+                match = search(config,request,used,kind=kind)
                 if match is None:
                     counter = config.data / "asset-versions.json"
                     versions = read(counter) if counter.exists() else {}
@@ -168,14 +178,22 @@ def acquire(config, job, request, invoke=ask):
                     (staging / "art.svg").write_text(svg)
                     (staging / "prompt.txt").write_text(prompt)
                     write(staging / "animation.json",drawing["parts"])
-                    write(staging / "asset.json",{**request,"id":ident,"version":version,
+                    write(staging / "asset.json",{**request,"id":ident,"version":version,"kind":kind,
                           "hash":digest,"enabled":True,"review":review,"fallback":False})
                     staging.rename(match)
-                return pin(match, destination)
+                return pin_request(match,destination,request)
     destination.mkdir(parents=True,exist_ok=True)
-    fallback = {"slot":request["slot"],"fallback":True,"label":"Draft · Artwork unavailable"}
+    fallback = {"slot":request["slot"],"fallback":True,"kind":kind,"requestSubject":request["subject"],
+                "label":"Draft · Artwork unavailable"}
     write(destination / "asset.json",fallback)
     return fallback
+
+
+def pin_request(source,destination,request):
+    saved=pin(source,destination)
+    saved.update(slot=request["slot"],requestSubject=request["subject"])
+    write(destination/"asset.json",saved)
+    return saved
 
 
 def change_asset(config, ident, operation):

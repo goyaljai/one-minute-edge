@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from config import ROOT
 from contracts import CATALOG, DIAGRAM, validate
 from jobs import read
-from storyboard import cue_offsets, stage_notes,TOURS
+from storyboard import cue_offsets, stage_notes,eligible
 from timeline import validate_diagram
 from writer import scorecard
 
@@ -40,9 +40,10 @@ class Phase2(unittest.TestCase):
             validate_diagram(data)
 
     def test_story_and_cue_contracts(self):
-        for kind,tour in TOURS.items():
-            self.assertEqual([CATALOG[k]['preview'] for k in tour if 'preview' in CATALOG[k]],
-                             ['hook','diagnosis','result'])
+        for kind in ("decoder","classifier","story"):
+            tour=eligible(kind)
+            self.assertEqual({CATALOG[k]['preview'] for k in tour if 'preview' in CATALOG[k]},
+                             {'hook','diagnosis','result'})
             for layout in tour:
                 schema=CATALOG[layout]
                 self.assertIn(schema['family'],[kind,'all','explainer'])

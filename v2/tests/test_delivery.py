@@ -1,3 +1,4 @@
+from fixtures import create, pilot
 import json
 from pathlib import Path
 import tempfile
@@ -10,7 +11,7 @@ from app import create_app, MATERIAL
 from companions import recording_material, timestamp
 from config import Settings, ROOT
 from frame_audit import inspect_frames, check_clock
-from jobs import create, pilot, write, read, status
+from jobs import write, read, status
 from timeline import compile_movie
 from verify import check_mp4
 

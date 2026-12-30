@@ -59,6 +59,35 @@ try{
       }
       console.log(width,'px: playback, seek to CTA, range requests and four downloads passed',length);
     }
+    if(process.argv.includes('--motion')){
+      assert.equal(await page.locator('a[href="/v2/motion/"]').count(),1);
+      await context.clearCookies();
+      const base=origin+'/v2/motion/';
+      assert.equal((await context.request.get(base+'motion.mp4')).status(),401);
+      assert.equal((await context.request.get(base+'still-1.png')).status(),401);
+      await page.goto(base+'#preview='+token,{waitUntil:'commit'});
+      await page.waitForSelector('#frames img',{timeout:12000});
+      await page.waitForFunction(()=>document.querySelectorAll('#frames img').length===9 &&
+        [...document.querySelectorAll('#frames img')].every(i=>i.naturalWidth===1080 && i.naturalHeight===1920));
+      await check();
+      assert.equal(page.url(),base);
+      const info=await page.locator('video').evaluate(async v=>{
+        await v.play();
+        await new Promise((ok,fail)=>{
+          v.addEventListener('seeked',ok,{once:true});
+          v.addEventListener('error',()=>fail(Error('seek failed')),{once:true});
+          v.currentTime=9.5;
+        });
+        v.pause();
+        return [v.duration,v.videoWidth,v.videoHeight];
+      });
+      assert.deepEqual(info,[12,1080,1920]);
+      const download=await context.request.get(base+'motion.mp4?download=1',{headers:{Range:'bytes=0-1023'}});
+      assert.equal(download.status(),206);
+      assert.match(download.headers()['content-disposition'],/attachment/);
+      assert.equal((await context.request.get(base+'proof.json')).status(),404);
+      console.log(width,'px: private direct link, 12s portrait playback, seek, download and nine full-res stills passed');
+    }
     await page.getByRole('link',{name:'Artwork'}).click();
     await page.waitForSelector('article img');
     await page.waitForFunction(()=>[...document.images].every(img=>img.complete && img.naturalWidth>0));

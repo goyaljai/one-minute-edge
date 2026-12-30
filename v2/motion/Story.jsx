@@ -1,0 +1,94 @@
+import React,{createContext,useContext} from 'react';
+import {Img} from 'remotion';
+import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
+
+export const StudioAssets=createContext({});
+
+// The asset registry chooses the object. Only the timing functions live here.
+export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false}){
+  const asset=useContext(StudioAssets)[slot];
+  const h=width*336/410;
+  const first=ease((frame+1)/16);
+  const p=phase??smooth(frame/42);
+  const scale=width/410;
+  const scaleIn=hero?.9+.1*first:1;
+  const transform='perspective(1600px) rotateY('+(angle+(1-first)*9)+'deg) scale('+scaleIn+')';
+  return <div data-box={hero?'hero-art':undefined} style={{...box(x,y,width,h),transform,opacity:muted?.55:1,overflow:hero?'hidden':'visible'}}>
+    {shadow&&<div style={{...box('5%','77%','90%','19%'),borderRadius:'50%',
+      background:'radial-gradient(ellipse,#0f0906c9,transparent 68%)'}}/>}
+    <div style={{...box(0,0,width,h),overflow:'hidden',filter:shadow?'drop-shadow(8px 18px 16px #100a083d)':'none'}}>
+      {asset?.parts?.map(part=><Img key={part.name} src={part.image}
+        style={{...box(part.dx*p*scale,part.dy*p*scale,width,h)}}/>)}
+      {!asset?.parts&&<div style={{...box(0,'20%',width,'60%'),display:'grid',placeItems:'center',
+        border:'3px dashed '+c.amber,borderRadius:30,textAlign:'center',
+        padding:20,...text(Math.min(42,width/11),c.paper)}}>
+        {asset?.label||'Draft · Missing artwork'}</div>}
+    </div>
+    {label&&<div data-check="prop-label" style={{...box(0,h+8,width,62),...text(Math.min(46,1.55*width/label.length),c.ivory),
+      textAlign:'center',whiteSpace:'nowrap'}}>{label}</div>}
+  </div>;
+}
+
+function Movement({frame,scene,row,vertical}) {
+  const distance=at(scene,'result')-at(scene,'act');
+  const action=smooth((frame-at(scene,'act'))/Math.max(12,distance-5));
+  const result=step(scene,'result',frame,13);
+  const blocked=row.change==='reject'||row.change==='overload';
+  const color=blocked?c.coral:row.change==='recover'?c.mint:c.amber;
+  const start=vertical?[415,208]:[265,283],end=vertical?[490,384]:[690,283];
+  const mid=vertical?[590,277]:[469,374];
+  const pos=(k,p)=>(1-p)**2*start[k]+2*(1-p)*p*mid[k]+p*p*end[k];
+  if(row.change==='contrast')return <div style={{...box(467,87,5,347),background:c.amber,
+      transform:'scaleY('+action+')'}}/>;
+  if(row.change==='inspect')return <div style={{...box(135+action*415,132,142,142),border:'9px solid '+color,
+    borderRadius:'50%',boxShadow:'0 7px 10px #0808084d',opacity:step(scene,'act',frame)}}/>;
+  return <svg viewBox="0 0 940 600" style={box(0,0,940,600)}>
+    <path d={'M'+start.join(' ')+' Q'+mid.join(' ')+' '+end.join(' ')} stroke="#ffe1b980" strokeWidth="4" strokeDasharray="11 9" fill="none"/>
+    {Array.from({length:row.change==='overload'?6:1},(_,index)=>{
+      const p=clamp(action*(blocked?.75:1)-index*.11);
+      return <g key={index} transform={'translate('+pos(0,p)+' '+pos(1,p)+')'} opacity={p>0?1:0}>
+        <rect x="-25" y="-17" width="50" height="34" rx="9" fill={color} stroke={c.ink} strokeWidth="3"/>
+        <path d="M-11 -6H11M-11 5H3" stroke={c.ink} strokeWidth="4"/>
+      </g>;
+    })}
+    <g transform={'translate('+pos(0,blocked?.78:1)+' '+pos(1,blocked?.78:1)+')'} opacity={result}>
+      <circle r="37" fill={color} stroke={c.ink} strokeWidth="4"/>
+      <path d={blocked?'M-13 -13L13 13M-13 13L13 -13':'M-16 0L-5 11L17 -12'} stroke={c.ink} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+    </g>
+  </svg>;
+}
+
+export function Story({scene,frame,stepIndex}){
+  const row=scene.diagram.steps[stepIndex];
+  const {layout}=scene;
+  const close=layout==='detail'||layout==='lesson';
+  const lower=layout==='handoff';
+  const lonely=!scene.characters.length;
+  const h=lonely?843:611;
+  const result=step(scene,'result',frame,14),hold=step(scene,'hold',frame,14),action=step(scene,'act',frame,19);
+  const left=scene.characters[0]?.position==='left'?421:74;
+  const color=['overload','reject'].includes(row.change)?c.coral:c.mint;
+  const width=lonely?900:579;
+  const src=close?[38,94,460]:lower?[28,86,374]:[22,108,315];
+  const dst=close?[597,142,290]:lower?[525,338,368]:[602,108,315];
+  return <>
+    <div data-box="stage" style={{...box(70,440,940,h),borderRadius:46,
+      background:'radial-gradient(ellipse at 22% 10%,#58483390,transparent 82%),linear-gradient(165deg,#2d353a,#182128)',
+      boxShadow:'inset 0 3px #988d777a,0 12px #100d0c,0 32px 29px #0b070653'}}>
+      <div style={{...box(0,33,940,48),textAlign:'center',...cap(29,c.amber)}}>{row.verb}</div>
+      {[[src,row.source,row.sourceLabel],[dst,row.target,row.targetLabel]].map(([[x,y,w],id,label],i)=>
+        <div key={i} style={{...box(0,0,940,h),opacity:i?(.26+.74*action):1}}>
+          <StageProp slot={id} label={label} x={x} y={y} width={w} frame={frame} phase={i?result:action}
+            angle={close?0:(i?-6:6)} muted={i===0&&layout==='solve'&&result>.9}/>
+        </div>)}
+      {!close&&<Movement row={row} vertical={lower} frame={frame} scene={scene}/>}
+      {close&&<div style={{...box(501,240,113,128),...text(96,c.amber),opacity:action}}>→</div>}
+      {!lonely&&<div style={{...box(82,542,776,8),background:color,transformOrigin:'left',transform:'scaleX('+hold+')'}}/>}
+    </div>
+    <div data-box="demonstration-result" style={{...box(lonely?90:left,lonely?1305:1141,width,lonely?116:208),
+      ...text(Math.min(53,Math.floor((lonely?1470:1130)/row.outcome.length)),color,1000),
+      textAlign:lonely?'center':'left',opacity:result,transform:'translateY('+((1-result)*14)+'px)'}}>
+      {row.outcome}
+    </div>
+  </>;
+}

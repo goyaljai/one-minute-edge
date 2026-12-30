@@ -1,4 +1,4 @@
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {measure,reportPrefix} from './layout.mjs';
 import {AbsoluteFill, Img, Sequence, staticFile, useCurrentFrame, useDelayRender} from 'remotion';
 import '@fontsource/nunito/latin-800.css';
@@ -7,35 +7,50 @@ import '@fontsource/nunito/latin-1000.css';
 import {at,box,c,cap,ease,motion,radius,shadow,smooth,spacing,step,text,type} from './design.mjs';
 import {Phone, Artwork} from './Phone';
 import {Presenter} from './Presenter';
-import {Lesson,Teaser,SetPieces} from './Lesson';
+import {Lesson} from './Lesson';
+import {StudioAssets, Story, StageProp} from './Story';
 import {Trace, Ruler, Result, Evidence, Outcome} from './Instruments';
+import {Direction} from './Direction';
+import {FoldingScope} from './FoldingScope';
 
-function Workbench({scene,frame}) {
+function Workbench({scene,frame,scenery}) {
+  const art=useContext(StudioAssets)[scenery];
   const pan=scene.camera==='locked'?0:ease(frame/33);
   const light=scene.set==='terminal'?'#17232a35':scene.set==='phone'?'#6c33161e':'#27160611';
   return <>
     <Img src={staticFile('wall.webp')} style={{...box(-60,-50,1200,2020),transform:'translateX('+(-8*pan)+'px)'}}/>
+    {art?.parts&&<div style={{...box(-116-pan*14,-48,1460,1196),opacity:.8,filter:'blur(2px)'}}>
+      {art.parts.map(part=><Img key={part.name} src={part.image} style={{...box(part.dx*pan,part.dy*pan,1460,1196)}}/>)}
+    </div>}
+    {art?.parts&&<AbsoluteFill style={{background:'linear-gradient(#1313167a,#14101699 20%,#1b14182d 39%,#1b1418 60%,transparent 66%)'}}/>}
     <AbsoluteFill style={{background:light}}/>
     <Img src={staticFile('desk.webp')} style={{...box(-60,-50,1200,2020),transform:'translateX('+(-24*pan)+'px)'}}/>
     <AbsoluteFill style={{background:'linear-gradient(transparent 77%,#100d1033 93%,#100d1077)'}}/>
   </>;
 }
 
-function Poster({scene,frame}) {
+function Headline({scene,frame}) {
   const lines=scene.captions.map(g=>g.words.join(' '));
   const size=Math.min(type.poster,Math.floor(1530/Math.max(...lines.map(s=>s.length))));
   const lift=1-ease(frame/14);
   return <>
     <div data-box="hook" style={{...box(82,spacing.top,925,'auto'),...text(size,c.ivory,1000),
        letterSpacing:'-.048em',lineHeight:1.01,textShadow:'0 8px 27px #190a0388',
-       transform:'translateY('+lift*10+'px)'}}>
+       transform:scene.move?'none':'translateY('+lift*10+'px)'}}>
       {lines.map((s,i)=><div key={i} style={{color:i===lines.length-1?c.amber:c.ivory}}>{s}</div>)}
       <svg width="520" height="32" viewBox="0 0 520 32" style={{display:'block',marginTop:-1}}>
         <path d="M6 24 Q207 -5 507 15 Q236 5 14 31Z" fill={c.amber}
           style={{transformOrigin:'0 50%',transform:'scaleX('+ease((frame-2)/13)+')'}}/>
       </svg>
     </div>
-    {scene.layout==='teaser'?<Teaser scene={scene} frame={frame}/>:<Phone x={282} y={631+lift*20} width={510} frame={frame} hero tilt={-12+2*lift}
+  </>;
+}
+
+function Poster({scene,frame,cover}){
+  const lift=1-ease(frame/14);
+  const settle=scene.move?smooth((frame-(scene.duration-20))/19):0;
+  return <>{scene.layout==='teaser'?<StageProp slot={cover} x={134} y={663} width={804} frame={frame} hero/>:
+     <Phone x={282+39*settle} y={631+lift*20-51*settle} width={510-72*settle} frame={frame} hero tilt={-12+2*lift}
       stallAt={at(scene,'stall')}/>}
   </>;
 }
@@ -82,12 +97,15 @@ function EndCard({scene,frame,name,logo}) {
 function Captions({scene,frame}) {
   const group=scene.captions.find(g=>frame>=g.start&&frame<g.start+g.duration);
   if(!group)return null;
+  // The silent rehearsal cue follows the phrase clock. There is no TTS alignment.
+  const active=scene.move?Math.min(group.words.length-1,
+      Math.floor((frame-group.start)*group.words.length/group.duration)):group.highlight;
   const size=Math.min(type.caption,Math.floor(1390/group.words.join(' ').length));
   return <div style={{...box(0,spacing.caption,1080,0),display:'flex',justifyContent:'center',alignItems:'center'}}>
     <div data-box="caption" style={{padding:'15px 21px',background:c.ivory,display:'flex',gap:9,
       alignItems:'center',borderRadius:25,boxShadow:shadow,...text(size,c.ink),whiteSpace:'nowrap'}}>
-      {group.words.map((word,i)=><span key={i} style={{padding:'4px '+(i===group.highlight?'11px':'2px'),
-        background:i===group.highlight?c.amber:'transparent',borderRadius:radius.small}}>{word}</span>)}
+      {group.words.map((word,i)=><span key={i} style={{padding:scene.move?'4px 5px':'4px '+(i===active?'11px':'2px'),
+        background:i===active?c.amber:'transparent',borderRadius:radius.small}}>{word}</span>)}
     </div>
   </div>;
 }
@@ -95,27 +113,36 @@ function Captions({scene,frame}) {
 const components={hero:Poster,split:Devices,ruler:Ruler,scope:Trace,focus:Trace,
   lanes:Trace,replay:Result,receipts:Evidence,end:EndCard,teaser:Poster};
 
-function Scene({scene,appName,logo}) {
+function Scene({scene,appName,logo,index,placements,previous}) {
   const frame=useCurrentFrame();
   const container=useRef(null);
   useLayoutEffect(()=>{
     console.log(reportPrefix+JSON.stringify(measure(container.current,scene,frame)));
   },[scene,frame]);
-  const Visual=components[scene.layout]??Lesson;
+  const instrument=(scene.layout==='scope'&&scene.move?.preset==='morph'&&previous?.layout==='hero')||
+                   (scene.layout==='focus'&&scene.move?.preset==='count_up');
+  const Visual=instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
+  const Prior=previous&&(components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
+  const cover=placements.cover??scene.diagram.steps?.[0].source;
   const intro=ease(frame/motion.transition);
-  const wipe=scene.transition==='wipe';
+  const wipe=!scene.move&&scene.transition==='wipe';
   const titleSize=Math.min(type.title,scene.title.length>21?65:scene.title.length>15?76:85);
   return <AbsoluteFill ref={container} style={{fontFamily:type.family,background:c.night,overflow:'hidden',fontVariantNumeric:'tabular-nums'}}>
-    <Workbench scene={scene} frame={frame}/>
-    <SetPieces scene={scene} frame={frame}/>
+    <Workbench scene={scene} frame={frame} scenery={placements.scenery}/>
+    {scene.preview==='hook'&&<Headline scene={scene} frame={frame}/>}
     {scene.preview!=='hook'&&<div data-box="title" style={{...box(spacing.edge,spacing.top,936,'auto'),
       ...text(titleSize,c.ivory,1000),textWrap:'balance',maxHeight:196,paddingBottom:18,
-      transform:'translateY('+((1-intro)*13)+'px)',textShadow:'0 3px 20px #0e090787'}}>
+      transform:scene.move?'none':'translateY('+((1-intro)*13)+'px)',textShadow:'0 3px 20px #0e090787'}}>
       {scene.title}
     </div>}
-    <AbsoluteFill style={{transform:scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
-      <Visual scene={scene} frame={frame} name={appName} logo={logo}/>
-      {['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
+    <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
+      <Direction scene={scene} frame={frame} customMorph={instrument}
+        previous={Prior&&<Prior scene={previous} frame={previous.duration-1} name={appName} logo={logo}
+          stepIndex={index-2} cover={cover}/>}>
+      <Visual scene={scene} frame={frame} name={appName} logo={logo}
+        stepIndex={index-1} cover={cover}/>
+      </Direction>
+      {!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>
         <div style={{...text(37,c.paper,800),marginTop:12}}>{scene.copy.detail}</div>
       </Outcome>}
@@ -127,7 +154,7 @@ function Scene({scene,appName,logo}) {
   </AbsoluteFill>;
 }
 
-export function Film({scenes,appName,artwork,logo}) {
+export function Film({scenes,appName,artwork,logo,assets={},placements={}}) {
   const {delayRender,continueRender,cancelRender}=useDelayRender();
   const [ready,setReady]=useState(false);
   const [handle]=useState(()=>delayRender('Loading the local Nunito family'));
@@ -139,9 +166,9 @@ export function Film({scenes,appName,artwork,logo}) {
   },[handle]);
   useLayoutEffect(()=>{if(ready)continueRender(handle)},[ready,handle]);
   if(!ready)return null;
-  return <Artwork.Provider value={artwork}><AbsoluteFill style={{background:c.night}}>
-    {scenes.map(s=><Sequence key={s.id} from={s.start} durationInFrames={s.duration}>
-      <Scene scene={s} appName={appName} logo={logo}/>
+  return <Artwork.Provider value={artwork}><StudioAssets.Provider value={assets}><AbsoluteFill style={{background:c.night}}>
+    {scenes.map((s,i)=><Sequence key={s.id} from={s.start} durationInFrames={s.duration}>
+      <Scene scene={s} appName={appName} logo={logo} placements={placements} index={i} previous={scenes[i-1]}/>
     </Sequence>)}
-  </AbsoluteFill></Artwork.Provider>;
+  </AbsoluteFill></StudioAssets.Provider></Artwork.Provider>;
 }

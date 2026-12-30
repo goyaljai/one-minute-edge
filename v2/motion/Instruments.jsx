@@ -1,4 +1,5 @@
 import React from 'react';
+import {movePhase} from './moves.mjs';
 import {at, box, c, cap, ease, interval, motion, radius, shadow, smooth, step, text, type} from './design.mjs';
 
 const width = 934;
@@ -129,13 +130,14 @@ export function Ruler({scene,frame}) {
   return <Instrument top={465} height={580}>
     <div style={{...box(x,40,span,48),...cap(28,c.paper)}}>{scene.copy.label}</div>
     {[low,high].map((hz,i)=>{
-      const t=step(scene,i?'high':'low',frame,20);
+      const counting=scene.move?.preset==='count_up';
+      const t=counting?movePhase(scene,frame):step(scene,i?'high':'low',frame,20);
       const color=i?c.amber:c.ivory;
       return <div key={hz} style={{...box(x,134+i*202,span,156)}}>
         <div style={{...box(0,0,span,80),...text(53,color),
-          opacity:i?step(scene,'mark',frame):1}}>{hz} Hz</div>
+          opacity:i&&!counting?step(scene,'mark',frame):1}}>{hz} Hz</div>
         <div style={{...box(span-285,0,285,80),textAlign:'right',...text(53,color),opacity:t}}>
-          {interval(hz).toFixed(1)} ms
+          {(interval(hz)*(counting?t:1)).toFixed(1)} ms
         </div>
         <div style={{...box(0,83,span,67),background:'#151514',borderRadius:13,overflow:'hidden'}}>
           {Array.from({length:30},(_,j)=><div key={j} style={{...box(span*j/30,0,4,22),background:'#ffffff40'}}/>)}

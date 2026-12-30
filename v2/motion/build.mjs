@@ -18,7 +18,7 @@ try {
     }
   }
   await environment(publicDir);
-  await bundle({entryPoint:resolve('motion/index.jsx'), outDir:resolve('bundle'),
+  await bundle({entryPoint:resolve('motion/index.jsx'), outDir:resolve(process.argv.includes('--test')?'.work/test-bundle':'bundle'),
     rootDir:process.cwd(), publicDir, enableCaching:false, gitSource:null});
 } finally {
   rmSync(publicDir, {recursive:true, force:true});

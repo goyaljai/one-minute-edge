@@ -1,8 +1,9 @@
 """Write a timed draft from a researched brief. Owner approval is a separate step."""
 import json
+from copy import deepcopy
 from agent import ask
 from config import ROOT
-from contracts import BEAT, array, obj, text, validate, bounded
+from contracts import BEAT, array, obj, text, validate, bounded, one
 from timeline import schedule
 
 PHRASES = obj(**{key:item for key,item in BEAT["properties"].items() if key!="line"})
@@ -16,10 +17,18 @@ def draft(config, brief, research, purposes, invoke=ask):
     params = dict(brief=brief, research=research, purposes=purposes, wps=config.wps,
                   cta=CTA[research["language"]])
     chart=research["diagram"]
+    schema=deepcopy(COPY)
+    beat_fields=schema["properties"]["beats"]["items"]["properties"]
+    ids=[c["id"] for c in research["claims"]]
+    if not ids or len(set(ids))!=len(ids):
+        raise ValueError("The writer needs unique source IDs")
+    beat_fields["claimIds"]=array(one(*ids),0,len(ids))
+    schema["properties"]["beats"]["minItems"]=len(purposes)
+    schema["properties"]["beats"]["maxItems"]=len(purposes)
     if chart.get("kind")=="classifier":
         params["computed"]={side:scorecard(chart[side]) for side in ("baseline","trial")}
     def check(proposal):
-        validate(COPY, proposal)
+        validate(schema, proposal)
         script = {k:research[k] for k in ("topicId","format","language","claims","diagram")}
         script.update(proposal)
         script["beats"]=[dict(b,line=" ".join(b["groups"])) for b in proposal["beats"]]
@@ -32,7 +41,7 @@ def draft(config, brief, research, purposes, invoke=ask):
         for selection in range(3):
             schedule(script,selection,config.wps)
         return script
-    return invoke(config,"writer",prompt+"\n"+json.dumps(params,ensure_ascii=False),COPY,check=check)
+    return invoke(config,"writer",prompt+"\n"+json.dumps(params,ensure_ascii=False),schema,check=check)
 
 
 def scorecard(d):

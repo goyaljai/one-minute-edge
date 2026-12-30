@@ -14,6 +14,8 @@ from artwork import acquire
 from jobs import (approve_stills, check_approval, check_render_approval, lock,
                   lookup, read, render_fingerprint, status, write)
 from timeline import NeedsRewrite, compile_movie
+from production import prepare_script
+from scene_edit import adjust
 from verify import check_previews, check_mp4
 
 
@@ -73,14 +75,35 @@ def accept_preflight(job, config):
         shutil.copyfile(folder/(role+".png"),job/(role+".png"))
     write(job/"previews.json",previews)
     check_previews(job)
+    if read(job/"approval.json").get("previewFirst"):
+        gallery=read(folder/"scenes.json")
+        if len(gallery)!=len(plan["scenes"]) or any(row["frame"] not in covered for row in gallery):
+            raise ValueError("A scene preview is missing")
+        write(job/"scene-check.json",dict(digest=render_fingerprint(job,config)))
+        status(job,"scene_review","Check the scene stills. You can adjust individual shots before the one render.")
+        return False
     status(job,"stills","Preview checks passed")
     approve_stills(job, config, render_fingerprint(job, config), reviewer="layout-check")
+    return True
 
 
 def process(job, config):
     try:
-        selection = check_approval(job, config)
         stage = read(job/"state.json")["stage"]
+        if stage in {"research_queued","researching","writing"}:
+            prepare_script(job,config)
+            return
+        selection = check_approval(job, config)
+        if stage=="scene_queued":
+            try:
+                adjust(job,config,run_renderer,accept_preflight)
+            except (ValueError,RuntimeError,OSError,subprocess.SubprocessError) as exc:
+                status(job,"scene_review","Scene unchanged. "+str(exc)[:320])
+            return
+        if stage=="approved_render":
+            digest=read(job/"scene-check.json")["digest"]
+            approve_stills(job,config,digest,reviewer="owner")
+            stage="render_queued"
         if stage in {"render_queued", "rendering", "checking", "reviewing"}:
             finish(job, config, selection, stage)
             return
@@ -93,17 +116,18 @@ def process(job, config):
             write(job / "direction.json", direction)
             write(job / "scenes.json", movie)
         status(job, "artwork", "Checking reusable artwork and reviewing new illustrations")
-        if any(s["layout"] in ("hero", "split") for s in read(job / "scenes.json")["scenes"]):
-            requests = read(job / "direction.json").get("illustrations")
-            if requests is None:
-                # The approved pilot predates illustration briefs in director responses.
-                requests = read(ROOT / "art/requests.json")
-            for slot, request in requests.items():
-                acquire(config, job, {**request, "slot":slot})
+        direction=read(job / "direction.json")
+        if "resources" in direction:
+            for spec in direction["resources"]:
+                acquire(config, job, {k:v for k,v in spec.items() if k!="kind"},kind=spec["kind"])
+            write(job/"placements.json",direction["placements"])
+        elif any(s["layout"] in ("hero", "split") for s in read(job / "scenes.json")["scenes"]):
+            if not (job/"assets").is_dir():
+                raise ValueError("The approved composition is missing its gallery. Request direction again.")
         status(job, "previewing", "Checking the layout at each visual change")
         run_renderer(job,config,"preflight")
-        accept_preflight(job,config)
-        finish(job,config,selection,"render_queued")
+        if accept_preflight(job,config):
+            finish(job,config,selection,"render_queued")
     except NeedsRewrite as error:
         status(job, "rewrite", str(error))
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, KeyError) as error:
@@ -123,8 +147,8 @@ def work(config, once=False):
                 except KeyError:
                     continue
                 state = read(job / "state.json")
-                if state["stage"] in {"queued", "directing", "previewing", "artwork",
-                                      "render_queued", "rendering", "checking", "reviewing"}:
+                if state["stage"] in {"research_queued","researching","writing","queued", "directing", "previewing", "artwork",
+                                      "scene_queued","approved_render","render_queued", "rendering", "checking", "reviewing"}:
                     pending.append((state["updated"], job))
             if pending:
                 process(min(pending)[1], config)

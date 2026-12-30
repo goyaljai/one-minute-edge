@@ -1,6 +1,7 @@
 import React from 'react';
 import {box,c,cap,ease,shadow,step,text} from './design.mjs';
 import {cases,measureCounts} from './metrics.mjs';
+import {movePhase} from './moves.mjs';
 
 const rust='#ad3825',teal='#036351';
 const paper='linear-gradient(128deg,#fffdf1,#f8e7c9)';
@@ -26,38 +27,6 @@ function DotGrid({data,sort,rare,selected,mark=0}) {
   </div>;
 }
 
-export function Payment({style,red=false,flip=0}) {
-  return <div style={{...box(0,0,615,381),borderRadius:48,overflow:'hidden',
-      background:red?'linear-gradient(128deg,#f48946,#b43120)':'linear-gradient(124deg,#59b39e,#146660 55%,#163234)',
-      boxShadow:'inset 0 4px #fff5,inset 0 -3px #0002,0 8px '+(red?'#6f2314':'#10463f')+','+shadow,
-      transform:'perspective(1100px) rotateY('+flip+'deg)',...style}}>
-    <svg width="615" height="381" viewBox="0 0 615 381">
-      {Array.from({length:19},(_,i)=><ellipse key={i} stroke="#fcdfb054" strokeWidth="2" fill="none"
-        cx="490" cy="10" rx={85+i*17} ry={168+i*11} transform="rotate(-25 490 10)"/>)}
-      <rect x="60" y="96" width="116" height="86" rx="18" fill="#ffd897" stroke="#926739" strokeWidth="3"/>
-      <path d="M61 125H176M61 153H176M94 96V182M142 96V182" stroke="#ac7736" strokeWidth="3"/>
-      <rect x="92" y="116" width="50" height="44" rx="9" stroke="#976827" strokeWidth="3" fill="#ffd279"/>
-      {Array.from({length:16},(_,i)=><circle key={i} cx={69+i*27+Math.floor(i/4)*20} cy="257" r="8" fill="#fff5cb"/>)}
-      <path d="M64 313H218M248 313H306" stroke="#ffefc2" strokeWidth="14" strokeLinecap="round"/>
-    </svg>
-  </div>;
-}
-
-export function LedgerHero({frame,scene}){
-  const t=step(scene,'reveal',frame,17),intro=ease(frame/24);
-  return <div data-box="teaser" style={{...box(119,698,841,710)}}>
-    {[-1,1].map((side,i)=><Payment key={side} style={{left:90+side*(37+26*t),top:57+120*i+48*t,
-      transform:'perspective(1200px) rotateX(17deg) rotateZ('+(side*(10+5*t))+'deg)'}}/>)}
-    <Payment red style={{left:93,top:97+64*t,transform:'perspective(1100px) rotateX(8deg) rotateZ('+(-7+10*t)+'deg) translateY('+((1-intro)*64)+'px)'}}/>
-    <div style={{...box(535,249,216,216),borderRadius:150,boxShadow:'0 10px #b6aa86,0 26px 16px #240d0870,inset 0 0 0 12px #fff3',
-      background:c.ivory,transform:'rotate(-9deg) scale('+(.88+.12*t)+')'}}>
-      <svg viewBox="0 0 210 210"><path d="M50 107L87 142L157 69" fill="none" stroke={teal}
-        strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={t}/>
-        <g opacity={t} fill={rust}><rect x="94" y="37" width="22" height="91" rx="11"/><circle cx="105" cy="161" r="14"/></g></svg>
-    </div>
-  </div>;
-}
-
 function Batch({diagram,d,go}) {
   return <div data-box="batch" style={{...box(76,435,928,581),...tile}}>
     <DotGrid data={d} sort={go('sort',36)} rare={go('rare')} mark={go('mark')}/>
@@ -71,15 +40,18 @@ function Batch({diagram,d,go}) {
   </div>;
 }
 
-function Scanner({diagram,d,go}) {
-  const scan=go('pass',36),miss=go('miss');
+function Scanner({diagram,d,go,scene,frame}) {
+  const scan=scene.move?.preset==='count_up'?movePhase(scene,frame):go('pass',36);
+  const miss=go('miss');
   return <div data-box="scanner" style={{...box(80,467,920,810)}}>
     <div style={{...box(0,0,920,162),borderRadius:38,background:'linear-gradient(#617775,#233f42 60%,#112628)',
         boxShadow:'inset 0 3px #9aa69e,0 8px #141c20,'+shadow}}>
       <div style={{...box(58,37,795,73),...text(48,c.mint),textAlign:'center'}}>
         {Math.round(scan*d.total)} / {d.total} · {d.alerts} alerts
       </div>
-      <div style={{...box(58,112,804,32),background:'#070e11',borderRadius:20}}/>
+      <div style={{...box(58,106,804,16),background:'#070e11',borderRadius:20,overflow:'hidden'}}>
+        <div style={{height:'100%',width:scan*100+'%',background:scan===1?c.mint:c.amber}}/>
+      </div>
     </div>
     <div style={{...box(123,132,670,610),background:paper,borderRadius:'0 0 16px 16px',boxShadow:shadow,
       clipPath:'inset(0 0 '+((1-scan)*100)+'% 0)'}}>
@@ -127,9 +99,9 @@ function Fractions({d,go,scene}) {
         ...opt(go('base',12)),padding:42}}>
         <div style={text(49,c.ink)}>{name}</div>
         <div style={{...text(39,c.ink),marginTop:25,...opt(go(name.toLowerCase(),14))}}>{d.tp} / {den} {what}</div>
-        <div style={{...box(497,68,401,98),...fmt(den?80:65,den?teal:rust),textAlign:'right',...opt(go(name.toLowerCase(),14))}}>{rate}</div>
+        <div style={{...box(497,68,401,98),...fmt(den?80:65,den?teal:rust),textAlign:'right',...opt(go(name.toLowerCase(),14))}}>{den&&go(name.toLowerCase(),14)<1?Math.round(100*d.tp/den*go(name.toLowerCase(),14))+'%':rate}</div>
         {den>0&&<div style={{...box(44,compare?247:203,839,24),borderRadius:15,background:'#dbc9ad',overflow:'hidden'}}>
-          <div style={{width:(den?100*d.tp/den*go('mark',15):0)+'%',height:'100%',background:teal}}/>
+          <div style={{width:(100*d.tp/den*go(name.toLowerCase(),14))+'%',height:'100%',background:teal}}/>
         </div>}
         {compare&&<div style={{...box(44,281,839,50),...text(29,c.ink)}}>{name==='Recall'?'Caught / actual':'Correct / flagged'}</div>}
       </div>)}
@@ -157,10 +129,10 @@ function Triage({d,diagram,go}) {
   </div>;
 }
 
-function Verdict({d,trial,go}) {
+function Verdict({d,trial,diagram,go}) {
   return <div data-box="verdict" style={{...box(69,443,942,594),borderRadius:39,
     background:'linear-gradient(110deg,#2b4846,#152326)',boxShadow:'inset 0 4px #56817b,0 8px #122223,'+shadow}}>
-    <div style={{...box(46,43,850,70),...cap(27,c.paper)}}>Same {d.total} · missed positives</div>
+    <div style={{...box(46,43,850,70),...cap(27,c.paper)}}>Same {d.total} {diagram.item} · {diagram.positive} missed</div>
     {[d,trial].map((row,i)=><div key={i} style={{...box(45,132+i*206,845,185),...opt(go(i?'after':'before'))}}>
       <div style={{...text(42,c.ivory)}}>Detector {i?'B':'A'}</div>
       <div style={{...box(0,75,660,67),background:'#0e1f20',borderRadius:14,overflow:'hidden'}}>
@@ -178,5 +150,5 @@ export function Classifier({scene,frame}) {
   const trial=measureCounts(diagram.trial),base=measureCounts(diagram.baseline);
   const d=['triage','ratios'].includes(layout)?trial:base;
   const Panel=panels[layout];
-  return <Panel d={d} trial={trial} diagram={diagram} scene={scene} go={(id,span)=>step(scene,id,frame,span)}/>;
+  return <Panel d={d} trial={trial} diagram={diagram} scene={scene} frame={frame} go={(id,span)=>step(scene,id,frame,span)}/>;
 }

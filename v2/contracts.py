@@ -4,6 +4,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 CATALOG = json.loads((Path(__file__).parent / "motion/catalog.json").read_text())
+PRESETS = json.loads((Path(__file__).parent / "motion/moves.json").read_text())
 
 FPS = 30
 MAX_FRAMES = 75 * FPS
@@ -58,6 +59,9 @@ ACTOR = obj(id=one("bit", "engineer", "student"), position=one("left", "right"),
             emotion=one("calm","smug","shocked","angry","sad"))
 ACTION = one(*sorted({a for item in CATALOG.values() for a in item["sequence"]}))
 SHORT = {"type": "string", "maxLength": 38}
+MOVE_BRIEF = obj(preset=one(*PRESETS),target=one("gesture","thread","source","destination","reading","subject","evidence"),
+                 reason=text(220),cue=text(96),label={"type":"string","maxLength":22})
+MOVE=obj(**MOVE_BRIEF["properties"],start=integer(),duration=integer(1),returnFrames=integer(),zoom=bounded(1,1.8))
 SHOT = dict(copy=obj(label=SHORT, result=SHORT, detail=SHORT),
             preview={"anyOf": [one("hook","diagnosis","result"), {"type": "null"}]},
             layout=one(*CATALOG),
@@ -74,21 +78,30 @@ CLASSIFIER = obj(kind=one("classifier"),positive=text(12),negative=text(12),item
 DECODER = obj(kind=one("decoder"),prefixes=array(text(10),2,2),token=text(10),
               continuations=array(array(text(11),2,2),2,2),weights=array(array(integer(0,100),3,3),2,2),
               illustrative={"const":True,"type":"boolean"})
-DIAGRAM = {"anyOf":[MEASUREMENT,TRACE,CLASSIFIER,DECODER]}
+SLOT = {"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"}
+ART_BRIEF = obj(slot=SLOT, subject=text(160),style=text(180),tags=array(text(32),2,8))
+TABLEAU = obj(source=SLOT,target=SLOT,sourceLabel=text(16),targetLabel=text(16),
+              verb=text(18),change=one("transfer","reject","inspect","recover","contrast","overload"),
+              outcome=text(26))
+STORY = obj(kind=one("story"),props=array(ART_BRIEF,2,6),steps=array(TABLEAU,4,9),
+            illustrative={"const":True,"type":"boolean"})
+DIAGRAM = {"anyOf":[MEASUREMENT,TRACE,CLASSIFIER,DECODER,STORY]}
 ILLUSTRATION = obj(subject=text(), style=text(), tags=array(text(40),2,12))
-ILLUSTRATIONS = obj(feed=ILLUSTRATION, next=ILLUSTRATION)
-SHOTS = array(obj(id=text(32), **SHOT, events=array(obj(
-    at=bounded(0,.99), action=ACTION), 1, 12)), 4)
-DIRECTION = obj(shots=SHOTS, illustrations=ILLUSTRATIONS)
+def movable(fields):
+    return {"anyOf":[obj(**fields),obj(**fields,move=MOVE)]}
+
+
+SHOTS = array(movable(dict(id=text(32), **SHOT, events=array(obj(
+    at=bounded(0,.99), action=ACTION), 1, 12))), 4)
 WRITING = obj(topicId=integer(1, 2147483647), language=LANGUAGE, format=FORMAT, rationale=text(),
              hooks=array(text(64), 3, 3), description=text(), claims=array(SOURCE, 1),
              diagram=DIAGRAM, beats=array(BEAT, 4))
 SCRIPT = obj(**WRITING["properties"], shots=SHOTS)
 CAPTION = obj(words=array(text(42), 1, 4), highlight=integer(0, 3),
               start=integer(), duration=integer(1))
-SCENE = obj(**LINE, **SHOT, format=FORMAT, start=integer(), duration=integer(1),
+SCENE = movable(dict(**LINE, **SHOT, format=FORMAT, start=integer(), duration=integer(1),
             captions=array(CAPTION, 1), events=array(obj(offset=integer(), action=ACTION), 1, 12),
-            diagram=DIAGRAM)
+            diagram=DIAGRAM))
 MOVIE = obj(version={"type": "integer", "const": 1}, language=LANGUAGE, topic=text(),
             fps=integer(FPS, FPS), frames=integer(1), scenes=array(SCENE, 4),
             appName={"type": "string", "maxLength": 36}, draft={"type": "boolean", "const": True})

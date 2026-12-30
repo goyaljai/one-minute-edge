@@ -49,3 +49,31 @@ progress{width:min(100%,520px);height:14px;accent-color:#ffbd59}
 .branding .plain{margin-top:16px;padding:10px 0;color:#ffcb79}
 .branding [role=alert]{color:#ffa793}.branding [role=status]{color:#78e6be}
 @media(max-width:700px){.branding{grid-template-columns:minmax(0,1fr);gap:12px}.logo-card{min-height:0;padding:22px}.logo-card img{height:86px}header{flex-wrap:wrap;padding-inline:16px}.branding button{width:100%}}
+
+main{overflow-wrap:anywhere}
+.workbench{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(26px,6vw,96px);align-items:start}
+.workbench aside{padding:0 0 12px;border-top:1px solid #51483c}
+.workbench small,.hint,small{font-size:.89rem;color:#beb4a8}
+.count{color:#edb961;margin-left:.3rem;font-weight:500}
+.job-row{display:block;padding:18px 0;border-bottom:1px solid #423d36;line-height:1.32}
+.job-row small{display:block;margin-top:.55rem}
+.compose label{display:block;font-weight:600;margin:13px 0;color:#ebe3d9}
+.compose input:is([type=text],[type=search]),.compose select,.compose textarea{display:block;background:#222325;color:#fff7e8;border:1px solid #60574e;margin-top:6px;width:100%;min-width:0;font:400 1rem/1.5 system-ui,sans-serif;padding:12px 14px;border-radius:10px}
+input[type=checkbox]{accent-color:#ffbd59}
+.compose textarea{resize:vertical}
+.compose .choice label{margin:0 0 8px}
+.compose .source{font-size:.92rem;font-weight:400}
+.compose article input[type=text],.compose article textarea,.compose article select{background:#191a1c}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}
+.secondary{border:1px solid #806846;color:#ffce7c;background:#33291d}
+.guide{max-height:320px;overflow-y:auto;padding-right:10px}
+.guide p{margin:5px 0}
+.frame-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,2vw,22px)}
+.frame-row small{display:block;color:#ffcf88;font-variant-numeric:tabular-nums}
+.frame-row strong{font-size:clamp(.83rem,2vw,1.15rem)}
+.frame-row img{aspect-ratio:9/16;margin-bottom:5px}
+.workbench form+form{margin-top:20px}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #ffbf5d;outline-offset:3px}
+@media(max-width:790px){.workbench{grid-template-columns:minmax(0,1fr)}.actions button{flex:auto}}
+@media(max-width:500px){.pair{grid-template-columns:minmax(0,1fr);gap:0}main{padding:0 18px 60px}.actions button{width:100%}.workbench h1{margin-bottom:18px}header,nav{font-size:14px;gap:10px}.playback>div{min-width:0}}

@@ -1,0 +1,12 @@
+{
+  "focus_zoom": {"duration":21,"returnFrames":18,"zoom":1.8},
+  "map_dive":   {"duration":30,"returnFrames":0,"zoom":1.65},
+  "morph":      {"duration":24,"returnFrames":0,"zoom":1},
+  "wipe":       {"duration":12,"returnFrames":0,"zoom":1},
+  "crossfade":  {"duration":9,"returnFrames":0,"zoom":1},
+  "push_in":    {"duration":69,"returnFrames":0,"zoom":1.25},
+  "count_up":   {"duration":54,"returnFrames":0,"zoom":1},
+  "stamp":      {"duration":10,"returnFrames":0,"zoom":1},
+  "build":      {"duration":14,"returnFrames":0,"zoom":1},
+  "overlay":    {"duration":21,"returnFrames":0,"zoom":1}
+}

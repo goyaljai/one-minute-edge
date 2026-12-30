@@ -41,7 +41,8 @@ def private_root(env):
         if other.is_relative_to(root) or root.is_relative_to(other):
             raise ValueError("STUDIO_V2_DATA overlaps v1 storage")
     if root != raw or any((root / child).is_symlink() for child in (
-            "jobs", "worker.lock", "tmp", "library", "library.lock", "asset-versions.json")):
+            "jobs", "worker.lock", "tmp", "library", "library.lock", "asset-versions.json",
+            "requests.lock","requests.json","logo.png","logo.lock")):
         raise ValueError("Use a canonical, non-symlinked v2 data directory")
     return root
 

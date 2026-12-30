@@ -2,6 +2,43 @@
 
 Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a07c2d15f1a9a`. Every file lives under v2. The server, worker, dependencies, cache, private config, cookie, port and jobs are independent. Never read production runs or import v1 modules. No operations on the existing service. Use one low priority worker. Full VPS renders are limited to the Phase 1 Android pilot and one each for the two Phase 2 pilots. Android improvements use stills only.
 
+## Output for phones
+
+All videos, including previews, use portrait 9:16, 1080 × 1920 at 30 fps for Reels and Shorts. No landscape or square export mode. Compose for the phone from the start and keep essential type between y=200 and y=1600. Use the same portrait player on phones and laptops. Reject incompatible dimensions at export.
+
+## Current checkpoint · Motion approval
+
+Phase 1 is accepted as a pilot. Phase 2 is in review. The two authorized films have been encoded once each. The Android changes remain stills and a 12-second silent motion study only. Stop for owner approval of the motion study before a full Android render or advancement to the next phase. The owner delegated review of the two Phase 2 scripts. Normal scripts require owner approval.
+
+Only the read-only v2 preview may be updated, to add the study and nine images. Leave owner login, queue and full rendering off the preview host. The eventual production app will be v2 alone. Keep v1 and its link intact until a separate cutover with backup, rollback, URL decision and explicit authorization. No Studio v1 imports, data paths, voice generation, legacy job conversion or recut loops in v2.
+
+### Motion direction addendum
+
+Study only movement and timing in the supplied 41.33 s, 30 fps reference. The private working samples use FFmpeg at 1 fps, plus 5 fps windows. At roughly 5–6 s one continuous subject changes representation. Near 10.4–12.2 s the moving counter is coupled to the distance covered. The later detail label follows the camera landing. Do not incorporate its footage, artwork, palette, text or layout.
+
+- Carry one primary object across beats. A camera move needs a named target, purpose and exact quote from the approved line. Use the scene clock. Keep the title, lower caption rail and presenter outside camera transforms. No adjacent focus zooms. Inspect visible changes at least every 90 frames. Change perspective at the line boundary and let the result read.
+- Configure presets in `motion/moves.json` in frames at 30 fps and select a move in each new directed scene. The focus zoom takes up to 1.8× over 21 frames, holds and returns over 18. Diagram dive takes 30 frames and reveals the label after landing. Morph unfolds over 24. Wipe takes 12 and crossfade takes 9. A slow reveal push reaches 1.25×. A synchronized count and gauge run 45–60 frames. Stamp dims the surface. Build follows phrase cues. Overlay brings the comparison into place.
+- Keep scalable art in SVG. Verify zoom targets stay inside the viewport, on-screen type remains the same size and essential content remains in the safe zone. The actor should react to the reveal. A silent film uses the reading schedule for word highlighting. It has no measured speech onsets.
+- Deliver the 360-frame Android motion excerpt, exactly 12 s, and before, peak and after stills for focus zoom, morph and count-up. Check the exported frames and mobile playback. The excerpt ends at the timing demonstration and has no sales ending. Complete shorts still end with the five-second invitation.
+- This checkpoint is mandatory. Do not spend a full render on the new direction until the owner approves it.
+
+### Progress by phase
+
+| Phase | Verified | Open |
+| --- | --- | --- |
+| 1 · Foundation | Owner viewed Android. Isolated queue, silent export, private preview, automatic artwork checks and three stills | Original film remains a draft |
+| 2 · Visuals | Two single exports, decoded and reviewed. Dynamic prop and environment trials. Presenter entrance measurements corrected. Motion study and nine decoded frames available in private preview | Creative scores below threshold. Awaiting owner review of the motion test |
+| 3 · Authoring | Local prototypes for research, script editing, saved jobs, logo upload, scene feedback, bundles | End-to-end phone and desktop owner review and permission to expose editing |
+| 4 · Quality | Ten lightweight contract checks, per-frame measurements, independent critique of each pilot, owner scoring form | Full suite authorization, human evaluation, uploaded logo, production release decision |
+
+### Motion review evidence · 2026-12-30
+
+- [Study contact sheet](review/motion-study.jpg) and private preview at `/v2/motion/`. Share the signed link with the owner only. The same preview still serves the original movie. No new full Android render.
+- The excerpt passed 360 timeline and rendered layout checks. Decoded all 360 frames and compared nine samples against the original stills. No blank frames, longest low-change sequence 14 frames. H.264, 12.000 s, silent, portrait, 30 fps, BT.709 and yuv420p. Inspect the brief dark bezel halfway through the morph at 3.8 s. The 120 Hz example has an 8.3 ms refresh interval with 3.7 ms of the illustrative 12 ms task still to run.
+- The private site passed automated Chromium checks at 390 and 1366 CSS pixels for sign-in, original and study playback, seek, download, nine full-size stills, artwork and logout. Device sizes were emulated. Owner controls remain local. The proof does not establish performance in installed social apps.
+- Build passed. 38 Python and 13 Node tests passed. The ten brief tests use simulated agent replies and do not constitute ten film reviews. The frozen pilot still compiles to its original 1,625 frames. A separate dynamic art exercise passed 42 layout samples. V1 baseline and recheck both passed 189 Python and 124 Node tests. [Complete base diff path list](review/changed-files.txt).
+- [Classification](review/classification.jpg) scored 3/5 on fun and sleekness. [Next-token prediction](review/language-model.jpg) scored 3/5 on fun and muted clarity. Both remain drafts. The independent assessments apply to the original exports. Subsequent changes to motion and acting have not been validated by new full renders.
+
 ## Current decisions
 
 - Roman Hinglish first. Silent vertical H.264 at 1080 × 1920, 30 fps, yuv420p and BT.709. Use a 2.3 words/s default, never above 2.5. Rewrite excess content before rendering. Hard limit 75 seconds including the final 150 frames.
@@ -29,7 +66,7 @@ Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a
 
 The Phase 1 job is under `runtime/jobs/34a4b5e5187687065089ce5efae1820d` in the private worktree. It uses the saved writing and a live director response. Preview roles are selected by motion cues. The owner approved frame 15 for the hook, frame 831 for the miss and frame 1215 for the retest. All three matched byte for byte after the motion checks. A single 1625-frame render at 30 fps was authorized along with a private, read-only preview under /v2. New render jobs and editing remain locked on that link.
 
-Self-review caught a mirrored duplicate in the opening phone feed. New director responses describe two separate illustration subjects. Each passes the artwork pipeline independently. The existing pilot uses the equivalent two briefs in `art/requests.json`. The saved plan and the pinned artwork must survive library changes. The service examples and rollback are in [deploy/README.md](deploy/README.md).
+Self-review caught a mirrored duplicate in the opening phone feed. New director responses describe two separate illustration subjects. Each passes the artwork pipeline independently. The existing pilot uses the equivalent two briefs in `fixtures/gallery.json`. The saved plan and the pinned artwork must survive library changes. The service examples and rollback are in [deploy/README.md](deploy/README.md).
 
 ### Stills checkpoint, 2026-12-30
 
@@ -55,7 +92,7 @@ The authorized render produced one silent 54.167-second draft. Its private page 
 | Portal | Pass. Chromium at 390 and 1366 px played the pilot, sought to the end, opened artwork and signed out. All five downloaded files matched the originals byte for byte. No physical handset was used. |
 | Encoding and timing | Pass. 1,625 frames at 30 fps, H.264 1080 × 1920, yuv420p, BT.709, no audio. The last 150 frames show the draft invitation. Nine recording lines and 41 caption groups share the scene clock. |
 | Frame checks | Pass for measured regions. No blank frames. Longest low-change interval 46 frames. The pixel threshold alone cannot confirm editorial pacing. |
-| Artwork and delivery | Both reviewed assets are versioned. The app icon and screenshots are still missing. Keep the placeholder and draft status. |
+| Artwork and delivery | Both reviewed assets are versioned. The app logo is still missing. Keep the placeholder and draft status. |
 | Independent film critic | Below threshold. Accuracy and muted clarity scored 3/5. Hook, curiosity, fun, sleekness and CTA scored 4/5. Human review remains open. |
 
 In the phone comparison the feeds catch up before the question ends. Hold the visible difference through the question. The illustrative retest needs expected and actual presentation markers before an on-time verdict. A 5 ms UI task alone cannot prove this. Identify 3.7 ms as remaining parse work and make the repeated recording explicit. These are review findings on the existing draft. Do not queue a replacement automatically.

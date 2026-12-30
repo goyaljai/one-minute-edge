@@ -33,7 +33,10 @@ try{
     await check();
     const saved=await upload('Save default logo','#ec6540');
     await link('Back to Studio');
-    await button('Review pilot script');
+    await page.fill('[name=title]','A queue under pressure');
+    await page.fill('[name=brief]','Compare slow and healthy consumers.');
+    await button('Save draft');
+    await check();
     const draft=page.url();
     await link('Change this video');
     const different=await upload('Use for this video','#17736f');

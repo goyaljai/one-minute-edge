@@ -1,3 +1,4 @@
+from fixtures import create, pilot
 import copy
 import json
 import re
@@ -9,9 +10,10 @@ from unittest.mock import patch
 from app import create_app
 from artwork import acquire, change_asset, render_previews, sanitize
 from config import ROOT, Settings
-from contracts import DIRECTION, MOVIE, WRITING, validate
+from storyboard import note_schema
+from contracts import MOVIE, WRITING, validate
 from director import direct
-from jobs import (approve, check_approval, check_render_approval, create, lock, pilot, read,
+from jobs import (approve, check_approval, check_render_approval, lock, read,
                   render_fingerprint, status, write)
 from timeline import NeedsRewrite, caption_groups, compile_movie, validate_brief
 from worker import work
@@ -78,19 +80,27 @@ class Isolated(Workspace, unittest.TestCase):
     def test_live_direction_contract_includes_distinct_art_briefs(self):
         job=create(self.settings)
         brief,script=pilot()
-        proposal=read(ROOT/"fixtures/sample-direction.json")
-        proposal["illustrations"]={slot: {k:v for k,v in req.items() if k!="slot"}
-                                   for slot,req in read(ROOT/"art/requests.json").items()}
+        shots=read(ROOT/"fixtures/sample-direction.json")["shots"]
+        instructions=[dict(id=s["id"],layout=s["layout"],camera=s["camera"],transition=s["transition"],
+            set=s["set"],title=s["title"] if 0<len(s["title"])<=24 else "Trace detail",result="Result",detail="Detail",
+            gesture="point",expression="calm",position="left") for s in shots]
+        for note,beat in zip(instructions,script["beats"],strict=True):
+            note["move"]=dict(preset="build",target="subject",reason="Introduce each part",cue=beat["line"].split()[0],label="")
+        gallery=list(read(ROOT/"fixtures/gallery.json").values())
+        for item in gallery:
+            item["style"]=item["style"][:175]
+        proposal=dict(instructions=instructions,gallery=gallery,scenery=dict(subject="Workshop",
+            style="Matte",tags=["table","shadow"]))
         def structured_response(config,role,prompt,schema,check):
             self.assertEqual(role,"director")
             self.assertIn(script["hooks"][0],prompt)
             return check(validate(schema,proposal))
         with patch("director.ask",structured_response):
             direction,movie=direct(job,brief,script,0,self.settings)
-            self.assertEqual(set(direction["illustrations"]),{"feed","next"})
+            self.assertEqual(set(direction["placements"]["gallery"]),{"feed","next"})
             self.assertEqual(movie["scenes"][0]["line"],script["hooks"][0])
-            proposal["illustrations"]["next"]=proposal["illustrations"]["feed"]
-            with self.assertRaisesRegex(ValueError,"distinct subjects"):
+            proposal["gallery"][1]=proposal["gallery"][0]
+            with self.assertRaisesRegex(ValueError,"visually different"):
                 direct(job,brief,script,0,self.settings)
 
     def test_approval_is_bound_to_stills_and_rendered_once(self):
@@ -135,14 +145,18 @@ class Isolated(Workspace, unittest.TestCase):
         self.login()
         self.assertEqual(self.client.get("/library",base_url=self.base).status_code,404)
         self.assertEqual(self.client.post("/v2/jobs",base_url=self.base).status_code,403)
-        response=self.client.post("/v2/jobs",base_url=self.base,data={"csrf":self.csrf})
-        url=response.headers["Location"]
+        response=self.client.post("/v2/jobs",base_url=self.base,data={"csrf":self.csrf,"title":"Show a retry","nonce":"b"*32})
+        self.assertIn("Show a retry",self.client.get(response.headers["Location"],base_url=self.base).text)
+        folder=create(self.settings)
+        url="/v2/jobs/"+folder.name
         self.assertTrue(url.startswith("/v2/jobs/"))
         html=self.client.get(url,base_url=self.base).text
         self.assertEqual(html.count('name="hook"'),3)
-        self.assertTrue(all(path.startswith("/v2/") for path in re.findall('(?:href|action|src)="([^"]+)"',html)))
+        citations={c["url"] for c in read(folder/"writing.json")["claims"]}
+        self.assertTrue(all(path.startswith("/v2/") or path in citations for path in re.findall('(?:href|action|src)="([^"]+)"',html)))
         self.assertEqual(self.client.post(url+"/approve",base_url=self.base,
-                                         data={"csrf":self.csrf,"hook":0}).status_code,303)
+                                         data={"csrf":self.csrf,"hook":0}).status_code,409)
+        approve(folder,0,self.settings)
         self.assertEqual(self.client.get(url.replace("v2/","v2/api/"),base_url=self.base).json["stage"],"queued")
 
 
@@ -173,7 +187,7 @@ class Contracts(unittest.TestCase):
                 for prop in schema["properties"].values(): verify(prop)
             if "items" in schema: verify(schema["items"])
             for variant in schema.get("anyOf",[]):verify(variant)
-        for schema in [WRITING,DIRECTION,MOVIE]: verify(schema)
+        for schema in [WRITING,MOVIE,*[note_schema(k) for k in ("trace","decoder","classifier","story")]]: verify(schema)
 
     def test_one_clock(self):
         for i in range(3):
@@ -211,7 +225,8 @@ class Contracts(unittest.TestCase):
         check_streams(meta,movie)
         for change in [{"pix_fmt":"yuv444p"},{"color_space":"unknown"},{"duration":"75.0001"},
                        {"color_transfer":None},{"color_primaries":"bt2020"},{"nb_read_frames":"100"},
-                       {"r_frame_rate":"30000/1001"},{"height":1280}]:
+                       {"r_frame_rate":"30000/1001"},{"height":1280},
+                       {"width":1920,"height":1080},{"width":1080,"height":1080}]:
             with self.assertRaises(ValueError):
                 check_streams(dict(meta,streams=[dict(stream,**change)]),movie)
         with self.assertRaises(ValueError):
@@ -228,7 +243,7 @@ def drawing():
 class Library(Workspace, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        self.request=read(ROOT/"art/requests.json")["feed"]
+        self.request=read(ROOT/"fixtures/gallery.json")["feed"]
         self.job=create(self.settings)
 
     def test_reject_unsafe_svg_mismatches_and_overflow(self):

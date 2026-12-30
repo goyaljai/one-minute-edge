@@ -1,8 +1,11 @@
 """The private Studio v2 portal. All routes and cookies live under /v2."""
+from contextlib import nullcontext
 from datetime import timedelta
 import hmac
 import re
 import secrets
+from tempfile import SpooledTemporaryFile
+from zipfile import ZipFile
 
 from flask import (Blueprint, Flask, abort, jsonify, redirect, render_template,
                    request, send_file, session, url_for)
@@ -11,7 +14,11 @@ from itsdangerous import URLSafeTimedSerializer, BadData
 from artwork import change_asset
 from branding import MAX_BYTES, current_logo, logo_id, logo_path, normalize_logo, save_logo
 from config import Settings
-from jobs import approve, approve_stills, create, lock, lookup, pilot, read, render_fingerprint
+from jobs import approve_stills, lock, lookup, read, render_fingerprint
+from editor import edit_script, jobs_for_owner, rating, revise, scene_request, submit, version
+from timeline import schedule
+from critic import DIMENSIONS
+from companions import timestamp
 
 MATERIAL = {"recording_script.md":"Recording guide","captions.srt":"Captions",
             "sources.json":"Sources","post.txt":"Post copy"}
@@ -32,6 +39,7 @@ def create_app(config=None):
                       PERMANENT_SESSION_LIFETIME=timedelta(days=7), SESSION_REFRESH_EACH_REQUEST=False,
                       MAX_CONTENT_LENGTH=16384)
     app.jinja_env.globals["private_preview"]=bool(config.preview)
+    app.jinja_env.globals["clock"]=timestamp
     web = Blueprint("studio",__name__,url_prefix="/v2",static_folder="static")
 
     @app.after_request
@@ -45,6 +53,8 @@ def create_app(config=None):
     def authorize():
         if request.endpoint in {"studio.static","studio.health"}:
             return
+        if request.endpoint=="studio.accept" and not config.preview and session.get("authenticated"):
+            request.max_content_length=65536
         if request.endpoint=="studio.brand" and not config.preview and session.get("authenticated"):
             request.max_content_length=MAX_BYTES+16384
             request.max_form_parts=4
@@ -52,13 +62,14 @@ def create_app(config=None):
             token=session.get("csrf")
             if not token or not hmac.compare_digest(request.form.get("csrf","").encode(), token.encode()):
                 abort(403)
-        if request.endpoint not in {"studio.home","studio.login"} and not session.get("authenticated"):
+        if request.endpoint not in {"studio.home","studio.login","studio.motion_review"} and not session.get("authenticated"):
             abort(401)
         if config.preview:
             if request.method not in {"GET","HEAD"} and request.endpoint not in {"studio.login","studio.logout"}:
                 abort(403)
             if request.endpoint not in {"studio.home","studio.login","studio.logout","studio.library",
-                    "studio.thumbnail","studio.job_page","studio.video","studio.material","studio.still","studio.job_state"}:
+                    "studio.thumbnail","studio.job_page","studio.video","studio.material","studio.still","studio.job_state",
+                    "studio.motion_review","studio.motion_file"}:
                 abort(404)
 
     @web.get("/health")
@@ -72,11 +83,8 @@ def create_app(config=None):
             return render_template("studio.html",page="login")
         if config.preview:
             return redirect(url_for("studio.job_page",ident=config.preview),303)
-        brief,writing=pilot()
-        recent=[read(p/"state.json") for p in (config.data/"jobs").iterdir()
-                if not p.is_symlink() and (p/"state.json").is_file()]
-        return render_template("studio.html",page="home",brief=brief,writing=writing,
-                               recent=sorted(recent,key=lambda job:-job["updated"]))
+        return render_template("studio.html",page="owner",params={},nonce=secrets.token_hex(16),
+                               recent=jobs_for_owner(config))
 
     @web.post("/session")
     def login():
@@ -90,10 +98,11 @@ def create_app(config=None):
                 return render_template("studio.html",page="login",expired=True),401
         if not approved:
             abort(401)
+        motion=config.preview and session.get("openStudy")
         session.clear()
         session.update(authenticated=True,csrf=secrets.token_hex(24))
         session.permanent=True
-        return redirect(url_for("studio.home"),303)
+        return redirect(url_for("studio.motion_review" if motion else "studio.home"),303)
 
     @web.post("/logout")
     def logout():
@@ -101,9 +110,16 @@ def create_app(config=None):
         return redirect(url_for("studio.home"),303)
 
     @web.post("/jobs")
-    def new_job():
-        job=create(config)
+    @web.post("/jobs/<ident>/brief")
+    def new_job(ident=None):
+        try:
+            job=submit(config,request.form,job_path(ident) if ident else None)
+        except ValueError as exc:
+            return problem(exc,ident)
         return redirect(url_for("studio.job_page",ident=job.name),303)
+
+    def problem(error,ident=None):
+        return render_template("studio.html",page="problem",message=str(error),ident=ident),409
 
     def job_path(ident):
         if config.preview and ident!=config.preview:
@@ -112,6 +128,33 @@ def create_app(config=None):
             return lookup(config,ident)
         except KeyError:
             abort(404)
+
+    def motion_dir():
+        if not config.preview:
+            abort(404)
+        directory=job_path(config.preview)/"motion"
+        if directory.resolve()!=directory or not (directory/"proof.json").is_file():
+            abort(404)
+        return directory
+
+    @web.get("/motion/")
+    def motion_review():
+        directory=motion_dir()
+        if not session.get("authenticated"):
+            session.setdefault("csrf",secrets.token_hex(24))
+            session["openStudy"]=True
+            return render_template("studio.html",page="login")
+        return render_template("studio.html",page="motion",proof=read(directory/"proof.json"))
+
+    @web.get("/motion/<filename>")
+    def motion_file(filename):
+        directory=motion_dir()
+        if not re.fullmatch(r"motion\.mp4|still-[1-9]\.png",filename):
+            abort(404)
+        path=directory/filename
+        if path.resolve()!=path or not path.is_file():
+            abort(404)
+        return send_file(path,as_attachment=request.args.get("download")=="1",conditional=True)
 
     @web.route("/brand",defaults={"ident":None},methods=["GET","POST"])
     @web.route("/jobs/<ident>/brand",methods=["GET","POST"])
@@ -122,7 +165,7 @@ def create_app(config=None):
                                    logo=logo_id(folder),default=logo_id(config.data),
                                    app_name=config.app["name"],error=error), 422 if error else 200
         with lock(folder/("state.lock" if ident else "logo.lock")):
-            if ident and read(folder/"state.json")["stage"]!="script":
+            if ident and read(folder/"state.json")["stage"] not in {"brief","script"}:
                 abort(409,description="Only unapproved scripts can change their logo.")
             if request.method=="GET":
                 return page()
@@ -158,9 +201,21 @@ def create_app(config=None):
     def job_page(ident):
         job=job_path(ident)
         state=read(job/"state.json")
-        selected=read(job/"approval.json")["hook"] if (job/"approval.json").exists() else 0
-        return render_template("studio.html",page="job",state=state,writing=read(job/"writing.json"),
-                               brief=read(job/"brief.json"),selected=selected,
+        def field(name,default=None):
+            path=job/(name+'.json')
+            return read(path) if path.is_file() else default
+        params=field("request",{})
+        selected=field("approval",field("selection",{"hook":0}))["hook"]
+        writing=field("writing",{})
+        scenes=field("scenes",{}).get("scenes",[])
+        duration=None
+        if state["stage"]=="script":
+            duration=sum(n for _,n in schedule(writing,selected,config.wps))
+        return render_template("studio.html",page="job",state=state,writing=writing,
+                               brief=field("brief",params),params=params,selected=selected,scenes=scenes,
+                               duration=duration,dimensions=DIMENSIONS,rating=field("rating",{}),
+                               has_motion=config.preview and (job/"motion/proof.json").is_file(),
+                               edit_version=None if config.preview else version(job),
                                previews=read(job/"previews.json") if (job/"previews.json").is_file() else [],
                                version=render_fingerprint(job,config) if state["stage"]=="stills" and not config.preview else None,
                                assessment=read(job/"review.json")["assessment"] if (job/"review.json").is_file() else None,
@@ -172,10 +227,47 @@ def create_app(config=None):
     @web.post("/jobs/<ident>/approve")
     def accept(ident):
         try:
-            approve(job_path(ident),int(request.form.get("hook","")),config)
+            edit_script(job_path(ident),request.form,config)
         except ValueError as exc:
-            abort(409,description=str(exc))
+            return problem(exc,ident)
         return redirect(url_for("studio.job_page",ident=ident),303)
+
+    @web.post("/jobs/<ident>/revise")
+    def revise_job(ident):
+        job=revise(config,job_path(ident))
+        return redirect(url_for("studio.job_page",ident=job.name),303)
+
+    @web.post("/jobs/<ident>/rating")
+    def score(ident):
+        try:
+            rating(job_path(ident),request.form,config)
+        except ValueError as exc:
+            return problem(exc,ident)
+        return redirect(url_for("studio.job_page",ident=ident),303)
+
+    @web.post("/jobs/<ident>/scenes")
+    def change_scene(ident):
+        try:
+            scene_request(job_path(ident),request.form)
+        except ValueError as exc:
+            return problem(exc,ident)
+        return redirect(url_for("studio.job_page",ident=ident),303)
+
+    @web.get("/jobs/<ident>/scenes/<int:index>.png")
+    def scene_image(ident,index):
+        job=job_path(ident)
+        if read(job/"state.json")["stage"]!="scene_review":
+            abort(404)
+        entries=read(job/"preflight/scenes.json")
+        if index>=len(entries):
+            abort(404)
+        name=entries[index]["file"]
+        if not re.fullmatch(r"(hook|diagnosis|result|[0-9]+)\.png",name):
+            abort(404)
+        path=job/"preflight"/name
+        if path.resolve()!=path or not path.is_file():
+            abort(404)
+        return send_file(path)
 
     @web.get("/api/jobs/<ident>")
     def job_state(ident):
@@ -196,7 +288,7 @@ def create_app(config=None):
     @web.get("/jobs/<ident>/video.mp4")
     def video(ident):
         job=job_path(ident)
-        if read(job/"state.json")["stage"] not in {"draft","review"}:
+        if read(job/"state.json")["stage"] not in {"draft","review","ready"}:
             abort(404)
         target=job/"video.mp4"
         if not target.is_file() or target.resolve()!=target:
@@ -214,13 +306,33 @@ def create_app(config=None):
     @web.get("/jobs/<ident>/material/<name>")
     def material(ident,name):
         job=job_path(ident)
-        if (name not in MATERIAL or read(job/"state.json")["stage"] not in {"draft","review"} or
+        if (name not in MATERIAL or read(job/"state.json")["stage"] not in {"draft","review","ready"} or
             not (job/"verification.json").is_file()):
             abort(404)
         target=job/name
         if not target.is_file() or target.resolve()!=target:
             abort(404)
         return send_file(target,as_attachment=True,download_name=name)
+
+    @web.get("/jobs/<ident>/all.zip")
+    def download_all(ident):
+        job=job_path(ident)
+        files=[job/n for n in ("video.mp4",*MATERIAL)]
+        if (read(job/"state.json")["stage"] not in {"draft","ready","review"}
+                or not (job/"verification.json").is_file()
+                or any(not f.is_file() or f.resolve()!=f for f in files)):
+            abort(404)
+        output=SpooledTemporaryFile(max_size=1024**2,dir=config.data/"tmp")
+        try:
+            with ZipFile(output,"w") as bundle:
+                for file in files:
+                    bundle.write(file,file.name)
+            output.seek(0)
+            return send_file(output,mimetype="application/zip",as_attachment=True,
+                             download_name="studio-"+ident[:8]+".zip")
+        except Exception:
+            output.close()
+            raise
 
     def entry(ident):
         folder=config.data/"library"/ident
@@ -231,9 +343,12 @@ def create_app(config=None):
 
     @web.get("/library")
     def library():
-        assets=[read(p/"asset.json") for p in (config.data/"library").iterdir()
-                if not p.is_symlink() and (p/"asset.json").is_file()]
-        return render_template("studio.html",page="library",assets=assets)
+        with lock(config.data/"library.lock") if not config.preview else nullcontext():
+            assets=[read(p/"asset.json") for p in (config.data/"library").iterdir()
+                    if not p.is_symlink() and (p/"asset.json").is_file()]
+        term=request.args.get("q","").strip().casefold()[:80]
+        found=[a for a in assets if term in " ".join([a["subject"],a.get("kind","image"),*a["tags"]]).casefold()]
+        return render_template("studio.html",page="library",assets=found,total=len(assets),query=term)
 
     @web.get("/library/<ident>/preview.png")
     def thumbnail(ident):

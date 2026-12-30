@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 
 sharp.concurrency(1);
 const folder = resolve(process.argv[2]);
-const {parts,images}=JSON.parse(readFileSync(0,'utf8'));
+const {parts,images,transparent}=JSON.parse(readFileSync(0,'utf8'));
 const layers=[];
 for(const [i,image] of images.entries()){
   const buffer=await sharp(Buffer.from(image)).ensureAlpha().raw().toBuffer();
@@ -28,6 +28,17 @@ for(const t of [0,1]){
     .composite(layers.map((input,i)=>({input,left:20+t*parts[i].dx,top:20+t*parts[i].dy})))
     .png().toBuffer();
   const preview=await sharp(composite).extract({left:20,top:20,width:410,height:336}).png().toBuffer();
+  if(transparent){
+    const rgba=await sharp(preview).ensureAlpha().raw().toBuffer();
+    let coverage=0;
+    for(let p=3;p<rgba.length;p+=4){
+      if(rgba[p]<16)continue;
+      coverage++;
+      const x=(p>>2)%410,y=Math.floor((p>>2)/410);
+      if(x<2||x>407||y<2||y>333)throw Error('Prop touches the edge of the artwork');
+    }
+    if(coverage<410*336*.04||coverage>410*336*.93)throw Error('Invalid prop silhouette');
+  }
   await sharp(preview).toFile(resolve(folder,t?'end.png':'preview.png'));
   await sharp(preview).resize(156).toFile(resolve(folder,t?'phone-end.png':'phone.png'));
 }

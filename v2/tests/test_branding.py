@@ -1,3 +1,4 @@
+from fixtures import create, pilot
 import io
 from pathlib import Path
 import tempfile
@@ -8,7 +9,7 @@ from PIL import Image, PngImagePlugin
 from app import create_app
 from config import Settings
 from branding import MAX_BYTES, current_logo, logo_id, normalize_logo
-from jobs import create,approve,check_approval
+from jobs import approve,check_approval
 
 
 def graphic(colour="gold",size=(256,128)):

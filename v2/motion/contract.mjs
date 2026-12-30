@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {at} from './design.mjs';
 import catalog from './catalog.json' with {type:'json'};
+import {assertMotion,presets} from './moves.mjs';
 
 const frames = z.number().int().nonnegative().max(2250);
 const group = z.object({words:z.array(z.string()).min(1).max(4), highlight:frames,
@@ -9,7 +10,20 @@ const pair=inner=>z.array(inner).length(2);
 const positive=z.number().positive();
 const tick=z.number().int().positive();
 const counts=z.object({tp:frames,tn:frames,fp:frames,fn:frames}).strict();
+const slot=z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+const prop=z.object({slot,subject:z.string().min(1).max(160),style:z.string().min(1).max(180),
+  tags:z.array(z.string().min(1).max(32)).min(2).max(8)}).strict();
+const tableau=z.object({source:slot,target:slot,sourceLabel:z.string().min(1).max(16),
+  targetLabel:z.string().min(1).max(16),verb:z.string().min(1).max(18),
+  change:z.enum(['transfer','reject','inspect','recover','contrast','overload']),
+  outcome:z.string().min(1).max(26)}).strict();
 const diagram=z.union([
+  z.object({kind:z.literal('story'),props:z.array(prop).min(2).max(6),steps:z.array(tableau).min(4).max(9),
+    illustrative:z.literal(true)}).strict().refine(d=>{
+      const names=new Set(d.props.map(p=>p.slot));
+      const used=new Set(d.steps.flatMap(s=>[s.source,s.target]));
+      return names.size===d.props.length&&names.size===used.size&&[...used].every(id=>names.has(id));
+    }),
   z.object({rates:pair(positive),workMs:positive,uiMs:positive,task:z.string(),lanes:pair(z.string()),
     presentation:z.object({target:tick,before:tick,after:tick}).strict().optional(),illustrative:z.literal(true)
   }).strict().refine(d=>d.uiMs<1000/d.rates[1]&&1000/d.rates[1]<d.workMs&&d.workMs<1000/d.rates[0]&&
@@ -27,7 +41,10 @@ const diagram=z.union([
       d.weights.every(row=>row.reduce((s,x)=>s+x,0)===100)&&d.weights[0][0]>0&&
       d.continuations.every(row=>new Set(row).size===2))
 ]);
-const scene = z.object({
+export const scene = z.object({
+  move:z.object({preset:z.enum(Object.keys(presets)),target:z.enum(['gesture','thread','source','destination','reading','subject','evidence']),
+    reason:z.string().min(1).max(220),cue:z.string().min(1).max(96),label:z.string().max(22),
+    start:frames,duration:frames,returnFrames:frames,zoom:z.number().min(1).max(1.8)}).strict().optional(),
   id:z.string(),format:z.enum(['A','B']),line:z.string(),tag:z.enum(['fiction','opinion','fact']),
   claimIds:z.array(z.string()),stress:z.string(),delivery:z.string(),
   title:z.string(),preview:z.enum(['hook','diagnosis','result']).nullable(),
@@ -64,12 +81,14 @@ export const movie=z.object({version:z.literal(1),language:z.enum(['hinglish','e
 }).strict().refine(m=>{
   let t=0;
   for(const s of m.scenes){
+    try{assertMotion(s,m.scenes[m.scenes.indexOf(s)-1]);}catch{return false;}
     if(t!==s.start||s.duration<1)return false;
     if(s.line.split(/\s+/).length*m.fps>s.duration*2.5)return false;
     if(s.preview==='hook'&&(s.start!==0||s.line.split(/\s+/).length>7))return false;
     if(JSON.stringify(s.diagram)!==JSON.stringify(m.scenes[0].diagram))return false;
     t+=s.duration;
   }
+  if(m.scenes[0].diagram.kind==='story'&&m.scenes[0].diagram.steps.length!==m.scenes.length-2)return false;
   return t===m.frames&&m.scenes[0].preview==='hook'&&m.scenes.at(-1).layout==='end'&&
     m.scenes.map(s=>s.preview).filter(Boolean).join(',')==='hook,diagnosis,result'&&
     m.scenes.every((s,i)=>s.layout!==m.scenes[i-1]?.layout)&&

@@ -1,0 +1,23 @@
+{
+  "title": "Scroll atka. Kotlin ki galti ya aapki?",
+  "beats": [
+    {
+      "layout": "hero", "frames": 102, "title": "",
+      "groups": ["Scroll atka.", "Kotlin ki galti", "ya aapki?"], "stress": "aapki",
+      "move": {"preset":"focus_zoom","target":"gesture","cue":"Scroll atka.","reason":"Inspect the stuck feed while the fingertip keeps moving.","label":"","start":14,"zoom":1.62},
+      "offsets": [0, 36], "result": "", "detail": ""
+    },
+    {
+      "layout": "scope", "frames": 135, "title": "Main thread busy tha",
+      "groups": ["Maan lo,", "main thread", "12 ms tak", "JSON parse kare."], "stress": "12",
+      "move": {"preset":"morph","target":"thread","cue":"main thread","reason":"Unfold the phone to show the work behind the stalled scroll.","label":"","start":0},
+      "offsets": [0, 30, 63, 100], "result": "JSON parsing", "detail": "UI ko rukna pada"
+    },
+    {
+      "layout": "focus", "frames": 123, "title": "Agla refresh kab aaya?",
+      "groups": ["120 Hz par", "agla refresh", "8.3 ms mein."], "stress": "8.3",
+      "move": {"preset":"count_up","target":"reading","cue":"agla refresh","reason":"Measure the refresh gap against the same work bar.","label":"","start":22},
+      "offsets": [0, 22, 76, 102], "result": "kaam baaki tha", "detail": "Refresh interval"
+    }
+  ]
+}

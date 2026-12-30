@@ -5,17 +5,32 @@ from config import ROOT
 import json
 import re
 
-# A tour of each instrument. Layout selection may also be supplied per beat.
-TOURS = {
-    "classifier":["teaser","sample","scan","matrix","metrics","triage","ratios","verdict","end"],
-    "decoder":["teaser","contexts","tokens","embedding","attention","predict","append","experiment","end"],
-}
+from contracts import ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS
+
 POSITION = one("left","right")
-NOTE = obj(id=text(32),title=text(32),result=text(22),detail=text(25),
+NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(32),result=text(22),detail=text(25),
            camera=SHOT["camera"],transition=SHOT["transition"],set=SHOT["set"],
            gesture=one("idle","point","celebrate","type","run","fall","facepalm"),
            expression=one("calm","smug","shocked","angry","sad"),position=POSITION)
-NOTES = obj(instructions=array(NOTE,4,15))
+def note_schema(family):
+    layouts=eligible(family)
+    fields={**NOTE["properties"],"layout":one(*layouts),"move":MOVE_BRIEF}
+    if family=="story":
+        fields["performer"]=one("bit","engineer","student","none")
+    props=dict(instructions=array(obj(**fields),4,15),
+               scenery=ILLUSTRATION)
+    if family=="trace":
+        props["gallery"]=array(ART_BRIEF,2,2)
+    elif family!="story":
+        props["cover"]=ILLUSTRATION
+    return obj(**props)
+
+
+def eligible(family):
+    choices={"all",family}
+    if family!="trace":
+        choices.add("explainer")
+    return {name:item for name,item in CATALOG.items() if item["family"] in choices}
 
 
 def stage_notes(shots):
@@ -40,6 +55,16 @@ def stage_notes(shots):
                 if bit["emotion"]=="calm" and shot["layout"] in ("metrics","triage","focus","split"):
                     bit["emotion"]="shocked"
             last=bit["action"]
+    # Land a visible cue on the last paired comparison when the director
+    # left the presenter at rest. The action clock uses the final reveal.
+    for index in range(len(shots)-1,-1,-1):
+        shot=shots[index]
+        if shot["layout"] in {"verdict","experiment","receipts","lesson"} and shot["characters"]:
+            actor=shot["characters"][0]
+            if actor["id"]=="bit" and actor["action"]=="idle" and not (
+                    index and shots[index-1]["characters"] and shots[index-1]["characters"][0]["action"]=="point"):
+                actor["action"]="point"
+            break
     return shots
 
 
@@ -57,39 +82,97 @@ def cue_offsets(phrases,n,frames):
     return times
 
 
-def direct_lesson(brief,writing,selection,config,invoke,layouts=None):
-    family=writing["diagram"]["kind"]
-    layouts=layouts or TOURS[family]
+def resolve_move(move,beat,frames,phrases,layout,previous):
+    name=move["preset"]
+    cue=move["cue"].casefold()
+    quote=beat["line"].casefold()
+    if cue not in quote:
+        raise ValueError(f"Quote an exact phrase in the line on {beat['id']}")
+    if name=="focus_zoom" and previous and previous.get("move",{}).get("preset")==name:
+        raise ValueError("Use a different move after a focus zoom")
+    if layout=="end" and name not in {"crossfade","build","wipe"}:
+        raise ValueError("Use a soft transition or a build on the closing invitation")
+    if not previous and name not in {"focus_zoom","build","push_in"}:
+        raise ValueError("The opening must start with a visible subject")
+    if name=="count_up" and layout not in {"focus","ruler","scan"}:
+        raise ValueError("Count-up needs a measured chart")
+    if name in {"map_dive","stamp"} and not move["label"].strip():
+        raise ValueError("Give a short landing label or verdict")
+    if move["target"]=="gesture" and layout!="hero":
+        raise ValueError("Use gesture on the swiping device only")
+    if move["target"]=="thread" and layout not in {"scope","focus","lanes","replay"}:
+        raise ValueError("Thread targets need a trace layout")
+    if move["target"] in {"source","destination"} and CATALOG[layout]["family"]!="story":
+        raise ValueError("Object pairs belong to story scenes")
+    defaults=PRESETS[name]
+    word_index=len(quote[:quote.index(cue)].split())
+    start=0
+    total=0
+    for group in phrases:
+        total+=len(group["words"])
+        if word_index<total:
+            start=group["start"]
+            break
+    if name in {"morph","wipe","crossfade","overlay","build"}:
+        start=0
+    hold=9
+    duration=min(defaults["duration"],frames-defaults["returnFrames"]-hold)
+    start=min(start,frames-duration-defaults["returnFrames"]-hold)
+    return {**defaults,**move,"start":start,"duration":duration}
+
+
+def compile_notes(brief,writing,selection,config,result):
     windows=schedule(writing,selection,config.wps)
-    if len(windows)!=len(layouts):
-        raise ValueError("Provide a supported layout for each beat")
-    notes=[]
-    for (beat,frames),layout in zip(windows,layouts,strict=True):
+    shots=[]
+    for (beat,frames),note in zip(windows,result["instructions"],strict=True):
+        if beat["id"]!=note["id"]:
+            raise ValueError("Preserve ids in order")
+        layout=note["layout"]
         item=CATALOG[layout]
-        notes.append(dict(id=beat["id"],line=beat["line"],layout=layout,
-                          visual=item["description"],presenter=item.get("presenter",False)))
+        groups=caption_groups(beat["groups"],beat["stress"],frames)
+        sequence=item["sequence"]
+        offsets=cue_offsets(groups,len(sequence),frames)
+        events=[dict(at=round(t/frames,6),action=key) for t,key in zip(offsets,sequence,strict=True)]
+        actors=[]
+        if item.get("presenter") or layout=="end" or layout=="replay":
+            actors=[dict(id="bit",position=note["position"],emotion=note["expression"],
+                         action=note["gesture"])]
+        elif item["actor"] and note.get("performer","none")!="none":
+            actors=[dict(id=note["performer"],position=note["position"],emotion=note["expression"],
+                         action=note["gesture"])]
+        shots.append(dict(id=note["id"],layout=layout,preview=item.get("preview"),events=events,
+                          title="" if item.get("preview")=="hook" else note["title"],
+                          copy=dict(result=note["result"],detail=note["detail"],
+                                    label="Illustrative trace" if item["family"]=="trace" else "Example"),
+                          transition="cut" if not shots else note["transition"],
+                          characters=actors,camera=note["camera"],set=note["set"]))
+        if "move" in note:
+            previous=shots[-2] if len(shots)>1 else None
+            shots[-1]["move"]=resolve_move(note["move"],beat,frames,groups,layout,previous)
+            shots[-1]["camera"]="locked"
+    stage_notes(shots)
+    plan=compile_movie(brief,dict(writing,shots=shots),selection,config.wps,config.app["name"])
+    gallery=result.get("gallery",[])
+    if len({p["slot"] for p in gallery})!=len(gallery) or len({p["subject"].casefold() for p in gallery})!=len(gallery):
+        raise ValueError("Phone posts must be visually different with unique slot IDs")
+    resources=[dict(p,kind="prop") for p in writing["diagram"].get("props",[])]
+    resources.extend(dict(p,kind="image") for p in gallery)
+    for name,kind in [("cover","prop"),("scenery","scenery")]:
+        if result.get(name):
+            resources.append(dict(result[name],slot="scene-"+name,kind=kind))
+    if len({r["slot"] for r in resources})!=len(resources):
+        raise ValueError("Each resource requires its own slot")
+    placements={"gallery":[p["slot"] for p in gallery],"scenery":"scene-scenery"}
+    if "cover" in result:
+        placements["cover"]="scene-cover"
+    return dict(shots=shots,resources=resources,placements=placements),plan
+
+
+def direct_lesson(brief,writing,selection,config,invoke,notes=""):
+    family=writing["diagram"].get("kind","trace")
     prompt=(ROOT/"lesson-direction.txt").read_text()
-    request=dict(language=writing["language"],story=notes,diagram=writing["diagram"])
-    def check(result):
-        shots=[]
-        for (beat,frames),layout,note in zip(windows,layouts,result["instructions"],strict=True):
-            if beat["id"]!=note["id"]:
-                raise ValueError("Preserve ids in order")
-            item=CATALOG[layout]
-            groups=caption_groups(beat["groups"],beat["stress"],frames)
-            sequence=item["sequence"]
-            offsets=cue_offsets(groups,len(sequence),frames)
-            events=[dict(at=round(t/frames,6),action=key) for t,key in zip(offsets,sequence,strict=True)]
-            actors=[]
-            if item.get("presenter") or layout=="end":
-                actors=[dict(id="bit",position=note["position"],emotion=note["expression"],
-                             action=note["gesture"])]
-            shots.append(dict(id=note["id"],layout=layout,preview=item.get("preview"),events=events,
-                              title="" if item.get("preview")=="hook" else note["title"],
-                              copy=dict(result=note["result"], detail=note["detail"], label="Example"),
-                              transition="cut" if not shots else note["transition"],
-                              characters=actors,camera=note["camera"],set=note["set"]))
-        stage_notes(shots)
-        plan=compile_movie(brief,dict(writing,shots=shots),selection,config.wps,config.app["name"])
-        return dict(shots=shots),plan
-    return invoke(config,"director",prompt+"\n"+json.dumps(request,ensure_ascii=False),NOTES,check=check)
+    lines=[dict(id=beat["id"],line=beat["line"],frames=frames) for beat,frames in schedule(writing,selection,config.wps)]
+    request=dict(language=writing["language"],format=writing["format"],topic=brief["title"],
+                 lines=lines,diagram=writing["diagram"],layouts=eligible(family),moves=PRESETS,preferences=notes)
+    return invoke(config,"director",prompt+"\n"+json.dumps(request,ensure_ascii=False),
+                  note_schema(family),check=lambda result:compile_notes(brief,writing,selection,config,result))

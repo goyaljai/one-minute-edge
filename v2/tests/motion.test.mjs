@@ -7,7 +7,7 @@ import {auditBoxes} from '../motion/layout.mjs';
 
 const sample = JSON.parse(execFileSync('.venv/bin/python',['-B','-c',[
   'import json',
-  'from jobs import pilot,read,ROOT',
+  'from fixtures import pilot,read,ROOT',
   'from timeline import compile_movie',
   'topic,script=pilot()',
   'script.update(read(ROOT/"fixtures/sample-direction.json"))',

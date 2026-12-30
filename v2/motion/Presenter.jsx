@@ -62,11 +62,11 @@ export function Presenter({actor,scene,frame}) {
   const s=stage(scene,actor,frame);
   const {left,top,size,clip,index,arrival,flip}=s;
   const adjusted=actor.action==='run'?ease(frame/30):arrival;
-  return <div data-box="presenter" style={{...box(left,top,size,size),opacity:arrival}}>
+  return <div style={{...box(left,top,size,size),opacity:arrival}}>
     <div style={{...box('10%','83%','80%','12%'),background:'radial-gradient(ellipse,#100b09ee,transparent 68%)'}}/>
-    <div style={{...box(0,0,'100%','100%'),transformOrigin:'center 78%',
-      transform:'translate('+((flip?1:-1)*(1-adjusted)*(actor.action==='run'?42:6))+'%,'+
-        ((1-arrival)*9-s.jump/size*100-8*s.fall)+'%) scaleX('+(flip?-1:1)+') rotate('+s.rotation+'deg)',
+    <div data-box="presenter" style={{...box(0,0,'100%','100%'),transformOrigin:'center 78%',
+      transform:'translate('+((flip?1:-1)*(1-adjusted)*(actor.action==='run'?12:6))+'%,'+
+        ((1-arrival)*5-s.jump/size*100-8*s.fall)+'%) scaleX('+(flip?-1:1)+') scale('+(1-.33*s.fall)+') rotate('+s.rotation+'deg)',
       filter:'drop-shadow(6px 9px 7px #0c080650)'}}>
       {actor.id==='bit'?<>
         <Img src={staticFile('bit/'+clip+'/'+String(index).padStart(3,'0')+'.webp')} style={box(0,0,'100%','100%')}/>

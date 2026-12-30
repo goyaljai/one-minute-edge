@@ -20,7 +20,8 @@ def ask(config, role, prompt, schema, images=(), check=None):
             args = ["codex", "exec", "--model", os.getenv("STUDIO_V2_MODEL", "gpt-6.2-sol"),
                     "--effort", "medium" if role=="director" else "low", "--no-subagents", "--disable", "shell_tool",
                     "--disable", "shell_snapshot", "--no-read-memories", "--ignore-user-config",
-                    "--ephemeral", "--web-search", "disabled", "--skip-git-repo-check",
+                    "--ephemeral", "--web-search", "live" if role=="researcher" else "disabled",
+                    "--skip-git-repo-check",
                     "--sandbox", "read-only", "--output-schema", str(contract),
                     "--output-last-message", str(output), "--json"]
             for image in images:

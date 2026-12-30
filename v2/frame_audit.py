@@ -73,6 +73,46 @@ def inspect_frames(frames, references):
                 referenceMeanAbsoluteError=errors)
 
 
+def measure_again(job, rows):
+    """Permit instrumentation fixes only on a visually matching set of stills.
+
+    Keep the original measurements. Recheck every flagged frame and reject even
+    a local change to the picture. An unmatched export stays in review.
+    """
+    directory=job/"measurement"
+    indices=[row["frame"] for row in rows if row["issues"]]
+    measured=read(directory/"layout.json")
+    if (not 1<=len(indices)<=100 or [s["frame"] for s in measured]!=indices
+            or any(row["issues"] or row["count"]!=rows[row["frame"]]["count"] for row in measured)):
+        raise ValueError("Unresolved layout on the remeasured frames")
+    select="+".join(f"eq(n\\,{i})" for i in indices)
+    cmd=["ffmpeg","-nostdin","-v","error","-xerror","-threads","1","-filter_threads","1",
+         "-i",str(job/"video.mp4"),"-map","0:v:0","-vf","select="+select,
+         "-fps_mode","passthrough","-threads","1","-pix_fmt","rgb24","-f","rawvideo","-"]
+    errors=[]
+    with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as proc:
+        try:
+            for index in indices:
+                frame=Image.frombytes("RGB",(1080,1920),proc.stdout.read(1080*1920*3))
+                with Image.open(directory/f"{index}.png") as still:
+                    if still.size!=frame.size:
+                        raise ValueError("Wrong remeasurement resolution")
+                    diff=ImageChops.difference(frame,still.convert("RGB"))
+                # H.264 4:2:0 changes edges. Check the average and local 40x40 tiles.
+                mean=max(ImageStat.Stat(diff).mean)
+                local=max(hi for _,hi in diff.resize((27,48),Image.Resampling.BOX).getextrema())
+                if mean>3 or local>15:
+                    raise ValueError(f"New still does not match encoded frame {index}")
+                errors.append(dict(frame=index,mean=round(mean,3),tile=local))
+            if proc.stdout.read(1) or proc.wait(timeout=30):
+                raise ValueError("Could not verify original frames")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    write(directory/"comparison.json",errors)
+    return len(errors)
+
+
 def audit_movie(job):
     path = job / "video.mp4"
     movie = read(job/"scenes.json")

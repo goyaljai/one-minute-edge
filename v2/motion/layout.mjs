@@ -1,4 +1,5 @@
 import {spacing} from './design.mjs';
+import {stableText} from './moves.mjs';
 
 export const reportPrefix='studio-v2-layout ';
 
@@ -27,9 +28,21 @@ export function measure(root,scene,frame) {
     right:(r.right-origin.left)*scale, top:(r.top-origin.top)*scale,
     bottom:(r.bottom-origin.top)*scale});
   for (const element of root.querySelectorAll('[data-box]')){
-    if(+getComputedStyle(element).opacity<.01)continue;
+    if(element.closest('[data-outgoing]')||+getComputedStyle(element).opacity<.01)continue;
     const name=element.dataset.box;
-    boxes.push(rect(element.getBoundingClientRect(),name));
+    const r=element.getBoundingClientRect();
+    if(['hook','title','caption'].includes(name)){
+      try{stableText({width:r.width,height:r.height,logicalWidth:element.offsetWidth,logicalHeight:element.offsetHeight},scale**-1);}
+      catch(e){issues.push(e.message+' · '+name);}
+    }
+    const visible=rect(r,name);
+    const camera=element.closest('[data-camera]');
+    if(camera){
+      const clip=JSON.parse(camera.dataset.camera);
+      for(const edge of ['top','left'])visible[edge]=Math.max(visible[edge],clip[edge]);
+      for(const edge of ['right','bottom'])visible[edge]=Math.min(visible[edge],clip[edge]);
+    }
+    if(visible.bottom>visible.top&&visible.right>visible.left)boxes.push(visible);
     if(!name.startsWith('screen-') && (element.scrollWidth>element.clientWidth+2 ||
       element.scrollHeight>element.clientHeight+2))issues.push('content overflow: '+name+
         ' ('+element.scrollWidth+'x'+element.scrollHeight+' in '+element.clientWidth+'x'+element.clientHeight+')');

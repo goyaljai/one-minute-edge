@@ -1,3 +1,4 @@
+from fixtures import create, pilot
 from dataclasses import replace
 from pathlib import Path
 import tempfile
@@ -8,7 +9,7 @@ from app import create_app, preview_signer
 from config import Settings, ROOT
 from critic import assess, samples, review_export, needs_attention, DIMENSIONS
 from deploy.route import build
-from jobs import create, pilot, read, write, status
+from jobs import read, write, status
 from timeline import compile_movie
 from worker import work
 
@@ -109,3 +110,24 @@ class Review(unittest.TestCase):
                 self.assertEqual(result.status_code,403)
         self.assertEqual(client.get("/v2/jobs/"+alt.name,base_url=base).status_code,404)
         self.assertEqual(client.get("/v2/api/jobs/"+alt.name,base_url=base).status_code,404)
+
+    def test_phone_motion_handoff_denies_public_access(self):
+        cfg=replace(self.settings,preview=self.job.name)
+        client=create_app(cfg).test_client()
+        base="https://preview.test"
+        p=self.job/"motion"
+        p.mkdir()
+        write(p/"proof.json",dict(title="Review",groups=[]))
+        (p/"motion.mp4").write_bytes(b"sample")
+        self.assertEqual(client.get("/v2/motion/motion.mp4",base_url=base).status_code,401)
+        client.get("/v2/motion/",base_url=base)
+        with client.session_transaction("/v2/",base_url=base) as s:
+            csrf=s["csrf"]
+        login=client.post("/v2/session",base_url=base,data={"csrf":csrf,
+            "preview":preview_signer(cfg.secret).dumps(cfg.preview)})
+        self.assertEqual(login.location,"/v2/motion/")
+        self.assertIn("nine frames",client.get(login.location,base_url=base).text)
+        with client.get("/v2/motion/motion.mp4",base_url=base) as response:
+            self.assertEqual(response.data,b"sample")
+        self.assertEqual(client.get("/v2/motion/proof.json",base_url=base).status_code,404)
+        self.assertEqual(client.get("/v2/motion/still-10.png",base_url=base).status_code,404)

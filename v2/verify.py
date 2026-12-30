@@ -6,6 +6,7 @@ import subprocess
 from PIL import Image
 from contracts import FPS, MAX_FRAMES, CTA_FRAMES
 from jobs import read
+from frame_audit import measure_again
 
 
 def check_previews(job):
@@ -71,7 +72,10 @@ def check_mp4(job):
     if [r["frame"] for r in frames] != list(range(movie["frames"])):
         raise ValueError("Incomplete layout measurements")
     failures = [r for r in frames if r["issues"] or not r["count"]]
-    if failures:
+    rechecked=0
+    if failures and all(r["count"] for r in failures) and (job/"measurement/layout.json").is_file():
+        rechecked=measure_again(job,frames)
+    if len(failures)!=rechecked:
         raise ValueError(f"Layout needs review at frame {failures[0]['frame']}. See layout.json.")
     return dict(**result, frames=movie["frames"], fps=movie["fps"],
-                measuredFrames=len(frames), duration=metadata["format"]["duration"])
+                measuredFrames=len(frames), remeasuredFrames=rechecked, duration=metadata["format"]["duration"])

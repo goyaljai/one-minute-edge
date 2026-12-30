@@ -276,5 +276,91 @@
     ],
     "actor": false,
     "preview": "hook"
+  },
+  "bench": {
+    "family": "story",
+    "description": "An object reaches another actor. Track its path.",
+    "actor": true,
+    "sequence": [
+      "setup",
+      "act",
+      "result",
+      "hold"
+    ],
+    "presenter": false
+  },
+  "detail": {
+    "family": "story",
+    "description": "Zoom in on one part and label the consequence.",
+    "actor": false,
+    "sequence": [
+      "setup",
+      "act",
+      "result",
+      "hold"
+    ],
+    "presenter": false
+  },
+  "compare": {
+    "family": "story",
+    "description": "Two outcomes shown together. Preserve both sides.",
+    "actor": true,
+    "sequence": [
+      "setup",
+      "act",
+      "result",
+      "hold"
+    ],
+    "presenter": true
+  },
+  "probe": {
+    "family": "story",
+    "description": "Expose a failure or decisive relationship.",
+    "actor": true,
+    "sequence": [
+      "setup",
+      "act",
+      "result",
+      "hold"
+    ],
+    "presenter": true,
+    "preview": "diagnosis"
+  },
+  "solve": {
+    "family": "story",
+    "description": "Expose the observed result. Keep the evidence in view.",
+    "actor": true,
+    "sequence": [
+      "setup",
+      "act",
+      "result",
+      "hold"
+    ],
+    "presenter": true,
+    "preview": "result"
+  },
+  "handoff": {
+    "family": "story",
+    "description": "Show a cause in the upper layer and the response below.",
+    "actor": false,
+    "sequence": [
+      "setup",
+      "act",
+      "result",
+      "hold"
+    ],
+    "presenter": false
+  },
+  "lesson": {
+    "family": "story",
+    "description": "Bring back one key prop and reveal the takeaway.",
+    "actor": true,
+    "sequence": [
+      "setup",
+      "act",
+      "result",
+      "hold"
+    ],
+    "presenter": true
   }
 }

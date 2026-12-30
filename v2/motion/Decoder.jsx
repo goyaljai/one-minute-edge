@@ -20,26 +20,6 @@ function Slate({children,large=false,accent=sky}) {
   </div>;
 }
 
-export function TokenHero({scene,frame}){
-  const focus=step(scene,'reveal',frame,17);
-  return <div data-box="teaser" style={{...box(87,667,904,771),perspective:1700}}>
-    <div style={{...box(61,84,760,515),background:'linear-gradient(130deg,#7788a1,#324464 30%,#1d324f)',
-      borderRadius:65,boxShadow:'inset 0 6px #b5c4d4,0 24px #24324a,0 51px #111d2b,'+shadow,
-      transform:'rotateX('+(26-7*focus)+'deg) rotateZ('+(-13+3*focus)+'deg) translateY('+((1-ease(frame/22))*44)+'px)'}}>
-      {Array.from({length:6},(_,i)=>{
-        const hero=i===4;
-        return <div key={i} style={{...box(57+(i%3)*224,61+(i>2?218:0),196,170),
-          background:hero?'linear-gradient(125deg,#ffebae,#ffad41)':'linear-gradient(120deg,#fffff7,#dcc79f)',
-          borderRadius:31,boxShadow:edge,transform:'translateY('+(hero?-24+24*focus:0)+'px)'}}>
-          {hero?<svg viewBox="0 0 196 170"><path d="M55 56Q55 18 97 18T136 55Q136 72 113 86Q97 95 97 106"
-              stroke={ink} strokeWidth="18" strokeLinecap="round" fill="none"/><circle cx="97" cy="137" r="11" fill={ink}/></svg>:
-            <div style={{...box(43,65,111,31),borderRadius:14,background:'#b5a281'}}/>}
-        </div>;
-      })}
-    </div>
-  </div>;
-}
-
 // A visual symbol for a learned representation, not the vector of a live model.
 function Vector({label,left,y,progress,blend=0}) {
   const hue=label.split('').reduce((n,k)=>n+k.charCodeAt(0),0);

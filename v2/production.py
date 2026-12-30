@@ -1,0 +1,66 @@
+"""Run research and writing independently for an owner brief. No pilot fixture imports."""
+from urllib.parse import urlsplit
+import json
+from agent import ask
+from config import ROOT
+from contracts import (FORMAT, SOURCE, WRITING, CLASSIFIER, DECODER, TRACE, STORY,
+                       array, obj, text, validate)
+from jobs import read, write, status
+from timeline import validate_diagram, validate_brief, verify_illustration
+from writer import draft
+
+RESEARCH=obj(focus=text(),gap=text(260),mustShow=array(obj(concept=text(140),claimIds=array(text(32),1,5)),2,9),
+             avoid=text(250),claims=array(SOURCE,1,10))
+PLAN=obj(format=FORMAT,rationale=text(),middle=array(text(240),4,9),
+         diagram={"anyOf":[STORY,TRACE,CLASSIFIER,DECODER]})
+
+
+def research_check(evidence):
+    validate(RESEARCH,evidence)
+    ids=set()
+    for claim in evidence["claims"]:
+        url=urlsplit(claim["url"])
+        if (not url.hostname or "." not in url.hostname or url.username or url.password or
+                claim["id"] in ids or not claim["claim"].strip() or not claim["location"].strip()):
+            raise ValueError("Give distinct claim IDs, a supporting page and an exact locator")
+        ids.add(claim["id"])
+    for requirement in evidence["mustShow"]:
+        if not set(requirement["claimIds"])<=ids:
+            raise ValueError("Each required concept must cite an existing claim by exact ID")
+    return evidence
+
+
+def prepare_script(job,config,invoke=ask):
+    request=read(job/"request.json")
+    info={k:request[k] for k in ("title","brief","prompt","format","language")}
+    def call(role,path,params,contract,check):
+        return invoke(config,role,(ROOT/path).read_text()+"\n"+json.dumps(params,ensure_ascii=False),
+                      contract,check=check)
+    if not (job/"research.json").exists():
+        status(job,"researching","Checking claims against sources")
+        evidence=call("researcher","research.txt",info,RESEARCH,research_check)
+        write(job/"research.json",evidence)
+    evidence=research_check(read(job/"research.json"))
+    status(job,"writing","Preparing three hooks and a timed script")
+    def check(plan):
+        validate(PLAN,plan)
+        if request["format"]!="auto" and plan["format"]!=request["format"]:
+            raise ValueError("Honor the selected story format")
+        if validate_diagram(plan["diagram"])=="story" and len(plan["diagram"]["steps"])!=len(plan["middle"]):
+            raise ValueError("Each middle beat must have exactly one demonstration")
+        verify_illustration(plan["diagram"],plan["middle"])
+        return plan
+    if not (job/"outline.json").exists():
+        plan=call("story editor","writing-stage.txt",dict(request=info,evidence=evidence),PLAN,check)
+        write(job/"outline.json",plan)
+    plan=check(read(job/"outline.json"))
+    ident=int(job.name[:7],16)+1
+    brief=dict(id=ident,title=request["title"],format=plan["format"],required=[r["concept"] for r in evidence["mustShow"]],
+               reject=evidence["avoid"])
+    context=dict(topicId=ident,language=info["language"],format=plan["format"],
+                 claims=evidence["claims"],diagram=plan["diagram"],idea=info,
+                 focus=evidence["focus"],careerGap=evidence["gap"],grounding=evidence["mustShow"])
+    writing=draft(config,brief,context,["hook",*plan["middle"],"CTA"],invoke=invoke)
+    write(job/"writing.json",validate(WRITING,writing))
+    write(job/"brief.json",validate_brief(dict(brief,hook=writing["hooks"][0])))
+    status(job,"script","Choose your hook, edit your script and approve when ready")

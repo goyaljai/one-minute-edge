@@ -1,0 +1,46 @@
+<p class="label">Script review · {{ writing.language }} · {{ clock(duration) }}</p>
+<h1 class="compact">{{ brief.title }}</h1>
+<p><strong>{{ 'Comedy' if writing.format=='A' else 'Curiosity' }}.</strong> {{ writing.rationale }}</p>
+<p role="status">{{ state.message }}</p>
+<a href="{{ url_for('studio.brand',ident=state.id) }}">{{ 'Change' if has_logo else 'Choose' }} this video’s logo →</a>
+{{ form(url_for('studio.accept',ident=state.id)) }}
+<input type="hidden" name="version" value="{{ edit_version }}">
+<div class="workbench">
+<section class="compose">
+<h2>Choose your opening</h2>
+{% for hook in writing.hooks %}
+<div class="choice"><label><input type="radio" name="hook" value="{{ loop.index0 }}" {{ 'checked' if loop.index0==selected }} required>Opening {{ loop.index }}</label>
+  <input type="text" aria-label="Edit opening {{ loop.index }}" name="hook{{ loop.index0 }}" maxlength="64" value="{{ hook }}" required></div>
+{% endfor %}
+<p class="hint">Up to seven words each. The chosen line opens the film without a subtitle.</p>
+<h2>Recording script</h2>
+{% for b in writing.beats %}
+  {% set i=loop.index0 %}
+  <article>
+    <span class="label">{{ '%02d'|format(loop.index) }} · {{ 'Invitation' if loop.last else 'Opening' if loop.first else 'Beat' }}</span>
+    {% if loop.last %}<p>{{ b.line }}</p>
+    {% else %}
+    {% if not loop.first %}<label>Line<textarea name="line{{ i }}" rows="2" maxlength="300" required>{{ b.line }}</textarea></label>{% endif %}
+    <div class="pair">
+      <label>Stress<input type="text" name="stress{{ i }}" value="{{ b.stress }}" maxlength="36" required></label>
+      <label>Kind<select name="tag{{ i }}">{% for t in ['fact','opinion','fiction'] %}<option {{ 'selected' if t==b.tag }} value="{{ t }}">{{ t|title }}</option>{% endfor %}</select></label>
+    </div>
+    <label>Delivery<input type="text" name="delivery{{ i }}" maxlength="180" value="{{ b.delivery }}" required></label>
+    <details><summary>Evidence · {{ b.claimIds|length }} linked</summary>
+    {% for c in writing.claims %}
+      <label class="source"><input type="checkbox" name="source{{ i }}" value="{{ c.id }}" {{ 'checked' if c.id in b.claimIds }}> {{ c.claim }}</label>
+    {% endfor %}</details>
+    {% endif %}
+  </article>
+{% endfor %}
+</section>
+<aside>
+<h2>Sources</h2>
+{% for c in writing.claims %}<details><summary>{{ c.claim }}</summary><a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.location }} ↗</a></details>{% endfor %}
+<p class="hint">Facts need a linked source. Save before switching devices. Approval locks the script and logo.</p>
+<div class="actions">
+<button type="submit" name="intent" value="save" class="secondary">Save edits</button>
+<button type="submit" name="intent" value="preview" class="secondary">Approve and preview scenes</button>
+<button type="submit" name="intent" value="approve">Approve and render once</button>
+</div>
+</aside></div></form>

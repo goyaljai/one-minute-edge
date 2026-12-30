@@ -1,6 +1,7 @@
 """Prepare a minimal read-only web snapshot under the v2 worktree."""
 from pathlib import Path
 import json
+from hashlib import sha256
 import os
 import re
 import secrets
@@ -34,8 +35,8 @@ def prepare(job):
             env.write("STUDIO_V2_ACCESS="+secrets.token_hex(32)+"\n")
     if f"STUDIO_V2_PREVIEW={ident}" not in ENV.read_text().splitlines():
         raise ValueError("Use an independent deployment for a different job")
-    for path in ("app.py","artwork.py","agent.py","config.py","contracts.py","jobs.py","branding.py",
-                 "timeline.py","motion/catalog.json","templates/studio.html",
+    for path in ("app.py","editor.py","critic.py","companions.py","artwork.py","agent.py","config.py","contracts.py","jobs.py","branding.py",
+                 "timeline.py","motion/catalog.json","motion/moves.json","templates/studio.html",
                  "static/studio.css","static/progress.js","static/preview.js"):
         publish(ROOT/path,WEB/path)
     root=WEB/"preview"
@@ -56,7 +57,7 @@ def prepare(job):
     fields=["brief.json","writing.json","previews.json","hook.png","diagnosis.png","result.png"]
     if (job/"progress.json").is_file():
         fields.append("progress.json")
-    if state["stage"] in ("draft","review"):
+    if state["stage"] in ("draft","review","ready"):
         fields.extend(["video.mp4","verification.json","sources.json","recording_script.md",
                        "post.txt","captions.srt"])
         if (job/"review.json").is_file():
@@ -74,6 +75,21 @@ def prepare(job):
     print("Read-only snapshot:",ident,state["stage"])
 
 
+def add_motion(source, ident):
+    if source.resolve()!=source or source.parent!=ROOT/".work/motion-study/jobs":
+        raise ValueError("Unrecognized study path")
+    if json.loads((source/"approval.json").read_text())["source"]!=ident:
+        raise ValueError("This exercise is for a different pilot")
+    proof=json.loads((source/"proof.json").read_text())
+    if proof["hash"]!=sha256((source/"motion.mp4").read_bytes()).hexdigest():
+        raise ValueError("Movie changed after review")
+    destination=WEB/"preview/jobs"/ident/"motion"
+    for name in ["motion.mp4",*[f"still-{i}.png" for i in range(1,10)],"proof.json"]:
+        publish(source/name,destination/name)
+
+
 if __name__=="__main__":
     os.umask(0o022)
     prepare(ROOT/"runtime"/"jobs"/sys.argv[1])
+    if "--motion" in sys.argv:
+        add_motion(ROOT/".work/motion-study/jobs"/(ROOT/".work/motion-folder").read_text().strip(),sys.argv[1])

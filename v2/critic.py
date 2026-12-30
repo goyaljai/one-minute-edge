@@ -55,7 +55,7 @@ def assess(response, index):
         row=by_id.get(issue["sceneId"])
         if not row or issue["frame"] not in row["frames"]:
             raise ValueError("Cite a supplied frame of the affected scene")
-        if issue["patch"] is not None and row["layout"] in {"hero","end"}:
+        if issue["patch"] is not None and row["layout"] in {"hero","teaser","end"}:
             raise ValueError("No patch allowed to the approved opening or closing")
     if min(response["scores"].values())<4 and not response["findings"]:
         raise ValueError("Low scores need a specific finding")
