@@ -119,7 +119,7 @@ function Captions({scene,frame}) {
 const components={hero:Poster,split:Devices,ruler:Ruler,scope:Trace,focus:Trace,
   lanes:Trace,replay:Result,receipts:Evidence,end:EndCard,teaser:Poster};
 
-function Scene({scene,appName,logo,index,placements,previous}) {
+function Scene({scene,appName,logo,index,placements,previous,retest}) {
   const frame=useCurrentFrame();
   const assets=useContext(StudioAssets);
   const assignment=(key,s)=>s&&placements[key]?.scene===s.id?assets[placements[key].slot]:null;
@@ -132,6 +132,10 @@ function Scene({scene,appName,logo,index,placements,previous}) {
   const Visual=instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
   const Prior=previous&&(components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
   const cover=placements.cover??scene.diagram.steps?.[0].source;
+  const example=placements.gallery?.[1];
+  const shown=scene.layout==='replay'&&scene.diagram.presentation;
+  const ticks=shown&&scene.copy.result.replaceAll(' ','')===shown.before+'→'+shown.after;
+  const comparison=s=>s?.layout==='receipts'&&s.start<retest&&assets[example]?.parts?example:null;
   const intro=ease(frame/motion.transition);
   const wipe=!scene.move&&scene.transition==='wipe';
   const title=scene.move?.preset==='map_dive'&&panelCamera(scene,frame)?.landed&&scene.move.label||scene.title;
@@ -147,13 +151,13 @@ function Scene({scene,appName,logo,index,placements,previous}) {
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
       <Direction scene={scene} frame={frame} customMorph={instrument}
         previous={Prior&&<Prior scene={previous} frame={previous.duration-1} name={appName} logo={logo}
-          stepIndex={index-2} cover={cover} schematic={assignment('diagram',previous)}/>}>
+          stepIndex={index-2} cover={cover} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
       <Visual scene={scene} frame={frame} name={appName} logo={logo}
-        stepIndex={index-1} cover={cover} schematic={assignment('diagram',scene)}/>
+        stepIndex={index-1} cover={cover} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
       </Direction>
       {!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>
-        <div style={{...text(37,c.paper,800),marginTop:12}}>{scene.copy.detail}</div>
+        <div style={{...text(37,c.paper,800),marginTop:12}}>{ticks?'Refresh intervals':scene.copy.detail}</div>
       </Outcome>}
     </AbsoluteFill>
     {scene.characters.map(actor=><Presenter actor={actor} key={actor.id} scene={scene} frame={frame}
@@ -176,9 +180,10 @@ export function Film({scenes,appName,artwork,logo,assets={},placements={}}) {
   },[handle]);
   useLayoutEffect(()=>{if(ready)continueRender(handle)},[ready,handle]);
   if(!ready)return null;
+  const retest=scenes.find(s=>s.layout==='replay')?.start;
   return <Artwork.Provider value={artwork}><StudioAssets.Provider value={assets}><AbsoluteFill style={{background:c.night}}>
     {scenes.map((s,i)=><Sequence key={s.id} from={s.start} durationInFrames={s.duration}>
-      <Scene scene={s} appName={appName} logo={logo} placements={placements} index={i} previous={scenes[i-1]}/>
+      <Scene scene={s} appName={appName} logo={logo} placements={placements} index={i} previous={scenes[i-1]} retest={retest}/>
     </Sequence>)}
   </AbsoluteFill></StudioAssets.Provider></Artwork.Provider>;
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import {movePhase} from './moves.mjs';
+import {StageProp} from './Story';
 import {at, box, c, cap, ease, interval, motion, radius, shadow, smooth, step, text, type} from './design.mjs';
 
 const width = 934;
@@ -101,15 +102,34 @@ export function Trace({scene, frame}) {
   const end=ms(data.workMs);
   const header=scene.copy.label;
   const top=move?282:305;
+  if(diagnosis&&data.presentation){
+    const planned=data.presentation.target;
+    const actual=data.presentation.before;
+    const delta=(actual-planned)*period;
+    return <Instrument top={440} height={620}>
+      <Slug label={header} rate={data.rates[1]}/>
+      <div style={{...box(x,116,span,64),...text(45,c.ivory)}}>Frame on display</div>
+      {[[planned,'Expected',c.ivory,action('deadline')],[actual,'Actual',c.coral,late]].map(([n,label,tint,p],i)=>
+        <div key={label} style={{...box(x,209+i*133,span,111),opacity:p}}>
+          <div style={{...text(36,tint)}}>{label}</div>
+          <div style={{...box(0,50,582,48),borderRadius:11,background:c.night}}>
+            <div style={{...box(0,0,582*n/actual*p,48),borderRadius:11,background:tint}}/>
+          </div>
+          <div style={{...box(590,47,228,64),...text(43,tint),textAlign:'right'}}>{(n*period).toFixed(1)} ms</div>
+        </div>)}
+      <div style={{...box(x+582*planned/actual,243,4,205),borderLeft:'4px dashed '+c.amber,opacity:late}}/>
+      <div style={{...box(x,499,span,73),...text(49,c.coral),opacity:action('mark')}}>{delta.toFixed(1)} ms late</div>
+    </Instrument>;
+  }
   if(reduction)return <Instrument top={428} height={644}>
     <Slug label={header} rate={data.rates[1]}/>
     <Rule axis={axis} top={186} height={377}/>
-    <Rail top={top} label={main+' · Before'}/>
+    <Rail top={top} label={main+' · Before · '+data.workMs+' ms'}/>
     <Block top={top} axis={axis} length={data.workMs} progress={1} label={data.task} overrun/>
-    <Rail top={top+174} label={main+' · After'} opacity={action('move')}/>
-    <Block top={top+174} axis={axis} length={data.uiMs} progress={shifted} label="UI" color={c.mint}/>
+    <Rail top={top+174} label={main+' · After · '+data.uiMs+' ms'} opacity={action('move')}/>
+    <Block top={top+174} axis={axis} length={data.uiMs} progress={shifted} label="" color={c.mint}/>
     <div style={{...box(x,559,span,58),...text(39,c.mint),opacity:action('record')}}>
-      {data.workMs} ms → {data.uiMs} ms · {scene.copy.result}
+      {data.task} · {data.workMs} ms → {data.uiMs} ms
     </div>
   </Instrument>;
   return <Instrument top={scope?535:move?428:466} height={move?644:scope?588:598}
@@ -209,8 +229,14 @@ export function Outcome({scene,frame,children}) {
   </div>;
 }
 
-export function Evidence({scene,frame}) {
+export function Evidence({scene,frame,comparison}) {
   const d=scene.diagram;
+  if(comparison){
+    const t=step(scene,'after',frame,20);
+    return <div data-box="compared-object" style={box(130,426,820,656)}>
+      <StageProp slot={comparison} x={41} y={21} width={738} frame={frame} phase={t} angle={-6*(1-t)}/>
+    </div>;
+  }
   return <>{[d.workMs,d.uiMs].map((amount,i)=>{
     const t=ease((frame-at(scene,i?'after':'before')+1)/18);
     const color=i?'#08604a':'#B93820';
