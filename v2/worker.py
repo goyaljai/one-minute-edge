@@ -28,6 +28,7 @@ from verify import check_previews, check_mp4
 from queue_view import ACTIVE,order,test_ids
 from visual_review import review_before_encode,recover_interrupted_repair
 from corrections import edition,edition_settings,pending_editions,queue_correction,queue_reviewed_drafts,verify_source
+from deploy.prune_finished import prune_job
 
 
 def run_renderer(job, config, mode):
@@ -105,6 +106,10 @@ def finish(job, config, selection, stage):
         status(job,"draft","Draft · upload your app logo or complete the app details.")
     else:
         status(job,"ready","Complete · silent video and recording guide are ready")
+    try:
+        prune_job(job,apply=True)
+    except (ValueError,OSError) as error:
+        print("Finished job storage cleanup skipped for",job.name,str(error)[:180],flush=True)
 
 
 def accept_preflight(job, config):

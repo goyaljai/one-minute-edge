@@ -13,11 +13,11 @@ Updated 2026-12-30. This replaces the historical phase diary. Studio v2 is the s
 
 ## Current checkpoint
 
-- At the 10:23 UTC checkpoint, 11 of 21 retained original and verification jobs were playable; 10 remained in the single-worker queue. Eleven corrected editions were queued behind originals. Counts change as the worker runs.
+- At the 10:32 UTC checkpoint, 7 of 21 retained original and verification jobs were playable; 14 remained in the single-worker queue. Seven corrected editions were queued behind originals. Four older broad-topic drafts were replaced with fresh jobs after the independent scope audit found their scripts had drifted. Counts change as the worker runs.
 - The owner logo is now the Studio default and is pinned to 20 safe unfinished jobs. The currently active job was locked; its future correction can inherit the default.
 - The code is on `studio-v2-phase1`. 73 Python and 23 JavaScript tests pass locally. The live videos have not all passed human-quality review.
 - A confirmed topic-drift case exists: the five-years-of-experience Hinglish job retained its career title while research, outline and narration narrowed into a standalone Stripe retry tutorial. It is not an acceptable career film.
-- Three unlinked pilots, two confirmed wrong-topic career jobs and one superseded career verification job were removed after checking queue references, reclaiming about 1.3 GiB. Completed jobs then had obsolete repair checkpoints and automatic preflight frames removed, reclaiming another 1.27 GiB. Final MP4 hashes and approvals passed for all eleven completed jobs; a sampled phone and desktop playback/download check passed.
+- Three unlinked pilots, two confirmed wrong-topic career jobs and one superseded career verification job were removed after checking queue references, reclaiming about 1.3 GiB. Four additional wrong-scope drafts and their queued visual-only corrections were removed after fresh replacements entered the suite. Completed jobs then had obsolete repair checkpoints and automatic preflight frames removed, reclaiming another 1.27 GiB. Final MP4 hashes and approvals passed for all eleven then-completed jobs; a sampled phone and desktop playback/download check passed. Future completed automatic jobs now run the same guarded cleanup.
 
 ## Remaining tasks, in order
 
