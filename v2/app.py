@@ -25,6 +25,7 @@ from allowance import latest
 from queue_view import activity, collections
 from corrections import edition,edition_settings
 from promotion import promoted_edition
+from posters import preview
 
 MATERIAL = {"recording_script.md":"Recording guide","captions.srt":"Captions",
             "sources.json":"Sources","post.txt":"Post copy"}
@@ -59,13 +60,15 @@ def create_app(config=None):
         response.headers.update({"Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer",
                                  "X-Content-Type-Options":"nosniff",
                                  "Content-Security-Policy":"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
+        if request.endpoint=="studio.poster" and response.status_code in {200,304}:
+            response.headers["Cache-Control"]="private, max-age=3600"
         return response
 
     @web.url_defaults
     def edition_links(endpoint,values):
         if request.args.get("edition") in {"corrected","original"} and endpoint in {
                 "studio.job_page","studio.video","studio.still","studio.material",
-                "studio.download_all","studio.job_state","studio.job_asset"}:
+                "studio.download_all","studio.job_state","studio.job_asset","studio.poster"}:
             values.setdefault("edition",request.args["edition"])
 
     @web.before_request
@@ -87,7 +90,7 @@ def create_app(config=None):
             if request.method not in {"GET","HEAD"} and request.endpoint not in {"studio.login","studio.logout"}:
                 abort(403)
             if request.endpoint not in {"studio.home","studio.login","studio.logout","studio.library",
-                    "studio.thumbnail","studio.job_page","studio.video","studio.material","studio.still","studio.job_state",
+                    "studio.thumbnail","studio.job_page","studio.video","studio.material","studio.still","studio.poster","studio.job_state",
                     "studio.motion_review","studio.motion_file"}:
                 abort(404)
 
@@ -384,6 +387,15 @@ def create_app(config=None):
         if role not in {"hook","diagnosis","result"} or not (job/"previews.json").is_file():
             abort(404)
         return send_file(job/(role+".png"))
+
+    @web.get("/jobs/<ident>/previews/<role>.webp")
+    def poster(ident,role):
+        job=job_path(ident)
+        try:
+            target=preview(job,role,cache=not config.preview)
+        except (FileNotFoundError,ValueError):
+            abort(404)
+        return send_file(target,mimetype="image/webp",conditional=True)
 
     @web.get("/jobs/<ident>/material/<name>")
     def material(ident,name):

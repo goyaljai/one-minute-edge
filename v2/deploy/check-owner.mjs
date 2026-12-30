@@ -68,8 +68,9 @@ try{
    await check();
    assert(await link.isVisible());
    console.log(width,'px ·',size,'videos, topic search, guide and filters passed');
-   await page.goto(url+'jobs/'+job);
+   await link.click();
    await page.locator('video').waitFor();
+   assert.equal(page.url(),url+'jobs/'+job);
    await check();
    const time=await page.locator('video').evaluate(async v=>{
       await v.play();

@@ -38,6 +38,10 @@ def retire_old_media(original):
             raise ValueError("Unsafe superseded media")
         if path.is_file():
             path.unlink()
+    for path in original.glob("web-preview-*.webp"):
+        if path.is_symlink():
+            raise ValueError("Unsafe superseded preview")
+        if path.is_file():path.unlink()
     for name in ("assets","preflight","visual-review","resume-layout","layout-correction",
                  "superseded-fallbacks"):
         folder=original/name

@@ -18,7 +18,7 @@ def stage(cfg):
     (web/"data").mkdir(exist_ok=True,parents=True)
     (web/"deps").mkdir(exist_ok=True)
     for path in ("app.py","editor.py","critic.py","companions.py","artwork.py","agent.py","config.py","contracts.py",
-                 "jobs.py","branding.py","pairing.py","queue_view.py","corrections.py","allowance.py","timeline.py","motion/catalog.json","motion/moves.json"):
+                 "jobs.py","branding.py","pairing.py","queue_view.py","corrections.py","promotion.py","posters.py","allowance.py","timeline.py","motion/catalog.json","motion/moves.json"):
         publish(ROOT/path,web/path)
     for pattern in ("templates/*.html","static/*.css","static/*.js"):
         for path in ROOT.glob(pattern):

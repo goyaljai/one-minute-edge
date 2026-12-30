@@ -142,7 +142,7 @@
       {% endfor %}</ol>
     </div>
     <section>
-      {% if previews %}<img class="cover" src="{{ url_for('studio.still',ident=state.id,role='hook') }}" alt="Opening frame">
+      {% if previews %}<img class="cover" src="{{ url_for('studio.poster',ident=state.id,role='hook',v=state.updated) }}" alt="Opening frame">
       {% elif activity.figures %}
       <div class="figures">{% for asset in activity.figures %}
         <figure>{% if asset.image %}<img src="{{ url_for('studio.job_asset',ident=state.id,slot=asset.slot) }}" alt="{{ asset.subject }}">{% else %}
@@ -160,7 +160,7 @@
   {% if superseded %}<p class="hint">The final correction is now the playable video. Earlier media was removed to save space; its script and review remain here.</p>{% endif %}
   {% if state.stage in ['draft','review','ready','complete'] and not superseded %}
     <div class="playback">
-      <video playsinline muted controls preload="metadata" poster="{{ url_for('studio.still',ident=state.id,role='hook') }}"
+      <video playsinline muted controls preload="metadata" poster="{{ url_for('studio.poster',ident=state.id,role='hook',v=state.updated) }}"
         src="{{ url_for('studio.video',ident=state.id) }}"></video>
       <div><p class="label">Silent MP4 · {{ 'Approved' if state.stage=='ready' else 'Final · review notes' if state.stage=='complete' else 'Draft' }}</p>
         <h2>{{ writing.hooks[selected] }}</h2>
@@ -216,7 +216,7 @@
     {% endif %}
   {% endif %}
   {% if previews and not superseded %}<div class="tiles">{% for p in previews %}
-    <a href="{{ url_for('studio.still',ident=state.id,role=p.role) }}"><img src="{{ url_for('studio.still',ident=state.id,role=p.role) }}" alt="{{ p.role }}">
+    <a href="{{ url_for('studio.still',ident=state.id,role=p.role) }}"><img src="{{ url_for('studio.poster',ident=state.id,role=p.role,v=state.updated) }}" alt="{{ p.role }}" loading="lazy" decoding="async">
     {{ p.role|title }} · {{ '%.2f'|format(p.frame/30) }}s</a>{% endfor %}</div>{% endif %}
   {% if state.stage=='stills' and not private_preview %}
     {{ form(url_for('studio.accept_stills',ident=state.id)) }}

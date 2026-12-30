@@ -1,7 +1,7 @@
 {% macro entry(job) %}
 <a class="film-row {{ job.bucket }}" href="{{ url_for('studio.job_page',ident=job.id) }}" data-title="{{ job.title }}" data-language="{{ job.language }}" data-bucket="{{ job.bucket }}">
   {% if job.poster %}
-    <img src="{{ url_for('studio.still',ident=job.id,role='hook') }}" alt="" loading="lazy">
+    <img src="{{ url_for('studio.poster',ident=job.id,role='hook',v=job.updated) }}" alt="" loading="lazy" decoding="async" width="56" height="96">
   {% else %}<span class="frame-icon" aria-hidden="true">{{ '▶' if job.playable else '···' if job.live else '◷' }}</span>{% endif %}
   <span><strong>{{ job.title }}</strong>
     <small>{{ job.language|title }}<b>{{ job.label }}</b></small>
