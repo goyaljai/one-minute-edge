@@ -30,6 +30,44 @@ def research_check(evidence):
     return evidence
 
 
+def plan_check(request,plan):
+    validate(PLAN,plan)
+    if request["format"]!="auto" and plan["format"]!=request["format"]:
+        raise ValueError("Honor the selected story format")
+    if validate_diagram(plan["diagram"])=="story" and len(plan["diagram"]["steps"])!=len(plan["middle"]):
+        raise ValueError("Each middle beat must have exactly one demonstration")
+    verify_illustration(plan["diagram"],plan["middle"])
+    return plan
+
+
+def reframe_script(job,config,reading,review,invoke=ask):
+    """Rebuild evidence, outline and copy around the original owner brief in memory."""
+    request=read(job/"request.json")
+    info={k:request[k] for k in ("title","brief","prompt","format","language")}
+    feedback=dict(ownerRequest=info,blindReading=reading,review=review,
+                  previousResearch=read(job/"research.json"),previousOutline=read(job/"outline.json"))
+    reminder=("The previous video drifted from the owner's central subject. Return to the original "
+              "brief. The first hook must ask the owner's central question or its immediate consequence. "
+              "The early beats must connect the technical incident to that question. The final teaching "
+              "beat must answer the owner's question with a usable judgment, not only repeat the test "
+              "procedure. Preserve verifiable facts, but replace an unsuitable example or research focus.\n")
+    evidence=invoke(config,"researcher",(ROOT/"research.txt").read_text()+"\n"+reminder+
+                    json.dumps(feedback,ensure_ascii=False),RESEARCH,check=research_check)
+    plan=invoke(config,"story editor",(ROOT/"writing-stage.txt").read_text()+"\n"+reminder+
+                json.dumps(dict(request=info,evidence=evidence,feedback=feedback),ensure_ascii=False),
+                PLAN,check=lambda value:plan_check(request,value))
+    ident=int(job.name[:7],16)+1
+    brief=dict(id=ident,title=request["title"],format=plan["format"],
+               required=[r["concept"] for r in evidence["mustShow"]],reject=evidence["avoid"])
+    context=dict(topicId=ident,language=info["language"],format=plan["format"],
+                 claims=evidence["claims"],diagram=plan["diagram"],idea=info,
+                 focus=evidence["focus"],careerGap=evidence["gap"],grounding=evidence["mustShow"],
+                 corrections=["Restore the owner's subject in the opening, example and takeaway.",
+                              *review["changes"]])
+    writing=draft(config,brief,context,["hook",*plan["middle"],"CTA"],invoke=invoke)
+    return evidence,plan,validate(WRITING,writing),validate_brief(dict(brief,hook=writing["hooks"][0]))
+
+
 def prepare_script(job,config,invoke=ask):
     request=read(job/"request.json")
     info={k:request[k] for k in ("title","brief","prompt","format","language")}
@@ -43,13 +81,7 @@ def prepare_script(job,config,invoke=ask):
     evidence=research_check(read(job/"research.json"))
     status(job,"writing","Preparing three hooks and a timed script")
     def check(plan):
-        validate(PLAN,plan)
-        if request["format"]!="auto" and plan["format"]!=request["format"]:
-            raise ValueError("Honor the selected story format")
-        if validate_diagram(plan["diagram"])=="story" and len(plan["diagram"]["steps"])!=len(plan["middle"]):
-            raise ValueError("Each middle beat must have exactly one demonstration")
-        verify_illustration(plan["diagram"],plan["middle"])
-        return plan
+        return plan_check(request,plan)
     if not (job/"outline.json").exists():
         plan=call("story editor","writing-stage.txt",dict(request=info,evidence=evidence),PLAN,check)
         write(job/"outline.json",plan)

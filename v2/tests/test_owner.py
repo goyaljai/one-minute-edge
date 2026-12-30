@@ -61,7 +61,10 @@ def mocked_chain(topic):
             expression="calm",position="right",performer="engineer" if i==1 else "bit",
             move=dict(preset="build",target="subject",reason="Add evidence",cue=lines[i][0],label="")))
     direction=dict(instructions=instructions,scenery=dict(subject="Study",style="Wood",tags=["wood","ink"]))
-    results={"researcher":research,"story editor":plan,"writer":copydata,"director":direction}
+    reading=dict(hooks=[dict(subject=topic["title"],question=h) for h in copydata["hooks"]],
+                 example=topic["required"][0],takeaway=topic["title"])
+    results={"researcher":research,"story editor":plan,"writer":copydata,"director":direction,
+             "blind audience reader":reading}
     def fake(config,role,prompt,schema,check):
         if role=="writer":
             assert schema["properties"]["beats"]["items"]["properties"]["claimIds"]["items"]["enum"]==["example"]

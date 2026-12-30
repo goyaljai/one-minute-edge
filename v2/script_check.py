@@ -9,8 +9,10 @@ from contracts import WRITING,array, integer, one, obj, text, validate
 from jobs import read,write,status,lock,fingerprint
 from timeline import schedule
 from writer import draft,normalize,budget
+from production import reframe_script
+from topic_fit import audience_reading
 
-RESPONSE=obj(decision=one("use","copy","repair","visual"),hook=integer(0,2),reason=text(360),
+RESPONSE=obj(decision=one("use","copy","repair","visual"),hook=integer(0,2),topicMatch={"type":"boolean"},reason=text(360),
              changes=array(text(240),0,8))
 
 
@@ -73,7 +75,20 @@ def finalize(job,config,script,review,invoke):
     return path,corrected
 
 
+def apply_topic_reframes(job):
+    """Replay a complete saved research/outline/script revision after interruption."""
+    for index,marker in enumerate((job/"editorial-original.json",job/"editorial-before-polish.json")):
+        checkpoint=job/f"topic-reframe-{index}.json"
+        if not checkpoint.is_file() or marker.is_file():
+            continue
+        result=read(checkpoint)
+        for name in ("research","outline","writing","brief"):
+            write(job/(name+".json"),result[name])
+        write(marker,result["before"])
+
+
 def review_script(job,config,invoke=ask):
+    apply_topic_reframes(job)
     brief=read(job/"brief.json")
     request=read(job/"request.json")
     if not request.get("automatic"):
@@ -83,10 +98,14 @@ def review_script(job,config,invoke=ask):
     original=job/"editorial-original.json"
     last=job/"editorial-before-polish.json"
     for attempt in range(2 if last.exists() else 1 if original.exists() else 0,3):
+        brief=read(job/"brief.json")
+        plan=read(job/"outline.json")
+        evidence=read(job/"research.json")
         script=read(job/"writing.json")
         for index in range(3):
             schedule(script,index,config.wps)
-        payload=dict(brief=brief,script=script,request=request,attempt=attempt)
+        reading=audience_reading(job,config,script,invoke)
+        payload=dict(brief=brief,script=script,request=request,attempt=attempt,audienceReading=reading)
         prompt=(ROOT/"script-check.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
         digest=sha256(prompt.encode()).hexdigest()
         path=job/("editorial-"+digest[:16]+".json")
@@ -94,10 +113,23 @@ def review_script(job,config,invoke=ask):
             validate(RESPONSE,response)
             if (response["decision"]!="use")!=bool(response["changes"]):
                 raise ValueError("Provide changes for repair or visual only")
+            if not response["topicMatch"] and response["decision"]!="repair":
+                raise ValueError("A topic mismatch needs a story repair")
             return response
         review=check(read(path) if path.exists() else invoke(config,"script reviewer",prompt,RESPONSE,check=check))
         if not path.exists():
             write(path,review)
+        if attempt==2 and not review["topicMatch"]:
+            raise ValueError("The opening and lesson still do not match the owner's topic")
+        if not review["topicMatch"]:
+            status(job,"script_check","Rebuilding the research and story around the submitted topic")
+            checkpoint=job/f"topic-reframe-{attempt}.json"
+            if not checkpoint.is_file():
+                evidence,outline,rewritten,new_brief=reframe_script(job,config,reading,review,invoke)
+                write(checkpoint,dict(before=script,research=evidence,outline=outline,
+                                      writing=rewritten,brief=new_brief))
+            apply_topic_reframes(job)
+            continue
         if review["decision"] in {"use","visual"} or attempt==2:
             checked=script
             if review["decision"] in {"repair","copy"}:

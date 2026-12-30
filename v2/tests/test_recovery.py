@@ -1,12 +1,14 @@
 """Generic recovery, editor and account checks with no VPS state."""
 from time import time
+from copy import deepcopy
 import unittest
 from unittest.mock import patch
 from allowance import latest, public_window
 from config import ROOT
 from editor import submit
 from jobs import read,write,status,check_approval
-from script_check import review_script
+from script_check import review_script,apply_topic_reframes
+from topic_fit import audience_reading
 from production import prepare_script
 from queue_view import activity
 from test_owner import mocked_chain
@@ -16,6 +18,67 @@ from writer import partition
 
 
 class Recovery(Workspace,unittest.TestCase):
+    def test_blind_topic_reading_is_cached_by_spoken_lines(self):
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        script=read(job/"writing.json")
+        calls=[]
+        def reader(config,role,prompt,schema,check):
+            self.assertEqual(role,"blind audience reader")
+            self.assertNotIn('"ownerRequest"',prompt)
+            calls.append(prompt)
+            return invoke(config,role,prompt,schema,check)
+        audience_reading(job,self.settings,script,reader)
+        audience_reading(job,self.settings,script,reader)
+        altered=deepcopy(script)
+        altered["beats"][1]["line"]+=" Today."
+        audience_reading(job,self.settings,altered,reader)
+        self.assertEqual(len(calls),2)
+
+    def test_topic_drift_reframes_research_and_outline_before_approval(self):
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        old=read(job/"writing.json")
+        improved=deepcopy(old)
+        improved["beats"][1].update(line="Engineer checks the risk before retrying.",stress="Engineer",
+                                    groups=["Engineer checks the","risk before retrying."])
+        evidence=read(job/"research.json")
+        outline=read(job/"outline.json")
+        brief=read(job/"brief.json")
+        decisions=iter([False,True])
+        def reviewer(config,role,prompt,schema,check):
+            if role=="script reviewer":
+                matched=next(decisions)
+                return check(dict(decision="use" if matched else "repair",hook=0,
+                                  topicMatch=matched,reason="Compare the owner brief",
+                                  changes=[] if matched else ["Reconnect the example to the submitted subject"]))
+            return invoke(config,role,prompt,schema,check)
+        with patch("script_check.reframe_script",return_value=(evidence,outline,improved,brief)) as reframe:
+            review_script(job,self.settings,reviewer)
+        self.assertEqual(reframe.call_count,1)
+        self.assertEqual(read(job/"writing.json")["beats"][1]["line"],improved["beats"][1]["line"])
+        self.assertEqual(read(job/"state.json")["stage"],"queued")
+        self.assertTrue((job/"editorial-original.json").is_file())
+        self.assertEqual(check_approval(job,self.settings),0)
+
+    def test_interrupted_topic_reframe_replays_the_complete_checkpoint(self):
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        original=read(job/"writing.json")
+        revised=deepcopy(original)
+        revised["description"]="A revised topic-consistent story"
+        checkpoint=dict(before=original,research=read(job/"research.json"),
+                        outline=read(job/"outline.json"),writing=revised,brief=read(job/"brief.json"))
+        write(job/"topic-reframe-0.json",checkpoint)
+        write(job/"writing.json",dict(original,description="Incomplete update"))
+        apply_topic_reframes(job)
+        apply_topic_reframes(job)
+        self.assertEqual(read(job/"writing.json"),revised)
+        self.assertEqual(read(job/"editorial-original.json"),original)
+
     def test_app_is_pinned_and_only_the_selected_listing_enters_the_post(self):
         from dataclasses import replace
         from companions import recording_material
@@ -31,7 +94,7 @@ class Recovery(Workspace,unittest.TestCase):
         self.login()
         data,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
         prepare_script(job,self.settings,invoke)
-        data["script reviewer"]=dict(decision="use",reason="Pass",hook=0,changes=[])
+        data["script reviewer"]=dict(decision="use",topicMatch=True,reason="Pass",hook=0,changes=[])
         review_script(job,self.settings,invoke)
         defaults=replace(self.settings,app=dict(self.settings.app,name="Future app",storeUrl=""))
         chosen=replace(defaults,app=job_app(job,defaults))
@@ -83,7 +146,7 @@ class Recovery(Workspace,unittest.TestCase):
         def fake(c,role,prompt,schema,check):
             if role=="script reviewer":
                 decision=next(replies)
-                return check(dict(decision=decision,hook=0,reason="Review",changes=[] if decision=="use" else ["Finish the sentence"]))
+                return check(dict(decision=decision,hook=0,topicMatch=True,reason="Review",changes=[] if decision=="use" else ["Finish the sentence"]))
             if role=="copy editor":
                 return check(dict(lines=["Pehle ye dekhiye.","Long "*20,"Kya badla?","Dono results milaiye."],
                                   concise=["Dekhiye.","Ab phir se wohi kaam karte hain.","Badla?","Milaiye."]))
@@ -107,11 +170,13 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertFalse(recover(job,reason))
         calls=[]
         def fake(c,role,prompt,schema,check):
+            if role=="blind audience reader":
+                return invoke(c,role,prompt,schema,check)
             calls.append(role)
             if role=="script reviewer":
                 repair=len(calls)==1
                 return check(dict(decision="repair" if repair else "use",hook=2,
-                                  reason="Check",changes=["Clarify step-2"] if repair else []))
+                                  topicMatch=True,reason="Check",changes=["Clarify step-2"] if repair else []))
             self.assertEqual(role,"copy editor")
             lines=[b["line"] for b in before["beats"][1:-1]]
             lines[1]="Dono results alag hain."
@@ -132,7 +197,7 @@ class Recovery(Workspace,unittest.TestCase):
         before=read(job/"writing.json")
         def fake(c,role,prompt,schema,check):
             if role=="script reviewer":
-                return check(dict(decision="repair",hook=1,reason="Review",changes=["Narrow the claim"]))
+                return check(dict(decision="repair",hook=1,topicMatch=True,reason="Review",changes=["Narrow the claim"]))
             if role=="copy editor":
                 lines=[b["line"] for b in before["beats"][1:-1]]
                 return check(dict(lines=lines,concise=lines))

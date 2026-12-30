@@ -25,7 +25,7 @@ class Flow(Workspace,unittest.TestCase):
         prepare_script(job,self.settings,invoke)
         before=read(job/"writing.json")
         change="Show the input and output together in step-2"
-        answers["script reviewer"]=dict(decision="visual",hook=1,reason="Fix the diagram",changes=[change])
+        answers["script reviewer"]=dict(decision="visual",hook=1,topicMatch=True,reason="Fix the diagram",changes=[change])
         review_script(job,self.settings,invoke)
         after=read(job/"writing.json")
         self.assertEqual(before,after)
@@ -89,7 +89,7 @@ class Flow(Workspace,unittest.TestCase):
                         copy["hooks"][0]="What changed here?"
                         copy["beats"][0].update(line=copy["hooks"][0],stress="What")
                         copy["beats"][-1].update(line="Download the app from the Play Store.",stress="app")
-                    outputs["script reviewer"]=dict(hook=0,decision="use",reason="Specific and grounded",changes=[])
+                    outputs["script reviewer"]=dict(hook=0,decision="use",topicMatch=True,reason="Specific and grounded",changes=[])
                     prepare_script(job,self.settings,invoke)
                     self.assertEqual(read(job/"state.json")["stage"],"script_check")
                     review_script(job,self.settings,invoke)
@@ -126,10 +126,12 @@ class Flow(Workspace,unittest.TestCase):
         prepare_script(job,self.settings,fake)
         calls=[]
         def review(config,role,prompt,schema,check):
+            if role=="blind audience reader":
+                return fake(config,role,prompt,schema,check)
             calls.append(role)
             if role=="script reviewer":
                 return check(dict(decision="repair" if len(calls)==1 else "use",reason="Source",
-                                  changes=["Correct the example"] if len(calls)==1 else [],hook=1))
+                                  changes=["Correct the example"] if len(calls)==1 else [],hook=1,topicMatch=True))
             outputs["writer"]["description"]="New example"
             return fake(config,role,prompt,schema,check)
         review_script(job,self.settings,review)

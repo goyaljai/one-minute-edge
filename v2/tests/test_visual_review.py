@@ -24,7 +24,7 @@ class VisualReview(Workspace,unittest.TestCase):
         self.job=submit(self.settings,dict(title="Why does it change?",intent="create",nonce="c"*32))
         answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
         prepare_script(self.job,self.settings,invoke)
-        answers["script reviewer"]=dict(decision="use",hook=0,reason="Clear",changes=[])
+        answers["script reviewer"]=dict(decision="use",hook=0,topicMatch=True,reason="Clear",changes=[])
         review_script(self.job,self.settings,invoke)
         script=read(self.job/"writing.json")
         notes=answers["director"]
