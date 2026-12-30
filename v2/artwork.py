@@ -229,7 +229,9 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
         side="left" if mirrored else "right"
         draw_prompt+=(" The pointed finger rises on screen "+side+". The stage mirrors the whole body "
                       "when Bit stands at screen right. X and angle are local coordinates before mirroring. "
-                      "Use plate 50 for a raised-finger hold. Never ask to reshape the hand.")
+                      "For directed-pointup the arm is extended clear of the head at plate 19 or 83. "
+                      "For a clear point hold one of those plates and lean into it. Plates 32–69 bring "
+                      "the hand alongside the ear, useful for thinking but not for pointing. Never ask to reshape the hand.")
         judge_prompt+=(" These are the poses at their actual screen orientation. The pointing clip lifts a "
                        "finger on screen "+side+". Judge its readable direction and held timing. The "
                        "illustrator can retime the poses and lean the torso but cannot remodel fingers.")
