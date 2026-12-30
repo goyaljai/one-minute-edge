@@ -92,6 +92,7 @@ export function Trace({scene, frame}) {
   const move=scene.layout==='lanes';
   const scope=scene.layout==='scope';
   const diagnosis=scene.layout==='focus';
+  const reduction=move&&!/\b(worker|background|executor|pool|io)\b/i.test(worker);
   const shifted=move?smooth((frame-at(scene,'move'))/motion.transfer):0;
   const late=diagnosis?action('late'):0;
   const change=scope?action('parse'):1;
@@ -100,6 +101,17 @@ export function Trace({scene, frame}) {
   const end=ms(data.workMs);
   const header=scene.copy.label;
   const top=move?282:305;
+  if(reduction)return <Instrument top={428} height={644}>
+    <Slug label={header} rate={data.rates[1]}/>
+    <Rule axis={axis} top={186} height={377}/>
+    <Rail top={top} label={main+' · Before'}/>
+    <Block top={top} axis={axis} length={data.workMs} progress={1} label={data.task} overrun/>
+    <Rail top={top+174} label={main+' · After'} opacity={action('move')}/>
+    <Block top={top+174} axis={axis} length={data.uiMs} progress={shifted} label="UI" color={c.mint}/>
+    <div style={{...box(x,559,span,58),...text(39,c.mint),opacity:action('record')}}>
+      {data.workMs} ms → {data.uiMs} ms · {scene.copy.result}
+    </div>
+  </Instrument>;
   return <Instrument top={scope?535:move?428:466} height={move?644:scope?588:598}
       scale={scene.camera==='push'?.98+.02*ease(frame/24):1}>
     <Slug label={header} rate={data.rates[1]}/>

@@ -4,6 +4,8 @@ import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
 import {resolve} from 'node:path';
 import sharp from 'sharp';
 import {environment} from '../art/workshop.mjs';
+import {trackFaces} from '../art/face.mjs';
+import faces from '../art/face.json' with {type:'json'};
 
 sharp.concurrency(1);
 mkdirSync('.work', {recursive:true});
@@ -17,6 +19,8 @@ try {
       if(width!==480 || height!==480 || !hasAlpha) throw Error('Invalid Bit plate '+name+' '+frame);
     }
   }
+  if(JSON.stringify(await trackFaces(resolve(publicDir,'bit')))!==JSON.stringify(faces))
+    throw Error('Bit plates have changed. Recalibrate and review the face track before building.');
   await environment(publicDir);
   await bundle({entryPoint:resolve('motion/index.jsx'), outDir:resolve(process.argv.includes('--test')?'.work/test-bundle':'bundle'),
     rootDir:process.cwd(), publicDir, enableCaching:false, gitSource:null});

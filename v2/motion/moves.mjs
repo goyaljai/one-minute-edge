@@ -79,6 +79,40 @@ export function stableText(rect,canvasScale=1){
 }
 export function revealCue(scene){
   const m=scene.move;
-  if(!m||m.preset==='build')return null;
+  if(!m||['build','crossfade','wipe','overlay'].includes(m.preset))return null;
   return m.start+m.duration;
+}
+
+// A paired demonstration tracks a real object, never the gap between the two.
+// Leave the fixed headline, verb, label and outcome on the typography plane.
+export function objectLens(scene,frame){
+  if(!cameras.has(scene.move?.preset)||scene.diagram?.kind!=='story'||
+    scene.preview==='hook'||scene.layout==='end')return null;
+  const a=cameraAt(scene,frame);
+  // A wide instruction ("evidence") concerns the relationship. Do not hide either actor.
+  const target=scene.move.target==='source'?0:scene.move.target==='destination'?1:-1;
+  const phase=clamp((a.scale-1)/(scene.move.zoom-1));
+  return {target,phase,zoom:scene.move.zoom,landed:a.landed};
+}
+
+export function stageBounds(layout,actor,i,lens){
+  const close=['lesson','detail'].includes(layout);
+  const p=close?[[38,94,460],[597,142,290]]:layout==='handoff'?
+    [[28,86,374],[525,338,368]]:[[22,108,315],[602,108,315]];
+  const [x,y,w]=p[i];
+  if(lens?.target===-1){
+    const h=actor?452:722;
+    const grow=Math.max(0,Math.min((lens.zoom-1)*w,2*(x-6),2*(934-x-w),2*(y-84)*410/336,
+      (h-y)*410/336-w,layout==='handoff'?70:55));
+    const dw=grow*lens.phase;
+    return {x:x-dw*.5,y:y-dw*.41,width:w+dw,angle:close?0:(i?-6:6)*(1-lens.phase),opacity:1};
+  }
+  const active=i===lens?.target;
+  const ratio=336/410;
+  const maxY=actor?460:738;
+  const large=Math.min(w*(lens?.zoom||1),(maxY-91)/ratio,806);
+  const phase=active?lens.phase:0;
+  return {x:lerp(x,(940-large)/2,phase),y:lerp(y,91+(maxY-91-large*ratio)/2,phase),
+    width:lerp(w,large,phase),angle:(close?0:i?-6:6)*(1-phase),
+    opacity:active||!lens?1:1-smooth(lens.phase*4)};
 }

@@ -1,0 +1,16 @@
+{% from 'video-card.html' import entry %}
+<p class="label">Private workspace</p>
+<div class="shelf-head"><h1 class="compact">My videos</h1><a class="download" href="{{ url_for('studio.home') }}">New video</a></div>
+<p>{{ shelf.videos|length }} videos · {{ shelf.playable }} playable · {{ shelf.working }} in progress</p>
+<div class="compose video-filters">
+  <input aria-label="Search videos" type="search" placeholder="Search by topic" id="query">
+  <select aria-label="Status" id="status"><option value="">All stages</option><option value="playable">Playable</option><option value="working">In progress</option><option value="attention">Needs attention</option><option value="saved">Saved drafts</option></select>
+  <select aria-label="Language" id="language"><option value="">All languages</option>
+    {% for lang in shelf.videos|map(attribute="language")|unique|sort %}<option value="{{ lang }}">{{ lang|title }}</option>{% endfor %}</select>
+</div>
+<section class="video-grid" id="all-films">{% for job in shelf.videos %}{{ entry(job) }}{% endfor %}</section>
+<p id="no-match" {{ 'hidden' if shelf.videos }}>No matching videos.</p>
+{% if shelf.archive %}<details><summary>Archive · {{ shelf.archive|length }} earlier pilots</summary>
+  <section class="video-grid">{% for job in shelf.archive %}{{ entry(job) }}{% endfor %}</section>
+</details>{% endif %}
+<script src="{{ url_for('studio.static',filename='videos.js') }}" defer></script>

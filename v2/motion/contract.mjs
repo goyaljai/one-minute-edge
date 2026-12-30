@@ -106,4 +106,4 @@ export function chooseFrames(plan) {
 }
 
 export const encoding={codec:'h264',muted:true,enforceAudioTrack:false,pixelFormat:'yuv420p',
-  colorSpace:'bt709',imageFormat:'png',concurrency:1,crf:18,x264Preset:'veryfast'};
+  colorSpace:'bt709',imageFormat:'jpeg',jpegQuality:97,concurrency:1,crf:17,x264Preset:'veryfast'};

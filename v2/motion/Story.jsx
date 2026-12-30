@@ -1,4 +1,5 @@
 import React,{createContext,useContext} from 'react';
+import {objectLens,stageBounds} from './moves.mjs';
 import {Img} from 'remotion';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
 
@@ -40,8 +41,14 @@ function Movement({frame,scene,row,vertical}) {
   const pos=(k,p)=>(1-p)**2*start[k]+2*(1-p)*p*mid[k]+p*p*end[k];
   if(row.change==='contrast')return <div style={{...box(467,87,5,347),background:c.amber,
       transform:'scaleY('+action+')'}}/>;
-  if(row.change==='inspect')return <div style={{...box(135+action*415,132,142,142),border:'9px solid '+color,
-    borderRadius:'50%',boxShadow:'0 7px 10px #0808084d',opacity:step(scene,'act',frame)}}/>;
+  if(row.change==='inspect'){
+    // Follow the two actual drawings, including the vertical handoff.
+    const a=stageBounds(scene.layout,false,0,null),b=stageBounds(scene.layout,false,1,null);
+    const x=a.x+a.width*.5+(b.x+b.width*.5-a.x-a.width*.5)*action;
+    const y=a.y+a.width*.41+(b.y+b.width*.41-a.y-a.width*.41)*action;
+    return <div style={{...box(x-85,y-85,170,170),border:'7px solid '+color,
+      borderRadius:'50%',boxShadow:'0 7px 10px #0808084d',opacity:step(scene,'act',frame)}}/>;
+  }
   return <svg viewBox="0 0 940 600" style={box(0,0,940,600)}>
     <path d={'M'+start.join(' ')+' Q'+mid.join(' ')+' '+end.join(' ')} stroke="#ffe1b980" strokeWidth="4" strokeDasharray="11 9" fill="none"/>
     {Array.from({length:row.change==='overload'?6:1},(_,index)=>{
@@ -58,7 +65,7 @@ function Movement({frame,scene,row,vertical}) {
   </svg>;
 }
 
-export function Story({scene,frame,stepIndex}){
+export function Story({scene,frame,stepIndex,schematic}){
   const row=scene.diagram.steps[stepIndex];
   const {layout}=scene;
   const close=layout==='detail'||layout==='lesson';
@@ -69,20 +76,31 @@ export function Story({scene,frame,stepIndex}){
   const left=scene.characters[0]?.position==='left'?421:74;
   const color=['overload','reject'].includes(row.change)?c.coral:c.mint;
   const width=lonely?900:579;
-  const src=close?[38,94,460]:lower?[28,86,374]:[22,108,315];
-  const dst=close?[597,142,290]:lower?[525,338,368]:[602,108,315];
+  const lens=objectLens(scene,frame);
+  const fade=lens&&lens.target!==-1?1-smooth(lens.phase*4):1;
   return <>
     <div data-box="stage" style={{...box(70,440,940,h),borderRadius:46,
       background:'radial-gradient(ellipse at 22% 10%,#58483390,transparent 82%),linear-gradient(165deg,#2d353a,#182128)',
       boxShadow:'inset 0 3px #988d777a,0 12px #100d0c,0 32px 29px #0b070653'}}>
       <div style={{...box(0,33,940,48),textAlign:'center',...cap(29,c.amber)}}>{row.verb}</div>
-      {[[src,row.source,row.sourceLabel],[dst,row.target,row.targetLabel]].map(([[x,y,w],id,label],i)=>
-        <div key={i} style={{...box(0,0,940,h),opacity:i?(.26+.74*action):1}}>
-          <StageProp slot={id} label={label} x={x} y={y} width={w} frame={frame} phase={i?result:action}
-            angle={close?0:(i?-6:6)} muted={i===0&&layout==='solve'&&result>.9}/>
-        </div>)}
-      {!close&&<Movement row={row} vertical={lower} frame={frame} scene={scene}/>}
-      {close&&<div style={{...box(501,240,113,128),...text(96,c.amber),opacity:action}}>→</div>}
+      {schematic?.parts?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:<>
+      {[[row.source,row.sourceLabel],[row.target,row.targetLabel]].map(([id,label],i)=>{
+        const pos=stageBounds(layout,!lonely,i,lens);
+        const fixed=stageBounds(layout,!lonely,i,null);
+        const caption=lens?.target===i&&lens.landed&&scene.move.preset==='map_dive'&&scene.move.label||label;
+        return <div key={i} style={{...box(0,0,940,h),opacity:pos.opacity*(i?(.26+.74*action):1)}}>
+          <StageProp slot={id} x={pos.x} y={pos.y} width={pos.width} frame={frame} phase={i?result:action}
+            angle={pos.angle} muted={i===0&&layout==='solve'&&result>.9&&fade===1}/>
+          <div data-check="prop-label" style={{...box(pos.x,pos.y+pos.width*336/410+8,pos.width,62),
+            ...text(Math.min(46,1.52*fixed.width/Math.max(1,caption.length)),c.ivory),textAlign:'center',
+            whiteSpace:'nowrap'}}>{caption}</div>
+        </div>;
+      })}
+      <div style={{opacity:fade}}>
+        {!close&&<Movement row={row} vertical={lower} frame={frame} scene={scene}/>}
+        {close&&<div style={{...box(501,240,113,128),...text(96,c.amber),opacity:action}}>→</div>}
+      </div>
+      </>}
       {!lonely&&<div style={{...box(82,542,776,8),background:color,transformOrigin:'left',transform:'scaleX('+hold+')'}}/>}
     </div>
     <div data-box="demonstration-result" style={{...box(lonely?90:left,lonely?1305:1141,width,lonely?116:208),
@@ -90,5 +108,24 @@ export function Story({scene,frame,stepIndex}){
       textAlign:lonely?'center':'left',opacity:result,transform:'translateY('+((1-result)*14)+'px)'}}>
       {row.outcome}
     </div>
+  </>;
+}
+
+function Schematic({scene,frame,art,row,height}){
+  const lens=objectLens(scene,frame);
+  const h=(height-212)*(lens?.phase===undefined?1:.75+.25*lens.phase),w=Math.round(h*410/336);
+  const elapsed=frame-at(scene,'act');
+  const travel=at(scene,'result')-at(scene,'act');
+  return <>
+    {art.parts.map((part,i)=>{
+      const enter=i===0?0:at(scene,'act')+travel*(i-1)/Math.max(1,art.parts.length-2);
+      const p=smooth((frame-enter+1)/12);
+      const t=smooth(elapsed/Math.max(1,travel));
+      return <Img key={part.name} src={part.image} style={{...box((940-w)/2+part.dx*t*w/410,91+(height-212-h)/2+part.dy*t*h/336,w,h),
+        opacity:p,transform:'translateY('+((1-p)*15)+'px)',filter:'drop-shadow(0px 6px 7px #0004)'}}/>;
+    })}
+    {[row.sourceLabel,row.targetLabel].map((label,i)=><div key={i} style={{
+       ...box(40+i*455,height-103,405,56),textAlign:'center',opacity:i?step(scene,'result',frame):1,
+       ...text(Math.min(40,635/label.length),i?c.amber:c.ivory)}}>{label}</div>)}
   </>;
 }

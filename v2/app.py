@@ -19,6 +19,10 @@ from editor import edit_script, jobs_for_owner, rating, revise, scene_request, s
 from timeline import schedule
 from critic import DIMENSIONS
 from companions import timestamp
+from pairing import ticket
+from jobs import job_app
+from allowance import latest
+from queue_view import activity, collections
 
 MATERIAL = {"recording_script.md":"Recording guide","captions.srt":"Captions",
             "sources.json":"Sources","post.txt":"Post copy"}
@@ -34,13 +38,19 @@ def create_app(config=None):
     config.prepare()
     app = Flask(__name__,static_folder=None)
     app.config.update(SECRET_KEY=config.secret, SESSION_COOKIE_NAME="edge_studio_v2",
-                      SESSION_COOKIE_PATH="/v2", SESSION_COOKIE_SECURE=True,
+                      SESSION_COOKIE_PATH=config.prefix, SESSION_COOKIE_SECURE=True,
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
-                      PERMANENT_SESSION_LIFETIME=timedelta(days=7), SESSION_REFRESH_EACH_REQUEST=False,
+                      PERMANENT_SESSION_LIFETIME=timedelta(days=7 if config.preview else 30), SESSION_REFRESH_EACH_REQUEST=False,
                       MAX_CONTENT_LENGTH=16384)
     app.jinja_env.globals["private_preview"]=bool(config.preview)
     app.jinja_env.globals["clock"]=timestamp
-    web = Blueprint("studio",__name__,url_prefix="/v2",static_folder="static")
+    if config.prefix=="/v2/owner":
+        app.config["SESSION_COOKIE_NAME"]="edge_studio_v2_owner"
+    web = Blueprint("studio",__name__,url_prefix=config.prefix,static_folder="static")
+
+    @app.context_processor
+    def weekly_usage():
+        return dict(allowance=latest(config) if session.get("authenticated") and not config.preview else None)
 
     @app.after_request
     def security(response):
@@ -83,12 +93,28 @@ def create_app(config=None):
             return render_template("studio.html",page="login")
         if config.preview:
             return redirect(url_for("studio.job_page",ident=config.preview),303)
-        return render_template("studio.html",page="owner",params={},nonce=secrets.token_hex(16),
-                               recent=jobs_for_owner(config))
+        return render_template("studio.html",page="owner",params={},product=config.app,nonce=secrets.token_hex(16),
+                               shelf=collections(config,jobs_for_owner(config)))
+
+    @web.get("/guide")
+    def guide():
+        return render_template("studio.html",page="guide")
+
+    @web.get("/api/allowance")
+    def account_meter():
+        return jsonify(latest(config))
+
+    @web.get("/videos")
+    def videos():
+        return render_template("studio.html",page="videos",shelf=collections(config,jobs_for_owner(config)))
 
     @web.post("/session")
     def login():
         approved=hmac.compare_digest(request.form.get("access","").encode(),config.access.encode())
+        if not config.preview and request.form.get("pair"):
+            approved=ticket(config,consume=request.form["pair"])
+            if not approved:
+                return render_template("studio.html",page="login",expired=True),401
         if config.preview and request.form.get("preview"):
             try:
                 approved=preview_signer(config.secret).loads(request.form["preview"],max_age=LINK_SECONDS)==config.preview
@@ -103,6 +129,10 @@ def create_app(config=None):
         session.update(authenticated=True,csrf=secrets.token_hex(24))
         session.permanent=True
         return redirect(url_for("studio.motion_review" if motion else "studio.home"),303)
+
+    @web.post("/devices")
+    def devices():
+        return render_template("studio.html",page="devices",pair_link=url_for("studio.home")+"#pair="+ticket(config))
 
     @web.post("/logout")
     def logout():
@@ -163,7 +193,7 @@ def create_app(config=None):
         def page(error=None):
             return render_template("studio.html",page="brand",ident=ident,
                                    logo=logo_id(folder),default=logo_id(config.data),
-                                   app_name=config.app["name"],error=error), 422 if error else 200
+                                   app_name=job_app(folder,config)["name"] if ident else config.app["name"],error=error), 422 if error else 200
         with lock(folder/("state.lock" if ident else "logo.lock")):
             if ident and read(folder/"state.json")["stage"] not in {"brief","script"}:
                 abort(409,description="Only unapproved scripts can change their logo.")
@@ -212,6 +242,8 @@ def create_app(config=None):
         if state["stage"]=="script":
             duration=sum(n for _,n in schedule(writing,selected,config.wps))
         return render_template("studio.html",page="job",state=state,writing=writing,
+                               product=job_app(job,config),
+                               activity=activity(config,job,state),
                                brief=field("brief",params),params=params,selected=selected,scenes=scenes,
                                duration=duration,dimensions=DIMENSIONS,rating=field("rating",{}),
                                has_motion=config.preview and (job/"motion/proof.json").is_file(),
@@ -273,9 +305,22 @@ def create_app(config=None):
     def job_state(ident):
         job=job_path(ident)
         state=read(job/"state.json")
+        live=activity(config,job,state)
+        if live:
+            state["revision"]=live["revision"]
         if (job/"progress.json").is_file():
             state["progress"]=read(job/"progress.json")
         return jsonify(state)
+
+    @web.get("/jobs/<ident>/art/<slot>.png")
+    def job_asset(ident,slot):
+        job=job_path(ident)
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}",slot):
+            abort(404)
+        path=job/"assets"/slot/"preview.png"
+        if path.resolve()!=path or not path.is_file() or not (path.parent/"asset.json").is_file():
+            abort(404)
+        return send_file(path,mimetype="image/png")
 
     @web.post("/jobs/<ident>/approve-stills")
     def accept_stills(ident):

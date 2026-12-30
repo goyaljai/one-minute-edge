@@ -47,8 +47,12 @@ def verify_illustration(chart, lines):
     intervals=[1000/r for r in chart["rates"]]
     shown=[*intervals,chart["workMs"],chart["uiMs"],chart["workMs"]-intervals[1]]
     for line in lines:
-        if re.search(r"\bdeadlines?\b",line,re.I):
-            raise NeedsRewrite("This trace shows refresh ticks, not scheduler deadlines. Describe the next refresh and display ticks.")
+        # Named misses are legitimate when the separate expected/actual data is
+        # present. Never turn an interval or a CPU slice into a deadline.
+        if re.search(r"\bdeadlines?\b",line,re.I) and (
+                not chart.get("presentation") or re.search(r"\d|\b(refresh|Hz|ms|milliseconds?)\b",line,re.I)
+                or not re.search(r"\b(miss(?:ed|es|ing)?|expected|actual|exceeded|compare|Perfetto)\b",line,re.I)):
+            raise NeedsRewrite("A refresh interval is not a deadline. Refer to expected and actual display events separately.")
         for value,unit in re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(Hz|ms|milliseconds?)\b",line,re.I):
             number=float(value)
             if unit.lower()=="hz":

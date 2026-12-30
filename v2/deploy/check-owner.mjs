@@ -1,0 +1,86 @@
+// Use a fresh one-use login and avoid logging private fragments.
+import {chromium} from 'playwright';
+import {execFileSync} from 'node:child_process';
+import {strict as assert} from 'node:assert';
+import {resolve} from 'node:path';
+import {readFileSync,readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+
+const origin='https://'+process.env.PREVIEW_SITE;
+const url=origin+'/v2/owner/';
+const shell=readdirSync('.chromium').find(n=>n.startsWith('chromium_headless_shell-'));
+const executablePath=resolve('.chromium',shell,'chrome-headless-shell-linux64/chrome-headless-shell');
+const browser=await chromium.launch({executablePath,headless:true});
+const code='from pairing import ticket;from config import Settings;print(ticket(Settings.load()))';
+const job=process.argv[2];
+assert.match(job,/^[a-f0-9]{32}$/);
+const secret=()=>execFileSync('.venv/bin/python',['-B','-c',code],{encoding:'utf8'}).trim();
+let value='';
+try{
+ for(const width of [390,1366]){
+   const context=await browser.newContext({viewport:{width,height:854},isMobile:width<600,hasTouch:width<600});
+   const page=await context.newPage();
+   page.setDefaultTimeout(12000);
+   const seen=[];
+   page.on('request',r=>seen.push(r.url()));
+   const check=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   value=secret();
+   await page.goto(url+'#pair='+value,{waitUntil:'commit'});
+   await page.getByRole('button',{name:'Create video'}).waitFor();
+   await check();
+   assert.equal(page.url(),url);
+   assert.deepEqual(await page.locator('[name=language] option').evaluateAll(nodes=>nodes.map(n=>n.value)),['hinglish','english']);
+   assert.equal(await page.inputValue('[name=language]'),'hinglish');
+   await page.selectOption('[name=language]','english');
+   await page.getByRole('link',{name:'How to use'}).click();
+   await page.locator('.help-list').waitFor();
+   await check();
+   await page.getByRole('link',{name:'My videos'}).first().click();
+   await page.locator('#all-films').waitFor();
+   await check();
+   const entries=page.locator('#all-films .film-row');
+   const size=await entries.count();
+   assert(size>=1);
+   assert(!(await page.locator('main').innerText()).includes('Studio tests'));
+   await page.selectOption('#status','playable');
+   const link=page.locator('#all-films a[href$="'+job+'"]');
+   assert(await link.isVisible());
+   const title=(await link.getAttribute('data-title'));
+   await page.fill('#query',title);
+   await page.selectOption('#language',await link.getAttribute('data-language'));
+   await check();
+   assert(await link.isVisible());
+   console.log(width,'px ·',size,'videos, topic search, guide and filters passed');
+   await page.goto(url+'jobs/'+job);
+   await page.locator('video').waitFor();
+   await check();
+   const time=await page.locator('video').evaluate(async v=>{
+      await v.play();
+      await new Promise(ok=>{v.addEventListener('seeked',ok,{once:true});v.currentTime=v.duration-2;});
+      v.pause();
+      return v.duration;
+   });
+   assert(time>0&&time<=75);
+   assert(await page.locator('.guide article').count()>2);
+   for(const name of ['video.mp4','recording_script.md','post.txt','sources.json','captions.srt']){
+     const link=url+'jobs/'+job+'/'+(name==='video.mp4'?name+'?download=1':'material/'+name);
+     const response=await context.request.get(link);
+     assert.equal(response.status(),200);
+     assert.match(response.headers()['content-disposition'],/attachment/);
+     const sum=x=>createHash('sha256').update(x).digest('hex');
+     assert.equal(sum(await response.body()),sum(readFileSync('runtime/jobs/'+job+'/'+name)));
+   }
+   await page.getByRole('link',{name:'Artwork'}).click();
+   await page.waitForSelector('article img');
+   await check();
+   await page.getByRole('button',{name:'Sign out'}).click();
+   await page.waitForSelector('#sign-in');
+   assert.equal((await context.request.get(url+'jobs/'+job)).status(),401);
+   assert(!seen.some(p=>p.includes(value)||!p.startsWith(url)));
+   console.log(width,'px, owner access, playback, language switch, all five file hashes, layout and logout passed');
+   await context.close();
+ }
+}catch(error){
+  console.error(String(error).replaceAll(value,'[redacted]').slice(0,300));
+  process.exitCode=1;
+}finally{await browser.close();}

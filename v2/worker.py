@@ -4,6 +4,11 @@ import os
 import subprocess
 import shutil
 import time
+import sys
+from dataclasses import replace
+from jobs import job_app
+from threading import Thread
+from allowance import refresh
 
 from config import ROOT, Settings
 from companions import recording_material
@@ -15,8 +20,10 @@ from jobs import (approve_stills, check_approval, check_render_approval, lock,
                   lookup, read, render_fingerprint, status, write)
 from timeline import NeedsRewrite, compile_movie
 from production import prepare_script
+from script_check import review_script
 from scene_edit import adjust
 from verify import check_previews, check_mp4
+from queue_view import ACTIVE,order,test_ids
 
 
 def run_renderer(job, config, mode):
@@ -31,6 +38,26 @@ def run_renderer(job, config, mode):
         raise RuntimeError(f"Could not produce {mode}. Check the job's local {mode} log.")
 
 
+def resume_export(job,config):
+    """Restart only uncommitted bytes once, after rechecking every pinned input."""
+    with lock(job/"state.lock"):
+        state=read(job/"state.json")
+        if state["stage"] not in {"rendering","failed"} or (job/"video.mp4").exists():
+            return False
+        if not (job/"stills-approval.json").is_file() or (job/"interruption").exists():
+            return False
+        check_render_approval(job,config)
+        check_previews(job)
+        history=job/"interruption"
+        history.mkdir(mode=0o700)
+        for item in ["progress.json","video.partial.mp4"]:
+            path=job/item
+            if path.exists():
+                path.rename(history/item)
+        status(job,"render_queued","Resuming export with verified previews")
+        return True
+
+
 def finish(job, config, selection, stage):
     check_render_approval(job, config)
     check_previews(job)
@@ -40,6 +67,8 @@ def finish(job, config, selection, stage):
     if movie != read(job/"scenes.json"):
         raise ValueError("Timeline does not match the approved writing and direction")
     if not (job / "video.mp4").exists():
+        if stage=="rendering" and resume_export(job,config):
+            stage="render_queued"
         if stage != "render_queued" or (job / "video.partial.mp4").exists():
             raise RuntimeError("Render interrupted. Inspect the saved job before trying again.")
         status(job, "rendering", "Rendering the approved draft")
@@ -87,12 +116,73 @@ def accept_preflight(job, config):
     return True
 
 
+def recover(job,reason):
+    """One bounded repair in place. Reuse the last good checkpoint, never re-encode a movie."""
+    with lock(job/"state.lock"):
+        if (not (job/"request.json").is_file() or not read(job/"request.json").get("automatic")
+                or (job/"video.mp4").exists() or (job/"video.partial.mp4").exists()
+                or (job/"stills-approval.json").exists()):
+            return False
+        stage=read(job/"state.json")["stage"]
+        if stage not in {"failed","rewrite","writing","researching","research_queued","script_check",
+                         "directing","queued","previewing","artwork"}:
+            return False
+        if (job/"editorial-original.json").exists() and not (job/"approval.json").exists():
+            if (job/"editorial-before-polish.json").exists():
+                return False
+            if (job/"proofread-request.json").exists():
+                if (job/"shorten-request.json").exists():
+                    return False
+                write(job/"shorten-request.json",dict(reason=str(reason)[:500]))
+                status(job,"script_check","Shortening the lines that missed their reading windows")
+                return True
+            write(job/"proofread-request.json",dict(reason=str(reason)[:500]))
+            status(job,"script_check","Correcting incomplete lines before direction")
+            return True
+        if (job/"recovery.json").exists():
+            return False
+        if (job/"approval.json").exists():
+            resume="queued"
+        elif (job/"writing.json").exists() and (job/"brief.json").exists():
+            resume="script_check"
+        else:
+            resume="writing" if (job/"research.json").exists() else "researching"
+        write(job/"recovery.json",dict(stage=stage,resume=resume,reason=str(reason)[:500]))
+        status(job,resume,"Repairing the plan using saved work")
+        return True
+
+
+def resume_layout(job,config):
+    """Recheck interrupted automatic work. Preserve the script, pinned assets and old measurements."""
+    with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
+        state=read(job/"state.json")
+        if (state["stage"] not in {"rendering","failed","previewing"} or (job/"video.mp4").exists()
+                or not read(job/"request.json").get("automatic") or (job/"resume-layout").exists()):
+            raise ValueError("Only unfinished automatic layouts can resume")
+        check_approval(job,config)
+        if not (job/"scenes.json").is_file():
+            raise ValueError("No saved layout")
+        history=job/"resume-layout"
+        history.mkdir(mode=0o700)
+        for item in ["preflight","stills-approval.json","previews.json","progress.json","video.partial.mp4"]:
+            p=job/item
+            if p.exists():
+                p.rename(history/item)
+        status(job,"queued","Rechecking the camera before the final export")
+
+
 def process(job, config):
     try:
+        config=replace(config,app=job_app(job,config))
         stage = read(job/"state.json")["stage"]
         if stage in {"research_queued","researching","writing"}:
             prepare_script(job,config)
-            return
+            stage=read(job/"state.json")["stage"]
+            if stage=="script":
+                return
+        if stage=="script_check":
+            review_script(job,config)
+            stage=read(job/"state.json")["stage"]
         selection = check_approval(job, config)
         if stage=="scene_queued":
             try:
@@ -128,10 +218,10 @@ def process(job, config):
         run_renderer(job,config,"preflight")
         if accept_preflight(job,config):
             finish(job,config,selection,"render_queued")
-    except NeedsRewrite as error:
-        status(job, "rewrite", str(error))
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, KeyError) as error:
-        status(job, "review" if (job/"video.mp4").is_file() else "failed", str(error)[:400])
+        if not recover(job,error):
+            failed="rewrite" if isinstance(error,NeedsRewrite) else "failed"
+            status(job, "review" if (job/"video.mp4").is_file() else failed, str(error)[:400])
 
 
 def work(config, once=False):
@@ -139,21 +229,27 @@ def work(config, once=False):
         raise ValueError("No worker is allowed in a read-only preview")
     config.prepare()
     with lock(config.data / "worker.lock", wait=False):
+        if not once:
+            Thread(target=refresh,args=(config,),daemon=True).start()
         while True:
             pending = []
+            tests=test_ids(config)
             for path in (config.data / "jobs").iterdir():
                 try:
                     job = lookup(config, path.name)
                 except KeyError:
                     continue
                 state = read(job / "state.json")
-                if state["stage"] in {"research_queued","researching","writing","queued", "directing", "previewing", "artwork",
-                                      "scene_queued","approved_render","render_queued", "rendering", "checking", "reviewing"}:
-                    pending.append((state["updated"], job))
+                if state["stage"] in ACTIVE:
+                    pending.append((order(state,tests),job))
             if pending:
-                process(min(pending)[1], config)
+                selected=min(pending)[1]
+                with lock(selected/"execution.lock"):
+                    process(selected, config)
             if once:
                 return
+            if pending and os.getenv("STUDIO_V2_RELOAD")=="1":
+                os.execv(sys.executable,[sys.executable,"-B","-u",str(ROOT/"worker.py")])
             if not pending:
                 time.sleep(2)
 
@@ -162,6 +258,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     actions=parser.add_mutually_exclusive_group()
     actions.add_argument("--once", action="store_true")
+    actions.add_argument("--recover", metavar="JOB_ID", help="Resume an interrupted automatic job in place")
+    actions.add_argument("--resume-layout",metavar="JOB_ID",help="Check a stopped layout again before export")
     actions.add_argument("--approve-stills", metavar="JOB_ID", help="Queue the reviewed pilot once and exit")
     actions.add_argument("--verify", metavar="JOB_ID", help="Recheck an existing export without rendering")
     options = parser.parse_args()
@@ -169,7 +267,16 @@ if __name__ == "__main__":
     settings=Settings.load()
     if settings.preview:
         raise SystemExit("Preview mode cannot run jobs")
-    if options.verify:
+    if options.resume_layout:
+        resume_layout(lookup(settings,options.resume_layout),settings)
+    elif options.recover:
+        folder=lookup(settings,options.recover)
+        state=read(folder/"state.json")
+        with lock(folder/"execution.lock",wait=False):
+            if state["stage"] not in {"failed","rewrite"} or not (
+                    resume_export(folder,settings) or recover(folder,state["message"])):
+                raise SystemExit("No safe automatic checkpoint")
+    elif options.verify:
         with lock(settings.data/"worker.lock",wait=False):
             folder=lookup(settings,options.verify)
             if not (folder/"video.mp4").is_file() or read(folder/"state.json")["stage"] not in {"draft","review","checking"}:

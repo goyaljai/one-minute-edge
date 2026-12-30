@@ -5,6 +5,35 @@ import {stage} from '../motion/presenter.mjs';
 import {swipe} from '../motion/design.mjs';
 import {measureCounts,cases} from '../motion/metrics.mjs';
 import {movie} from '../motion/contract.mjs';
+import faces from '../art/face.json' with {type:'json'};
+import {plateAt,withinFrame} from '../motion/kinetics.mjs';
+
+test('review and playback can hold a gesture and return to neutral',()=>{
+  const keys=[[0,0],[31,46],[74,46],[100,100]].map(([at,plate],i)=>({at,plate,x:0,y:0,angle:i===1?-5:0,scale:100}));
+  assert(withinFrame(keys));
+  const legacy=keys.map(({plate,...v})=>v);
+  assert(withinFrame(legacy));
+  for(let i=0;i<60;i++){
+    assert.equal(plateAt(legacy,i/59,48),Math.round(i/59*47));
+    if(i>=19&&i<=43)assert.equal(plateAt(keys,i/59,48),22);
+  }
+  assert.equal(plateAt(keys,1,48),47);
+  keys[2].plate=102;
+  assert(!withinFrame(keys));
+});
+
+test('mouth follows the visor on every plate, including the mirrored performance',()=>{
+  for(const [clip,n] of Object.entries({idle:60,'directed-pointup':48,celebrate:60})){
+    assert.equal(faces[clip].length,n);
+    for(const [i,[x,y,angle]] of faces[clip].entries()){
+      assert(Math.abs(x-226)<5 && Math.abs((480-x)-254)<5);
+      assert(y>=190 && y<=215 && Math.abs(angle)<7);
+      if(i)assert(Math.hypot(x-faces[clip][i-1][0],y-faces[clip][i-1][1])<4);
+    }
+  }
+  assert(faces.celebrate[17][1]<faces.idle[17][1]-10);
+  assert(faces['directed-pointup'][18][2]<-3);
+});
 
 test('freeze the missed frame until the comparison ends',()=>{
   for(let time=130;time<180;time++){

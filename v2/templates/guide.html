@@ -1,0 +1,33 @@
+<p class="label">Creator guide</p>
+<h1 class="compact">How to use Studio</h1>
+<p>Bring one idea. Studio makes a silent vertical short with captions. Record your own voice, add it in your editor, then publish it yourself.</p>
+<div class="actions"><a class="download" href="{{ url_for('studio.home') }}">New video</a><a class="download secondary" href="{{ url_for('studio.videos') }}">My videos</a></div>
+<section class="help-list">
+<article><h2>1. Start with a question</h2>
+  <p>Enter a topic, then give one example, your intended audience and any sources in Brief. Choose English or Hinglish in Roman letters. Leave the story choice to Studio or pick Comedy or Curiosity.</p>
+  <p>For example, try “Why can a smooth app stutter on a faster screen?” Include the measurement you want to explain and mark sample data as illustrative.</p>
+  <p>Check the app name and Google Play link. You can change them for this video only. The final five seconds show the app name. The listing is in post.txt.</p>
+  <p>Use Creative direction for a setting or analogy. The format is always 1080 × 1920 at 30 frames per second. The writer fits one idea into 75 seconds or less.</p>
+</article>
+<article><h2>2. Choose how to work</h2>
+  <p><strong>Create video</strong> runs research, writing, independent script checks, direction, artwork, layout, rendering and review automatically. No approval is required.</p>
+  <p><strong>Edit script first</strong> lets you choose a hook and change lines before you approve them. Choose scene previews there to request changes to a single scene before the final render. <strong>Save draft</strong> keeps your brief without starting the worker.</p>
+</article>
+<article><h2>3. Follow your video</h2>
+  <p>Open <a href="{{ url_for('studio.videos') }}">My videos</a> and search by topic or filter by language and stage. Studio runs one job at a time. You can close the tab while it works. A queued video waits for the worker. The render percentage tracks only the export step.</p>
+  <p>Studio tries to repair recoverable errors in the same job. Unapproved illustrations use a backup after two redraws. Check any flagged issues in the video’s review before posting. A playable draft can still be downloaded.</p>
+</article>
+<article><h2>4. Record and post</h2>
+  <p>Play the MP4 with the recording guide beside it or below it. Read each line inside its time window, leaving room for the pauses. Studio estimates caption timing from the script.</p>
+  <p>Download the MP4 or choose <strong>Download all five files</strong> for the video, recording script, SRT captions, source list and post copy. Align your recording to the first frame in your editor. Captions are already visible in the MP4.</p>
+</article>
+<article><h2>Logo and artwork</h2>
+  <p>Set your <a href="{{ url_for('studio.brand') }}">logo</a> before starting. Upload a PNG, JPEG or WebP up to 2 MB. To override the logo for one video, save a draft first. Existing videos keep their versions. Missing logos leave a visible draft mark on the final five seconds.</p>
+  <p><a href="{{ url_for('studio.library') }}">Artwork</a> stores approved assets. Disable one to stop reuse. Deleting a library copy preserves the versions attached to earlier jobs.</p>
+</article>
+<article><h2>Account and other devices</h2>
+  <p>Tap Weekly to see remaining Codex usage and its reset time on this device. The shared allowance covers agent work. Video encoding runs on this server. A dash means Studio has no recent reading.</p>
+  <p>Open a one-time private link on your other device within 24 hours. That device will be signed in for 30 days. Keep the link private.</p>
+  {{ form(url_for('studio.devices')) }}<button>Connect another device</button></form>
+</article>
+</section>

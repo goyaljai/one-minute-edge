@@ -60,7 +60,13 @@ def prepare_script(job,config,invoke=ask):
     context=dict(topicId=ident,language=info["language"],format=plan["format"],
                  claims=evidence["claims"],diagram=plan["diagram"],idea=info,
                  focus=evidence["focus"],careerGap=evidence["gap"],grounding=evidence["mustShow"])
+    if (job/"recovery.json").is_file():
+        failure=read(job/"recovery.json")
+        context.update(corrections=[failure["reason"], "Narrow the example. Use short spoken clauses with one supported fact each. Keep all evidence intact."])
     writing=draft(config,brief,context,["hook",*plan["middle"],"CTA"],invoke=invoke)
     write(job/"writing.json",validate(WRITING,writing))
     write(job/"brief.json",validate_brief(dict(brief,hook=writing["hooks"][0])))
-    status(job,"script","Choose your hook, edit your script and approve when ready")
+    if request.get("automatic"):
+        status(job,"script_check","Checking the hook, facts and reading pace")
+    else:
+        status(job,"script","Choose your hook, edit your script and approve when ready")

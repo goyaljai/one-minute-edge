@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from contracts import FPS, MAX_FRAMES, MOVIE, WRITING, validate
-from jobs import read, write
+from jobs import read, write, job_app
 
 
 def timestamp(frame, srt=False):
@@ -22,7 +22,8 @@ def save_text(path: Path, lines):
 def recording_material(job, config):
     movie = validate(MOVIE, read(job/"scenes.json"))
     writing = validate(WRITING, read(job/"writing.json"))
-    if movie["appName"] != config.app["name"]:
+    app=job_app(job,config)
+    if movie["appName"] != app["name"]:
         raise ValueError("App configuration changed since approval")
     guide = ["# " + movie["topic"], "",
              "Silent draft · Read the opening title once. Follow each cue and leave space for the pause.",
@@ -63,5 +64,5 @@ def recording_material(job, config):
     save_text(job/"captions.srt",subtitles)
     write(job/"sources.json",ledger)
     save_text(job/"post.txt",[movie["topic"],"",writing["description"],"",movie["appName"],
-                               config.app["storeUrl"] or "[Draft · Google Play listing pending]"])
+                               app["storeUrl"] or "[Draft · Google Play listing pending]"])
     return {"lines":len(ledger["lines"]), "captionGroups":count, "frames":cursor}

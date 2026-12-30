@@ -47,6 +47,20 @@ def private_root(env):
     return root
 
 
+def validate_app(name,url):
+    if len(name)>36 or any(ord(c)<32 for c in name):
+        raise ValueError("Use an app name of up to 36 characters")
+    if url:
+        parts=urlsplit(url)
+        ids=parse_qs(parts.query,keep_blank_values=True).get("id",[])
+        if (len(url)>2048 or parts.scheme!="https" or parts.netloc!="play.google.com"
+                or parts.path!="/store/apps/details" or len(ids)!=1 or parts.fragment
+                or not re.fullmatch(r"\w+(\.\w+)+",ids[0],re.ASCII)
+                or any(c.isspace() or ord(c)<32 for c in url)):
+            raise ValueError("Use an HTTPS Google Play app listing with one package ID")
+    return dict(name=name,storeUrl=url)
+
+
 @dataclass(frozen=True)
 class Settings:
     data: Path
@@ -56,6 +70,7 @@ class Settings:
     wps: float
     app: dict
     preview: str = ""
+    prefix: str = "/v2"
 
     @classmethod
     def load(cls, env=None):
@@ -73,25 +88,19 @@ class Settings:
         if not math.isfinite(wps) or not 0 < wps <= 2.5:
             raise ValueError("Reading rate must be positive and at most 2.5 words per second")
         url = get("STORE_URL")
-        if url:
-            parts = urlsplit(url)
-            ids = parse_qs(parts.query).get("id", [])
-            if (parts.scheme != "https" or parts.netloc != "play.google.com"
-                    or parts.path != "/store/apps/details" or len(ids) != 1
-                    or not re.fullmatch(r"\w+(\.\w+)+", ids[0], re.ASCII)
-                    or any(c.isspace() for c in url)):
-                raise ValueError("Invalid configured Google Play listing")
+        validate_app(get("APP_NAME"),url)
         # Keep empty legacy fields in the signed approval of the first pilot.
         app = dict(name=get("APP_NAME"), storeUrl=url, icon="", screenshots=[],
                    courses=json.loads(get("COURSES", "[]")))
         if not isinstance(app["courses"], list) or not all(isinstance(v, str) and v for v in app["courses"]):
             raise ValueError("Invalid courses in v2 configuration")
-        if len(app["name"]) > 36 or any(ord(c) < 32 for c in app["name"]):
-            raise ValueError("Invalid app name")
         preview=get("PREVIEW")
         if preview and not re.fullmatch(r"[0-9a-f]{32}",preview):
             raise ValueError("Preview access must be limited to one job ID")
-        return cls(data, secret, access, port, wps, app, preview)
+        prefix=get("PREFIX","/v2")
+        if prefix not in {"/v2","/v2/owner"} or (preview and prefix!="/v2"):
+            raise ValueError("Invalid Studio v2 mount")
+        return cls(data, secret, access, port, wps, app, preview, prefix)
 
     def prepare(self):
         for path in (self.data, self.data / "jobs", self.data / "tmp", self.data / "library"):

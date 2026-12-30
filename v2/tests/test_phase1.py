@@ -240,7 +240,58 @@ def drawing():
             "parts":[{"name":"sky","dx":0,"dy":0},{"name":"sun","dx":4,"dy":0}]}
 
 
+def layers():
+    return {"layers":[dict(name="sky",dx=0,dy=0,shapes='<rect width="410" height="336" fill="#ff9933"/>'),
+                      dict(name="sun",dx=4,dy=0,shapes='<circle cx="60" cy="70" r="48" fill="#fffefe"/>')]}
+
+
 class Library(Workspace, unittest.TestCase):
+    def test_action_is_approved_from_frames_and_pinned_across_library_changes(self):
+        commands=[]
+        keys=[dict(at=t,plate=p,x=0,y=0,angle=a,scale=100) for t,p,a in
+              [(0,0,0),(30,48,-6),(71,48,-4),(100,100,0)]]
+        def generate(cfg,role,prompt,schema,images=()):
+            commands.append(role)
+            if role=="choreographer":
+                return dict(clip="directed-pointup",keys=keys)
+            self.assertEqual([p.name for p in images],["preview.png","phone.png"])
+            self.assertNotIn('"keys"',prompt)
+            return dict(style=4,recognisability=4,phone=5,feedback="Clear hold")
+        def render(folder,program):
+            self.assertEqual(program["keys"],keys)
+            paths=[folder/name for name in ("preview.png","phone.png")]
+            for path in paths:
+                path.write_bytes(b"preview")
+            return paths
+        with patch("artwork.preview_action",side_effect=render):
+            saved=acquire(self.settings,self.job,self.request,generate,kind="action")
+        self.assertEqual(commands,["choreographer","art director"])
+        self.assertFalse(saved["fallback"])
+        change_asset(self.settings,saved["id"],"delete")
+        self.assertEqual(read(self.job/"assets/feed/animation.json")["keys"],keys)
+        self.assertEqual(acquire(self.settings,self.job,self.request,None,kind="action")["id"],saved["id"])
+
+    def test_new_diagram_is_validated_before_the_reviewer_sees_renders(self):
+        from artwork import assemble
+        art=layers()
+        art["layers"][0]["shapes"]='<rect x="48" y="35" width="276" height="160" fill="#ff9933"/>'
+        def fake(cfg,role,prompt,schema,images=()):
+            if role=="illustrator":
+                return art
+            self.assertNotIn("<svg",prompt)
+            self.assertEqual(len(images),4)
+            return dict(style=5,recognisability=5,phone=4,feedback="Clear")
+        saved=acquire(self.settings,self.job,self.request,fake,kind="diagram")
+        self.assertEqual(saved["kind"],"diagram")
+        self.assertFalse(saved["fallback"])
+        art["layers"][1]["name"]="sky"
+        with self.assertRaises(ValueError):
+            assemble(art)
+        art["layers"][1]["name"]="sun"
+        art["layers"][1]["shapes"]='<script>alert(1)</script>'
+        with self.assertRaises(ValueError):
+            assemble(art)
+
     def setUp(self):
         super().setUp()
         self.request=read(ROOT/"fixtures/gallery.json")["feed"]
@@ -265,7 +316,7 @@ class Library(Workspace, unittest.TestCase):
             calls.append(role)
             if role=="illustrator":
                 if len(calls)==3:self.assertIn("increase contrast",prompt)
-                return drawing()
+                return layers()
             self.assertNotIn("<svg",prompt)
             self.assertEqual(len(images),4)
             for p in images:self.assertTrue(p.read_bytes().startswith(b"\x89PNG"))
@@ -298,7 +349,7 @@ class Library(Workspace, unittest.TestCase):
     def test_no_adjacent_repeat_and_resume_redraw_budget(self):
         def fake(cfg,role,prompt,schema,images=()):
             if role=="illustrator":
-                return drawing()
+                return layers()
             return dict(style=5,recognisability=4,phone=5,feedback="Pass")
         request=dict(self.request,slot="next")
         original=acquire(self.settings,self.job,self.request,fake)

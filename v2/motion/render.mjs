@@ -3,6 +3,7 @@ import {resolve,dirname,basename} from 'node:path';
 import {openBrowser,renderStill,renderMedia,selectComposition} from '@remotion/renderer';
 import {movie,scene,chooseFrames,encoding} from './contract.mjs';
 import {assertMotion} from './moves.mjs';
+import {withinFrame} from './kinetics.mjs';
 import {reportPrefix} from './layout.mjs';
 
 const job=realpathSync(process.argv[2]);
@@ -40,9 +41,15 @@ for(const slot of slots){
   if(!existsSync(resolve(job,folder,'asset.json')))throw Error('Missing pinned asset');
   const asset=read(folder+'asset.json');
   if(asset.fallback){assets[slot]={label:asset.label};continue;}
+  const animation=read(folder+'animation.json');
+  if(asset.kind==='action'){
+    if(!['idle','directed-pointup','celebrate'].includes(animation.clip)||!withinFrame(animation.keys))
+      throw Error('Invalid saved movement');
+    assets[slot]={program:animation};
+    continue;
+  }
   const vector=readFileSync(resolve(job,folder,'art.svg'),'utf8');
   const layers=vector.match(/<g id="[^"]+">[\s\S]*?<\/g>/g)??[];
-  const animation=read(folder+'animation.json');
   if(layers.length!==animation.length||/<(script|image|foreignObject)|\bon\w+\s*=|href=|url\s*\(/i.test(vector))
     throw Error('Unexpected artwork structure');
   assets[slot]={parts:animation.map((part,i)=>{

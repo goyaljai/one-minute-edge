@@ -1,16 +1,28 @@
 # Studio v2 handoff
 
-Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a07c2d15f1a9a`. Every file lives under v2. The server, worker, dependencies, cache, private config, cookie, port and jobs are independent. Never read production runs or import v1 modules. No operations on the existing service. Use one low priority worker. Full VPS renders are limited to the Phase 1 Android pilot and one each for the two Phase 2 pilots. Android improvements use stills only.
+Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a07c2d15f1a9a`. Every file lives under v2. The server, worker, dependencies, cache, private config, cookie, port and jobs are independent. Never read production runs or import v1 modules. No operations on the existing service. Use one low priority worker. Keep all work isolated in this worktree.
 
 ## Output for phones
 
 All videos, including previews, use portrait 9:16, 1080 × 1920 at 30 fps for Reels and Shorts. No landscape or square export mode. Compose for the phone from the start and keep essential type between y=200 and y=1600. Use the same portrait player on phones and laptops. Reject incompatible dimensions at export.
 
-## Current checkpoint · Motion approval
+## Current work · owner workflow and bilingual release tests
 
-Phase 1 is accepted as a pilot. Phase 2 is in review. The two authorized films have been encoded once each. The Android changes remain stills and a 12-second silent motion study only. Stop for owner approval of the motion study before a full Android render or advancement to the next phase. The owner delegated review of the two Phase 2 scripts. Normal scripts require owner approval.
+The owner approved the 12-second study and asked for Bit’s mouth to follow the head. The older phase checkpoints below are historical evidence. The following current decisions supersede any conflicting notes.
 
-Only the read-only v2 preview may be updated, to add the study and nine images. Leave owner login, queue and full rendering off the preview host. The eventual production app will be v2 alone. Keep v1 and its link intact until a separate cutover with backup, rollback, URL decision and explicit authorization. No Studio v1 imports, data paths, voice generation, legacy job conversion or recut loops in v2.
+- Run through all remaining phases without another stop. Self-review and give status roughly once per minute. The test matrix is the ten developer briefs in **both** English and Roman Hinglish, twenty silent 9:16 exports. Use one limited, low-priority worker on the VPS. No concurrent movies or recuts. Reuse the owner-approved Android script. The independent script reviewer handles the rest.
+- Owner jobs run automatically from Create video to silent playback, recording guide and five downloadable files. No required approval screen. Keep voluntary script and scene editing plus saved drafts and independent review. The owner records, merges and posts by hand. No automatic publishing or TTS. Pre-fill the app name and Play link on each form, save them per job, and keep the chosen link in post.txt.
+- Keep the engine topic-independent. Fixtures belong to tests. Exercise a separate non-fixture owner brief. Changes to source contracts, prompts and components must pass the bilingual regression suite.
+- Build on approved SVG asset generation. Add independently reviewed, reusable motion and diagram definitions, version pinning, disabled/deleted assets, bounded redraws and labelled fallbacks. Generate backgrounds by subject and location. Remove the universal foreground. Keep runtime execution restricted to validated drawing and motion operations.
+- After local owner tests, serve private owner authoring under /v2 with a separate access boundary. Keep existing preview links read-only and keep v1 running. Future v1 retirement and permanent host changes require separate authorization. No secrets in source.
+- The owner has not supplied a logo. Keep an explicit draft end card, the configured app name and Play Store action. No QR, course promises or made-up app artwork.
+
+### Owner release checklist
+- Treat all jobs, including the bilingual suite, as the owner’s videos. One searchable library. Language is a property of a video. Keep earlier pilots in the archive with their original files. Show the active stage, queue order, artwork progress, render percentage and recovery status.
+- Port the private usage meter and How to Use guide as independent v2 features. The web process reads a sanitized weekly snapshot only. Account credentials stay with the isolated worker.
+- Preserve whole natural sentences before distributing words across caption groups. A corrected line must still pass the independent check. Recover in the same job from verified checkpoints. Never restart a completed encode. Keep a watchable draft for review findings.
+- Check label geometry during camera moves in addition to the object at the center. Inspect the phone and desktop owner pages with real active, waiting and finished jobs.
+- Test owner access, anonymous denial, private playback, seeking, companion downloads and recovery after restart. Complete all twenty tests. Keep the v1 production service and storage untouched until v2 is proven and the owner approves a cutover and cleanup.
 
 ### Motion direction addendum
 
@@ -20,16 +32,16 @@ Study only movement and timing in the supplied 41.33 s, 30 fps reference. The pr
 - Configure presets in `motion/moves.json` in frames at 30 fps and select a move in each new directed scene. The focus zoom takes up to 1.8× over 21 frames, holds and returns over 18. Diagram dive takes 30 frames and reveals the label after landing. Morph unfolds over 24. Wipe takes 12 and crossfade takes 9. A slow reveal push reaches 1.25×. A synchronized count and gauge run 45–60 frames. Stamp dims the surface. Build follows phrase cues. Overlay brings the comparison into place.
 - Keep scalable art in SVG. Verify zoom targets stay inside the viewport, on-screen type remains the same size and essential content remains in the safe zone. The actor should react to the reveal. A silent film uses the reading schedule for word highlighting. It has no measured speech onsets.
 - Deliver the 360-frame Android motion excerpt, exactly 12 s, and before, peak and after stills for focus zoom, morph and count-up. Check the exported frames and mobile playback. The excerpt ends at the timing demonstration and has no sales ending. Complete shorts still end with the five-second invitation.
-- This checkpoint is mandatory. Do not spend a full render on the new direction until the owner approves it.
+- This checkpoint passed. The approved motion direction carries into the Android film.
 
 ### Progress by phase
 
 | Phase | Verified | Open |
 | --- | --- | --- |
 | 1 · Foundation | Owner viewed Android. Isolated queue, silent export, private preview, automatic artwork checks and three stills | Original film remains a draft |
-| 2 · Visuals | Two single exports, decoded and reviewed. Dynamic prop and environment trials. Presenter entrance measurements corrected. Motion study and nine decoded frames available in private preview | Creative scores below threshold. Awaiting owner review of the motion test |
-| 3 · Authoring | Local prototypes for research, script editing, saved jobs, logo upload, scene feedback, bundles | End-to-end phone and desktop owner review and permission to expose editing |
-| 4 · Quality | Ten lightweight contract checks, per-frame measurements, independent critique of each pilot, owner scoring form | Full suite authorization, human evaluation, uploaded logo, production release decision |
+| 2 · Visuals | Two single exports, decoded and reviewed. Dynamic prop and environment trials. Presenter entrance measurements corrected. Motion study and nine decoded frames available in private preview | Owner approved motion. Visor anchors checked over 168 plates. Some creative scores below threshold. Check the new renders |
+| 3 · Authoring | Private owner enabled. Create video, optional editing, logo upload, per-job app fields, scene feedback and bundles. My videos, queue status, weekly allowance and guide live. Verified owner access, phone and desktop playback and five download hashes | Final owner retest after the suite |
+| 4 · Quality | Ten lightweight contract checks, per-frame measurements, independent critique of each pilot, owner scoring form | Authorized bilingual suite in progress, human evaluation, uploaded logo, production release decision |
 
 ### Motion review evidence · 2026-12-30
 
@@ -44,11 +56,11 @@ Study only movement and timing in the supplied 41.33 s, 30 fps reference. The pr
 - Roman Hinglish first. Silent vertical H.264 at 1080 × 1920, 30 fps, yuv420p and BT.709. Use a 2.3 words/s default, never above 2.5. Rewrite excess content before rendering. Hard limit 75 seconds including the final 150 frames.
 - The pilot script and the hook “Scroll atka. Kotlin ki galti ya aapki?” were approved in chat. The hook has seven words. No other text, branding or greeting in the opening. Charcoal workspace, ivory phone, amber trace. The illustrative case is a 12 ms task crossing the next refresh at 120 Hz. Distinguish a refresh interval from the scheduler's actual deadline. A retest shows the same work on a worker and the UI free sooner. Never call this a measured capture.
 - The app name and existing listing were confirmed for now. Read them only from private v2 config. No QR or app screenshots. The owner can upload a default logo, override it per unapproved script or restore the default. Each job keeps an independent snapshot. Missing logo means an explicit draft placeholder. Make no course promises. Keep personal credentials and config outside Git.
-- Codex directs supported motions and copy. Do not generate executable components during jobs. Data is schema checked twice with one validation retry. Only script approval is mandatory in normal use. This first pilot has an additional manual checkpoint for the three stills. One render and one review per job, preserve the draft and report findings. No automated recuts.
+- Codex directs supported motions and copy. Do not generate executable components during jobs. Data is schema checked twice with one validation retry. Independent script review runs automatically for normal use. One render and one review per job, preserve the draft and report findings. No automated recuts.
 - Search the asset library first. A drawing agent produces original SVG and motion metadata. Test safety, geometry, parts and rendered bounds. An independent agent sees the actual rendered images, never the source. Require 4/5 in recognisability, style and phone readability. Two redraws with feedback, then a visibly labelled fallback. No operator asset review. Preserve versioned copies per job even after disable or delete.
-- No paid services or heavy new dependencies without permission. No other heavy renders. Run all ten lightweight brief checks at each shared change. The other seven full video jobs wait for approval.
+- No paid services or heavy new dependencies without permission. Run all twenty lightweight brief checks at each shared change. The twenty full bilingual test jobs are authorized.
 
-## Phases
+## Original delivery phases and historical decisions
 
 1. Isolated app, project locks, deployment examples, contract, deterministic timing, visual system, export verification, dynamic assets and a minimal live director. Use saved research and an approved script for the Android pilot. Inspect the hook, diagnosis and result stills and stop before full render. After approval render once, inspect, report and wait. See [acceptance checks](PHASE1.md).
 2. Broaden reusable actions, emotions, locations and diagrams. Include supporting characters. Validate topics 7 (class imbalance and a correct confusion matrix) and 3 (token generation through attention) after render authorization.

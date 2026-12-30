@@ -1,21 +1,62 @@
-"""Write a timed draft from a researched brief. Owner approval is a separate step."""
+"""Write a timed draft from a researched brief without fitting by acceleration."""
 import json
+from math import floor
 from copy import deepcopy
 from agent import ask
 from config import ROOT
 from contracts import BEAT, array, obj, text, validate, bounded, one
-from timeline import schedule
+from timeline import schedule,token
 
-PHRASES = obj(**{key:item for key,item in BEAT["properties"].items() if key!="line"})
+PHRASES = obj(**{key:item for key,item in BEAT["properties"].items() if key!="groups"})
 PHRASES["properties"]["pause"] = bounded(0.25,0.65)
 COPY = obj(hooks=array(text(64),3,3), rationale=text(), description=text(), beats=array(PHRASES,4,15))
 CTA = {"hinglish":"Play Store se app download karo.", "english":"Download the app from the Play Store."}
+
+
+def partition(words):
+    """Reflow text losslessly, reserving enough pixels for phone-sized type."""
+    groups=[]
+    for word in words:
+        if not groups or len(groups[-1])==4 or len(" ".join([*groups[-1],word]))>25:
+            groups.append([])
+        groups[-1].append(word)
+    for i in range(1,len(groups)):
+        if len(groups[i])==1 and len(groups[i-1])>=3:
+            tail=groups[i-1][-1]
+            if not tail.endswith((".","?","!",",")) and len(tail+" "+groups[i][0])<=25:
+                groups[i].insert(0,groups[i-1].pop())
+    return [" ".join(g) for g in groups]
+
+
+def budget(wps,middle):
+    # Reserve up to four seconds for the hook, five for CTA and the longest
+    # allowed pause on every middle line. Work with whole spoken words.
+    return min(16,floor((min(8,66/middle)-.65)*wps))
+
+
+def normalize(proposal,cta):
+    script=deepcopy(proposal)
+    beats=script["beats"]
+    for i,b in enumerate(beats):
+        joined=b["line"]
+        line=script["hooks"][0] if i==0 else cta if i==len(beats)-1 else joined
+        line=" ".join(line.split())
+        if not line:
+            raise ValueError(f"Write a complete sentence for {b['id']}")
+        b["groups"]=partition(line.split())
+        b["line"]=line
+        if token(b["stress"]) not in map(token,line.split()):
+            b["stress"]=max(line.split(),key=len)
+    return script
 
 
 def draft(config, brief, research, purposes, invoke=ask):
     prompt = (ROOT / "writer.txt").read_text()
     params = dict(brief=brief, research=research, purposes=purposes, wps=config.wps,
                   cta=CTA[research["language"]])
+    limit=budget(config.wps,len(purposes)-2)
+    params.update(maxWordsPerMiddleLine=limit,maxWordsPerHook=7)
+    prompt+="\nThe outline is context. Compress each idea to one action. Use a maximum of "+str(limit)+" words per middle line, including short connecting words. Write each line as a complete sentence without caption markers. Say what the method checks in ordinary language rather than speaking a long dotted method name. Avoid oversized identifiers. Never read a list of constants."
     chart=research["diagram"]
     schema=deepcopy(COPY)
     beat_fields=schema["properties"]["beats"]["items"]["properties"]
@@ -30,8 +71,10 @@ def draft(config, brief, research, purposes, invoke=ask):
     def check(proposal):
         validate(schema, proposal)
         script = {k:research[k] for k in ("topicId","format","language","claims","diagram")}
-        script.update(proposal)
-        script["beats"]=[dict(b,line=" ".join(b["groups"])) for b in proposal["beats"]]
+        script.update(normalize(proposal,params["cta"]))
+        for b in script["beats"][1:-1]:
+            if len(b["line"].split())>limit:
+                raise ValueError(f"Rewrite {b['id']} in at most {limit} words. One action. Keep other lines.")
         if len(script["beats"])!=len(purposes):
             raise ValueError("One beat per supplied purpose, including hook and CTA")
         if len(set(b["id"] for b in script["beats"])) != len(purposes):

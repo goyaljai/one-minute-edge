@@ -24,7 +24,12 @@ function Workbench({scene,frame,scenery}) {
     </div>}
     {art?.parts&&<AbsoluteFill style={{background:'linear-gradient(#1313167a,#14101699 20%,#1b14182d 39%,#1b1418 60%,transparent 66%)'}}/>}
     <AbsoluteFill style={{background:light}}/>
-    <Img src={staticFile('desk.webp')} style={{...box(-60,-50,1200,2020),transform:'translateX('+(-24*pan)+'px)'}}/>
+    {!art?.parts||['phone','office'].includes(scene.set)?
+      <Img src={staticFile('desk.webp')} style={{...box(-60,-50,1200,2020),transform:'translateX('+(-24*pan)+'px)'}}/>:
+      <div style={{...box(-66,1090,1212,845),background:
+        'linear-gradient(161deg,#fff5dc10,transparent 37%),linear-gradient(#18191600,'+
+        ({street:'#564134',classroom:'#705137',server:'#253c41',terminal:'#253138'}[scene.set]??'#40352e')+
+        ' 14%,#161514 95%)',transform:'translateX('+(-24*pan)+'px)'}}/>}
     <AbsoluteFill style={{background:'linear-gradient(transparent 77%,#100d1033 93%,#100d1077)'}}/>
   </>;
 }
@@ -115,11 +120,13 @@ const components={hero:Poster,split:Devices,ruler:Ruler,scope:Trace,focus:Trace,
 
 function Scene({scene,appName,logo,index,placements,previous}) {
   const frame=useCurrentFrame();
+  const assets=useContext(StudioAssets);
+  const assignment=(key,s)=>s&&placements[key]?.scene===s.id?assets[placements[key].slot]:null;
   const container=useRef(null);
   useLayoutEffect(()=>{
     console.log(reportPrefix+JSON.stringify(measure(container.current,scene,frame)));
   },[scene,frame]);
-  const instrument=(scene.layout==='scope'&&scene.move?.preset==='morph'&&previous?.layout==='hero')||
+  const instrument=(scene.layout==='scope'&&scene.move?.preset==='morph')||
                    (scene.layout==='focus'&&scene.move?.preset==='count_up');
   const Visual=instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
   const Prior=previous&&(components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
@@ -138,16 +145,17 @@ function Scene({scene,appName,logo,index,placements,previous}) {
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
       <Direction scene={scene} frame={frame} customMorph={instrument}
         previous={Prior&&<Prior scene={previous} frame={previous.duration-1} name={appName} logo={logo}
-          stepIndex={index-2} cover={cover}/>}>
+          stepIndex={index-2} cover={cover} schematic={assignment('diagram',previous)}/>}>
       <Visual scene={scene} frame={frame} name={appName} logo={logo}
-        stepIndex={index-1} cover={cover}/>
+        stepIndex={index-1} cover={cover} schematic={assignment('diagram',scene)}/>
       </Direction>
       {!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>
         <div style={{...text(37,c.paper,800),marginTop:12}}>{scene.copy.detail}</div>
       </Outcome>}
     </AbsoluteFill>
-    {scene.characters.map(actor=><Presenter actor={actor} key={actor.id} scene={scene} frame={frame}/>)}
+    {scene.characters.map(actor=><Presenter actor={actor} key={actor.id} scene={scene} frame={frame}
+        program={assignment('performance',scene)?.program}/>)}
     {scene.preview!=='hook'&&scene.layout!=='end'&&<Captions scene={scene} frame={frame}/>}
     {wipe&&frame<motion.transition&&<AbsoluteFill style={{background:'linear-gradient(90deg,#a44b22,#ffbd59 97%,#ffdf96 97%)',opacity:.92,
        transform:`translateX(${smooth(frame/motion.transition)*120}%) skewX(-6deg)`}}/>}

@@ -9,6 +9,8 @@ from contracts import WRITING, validate
 from jobs import read,write,new_folder,lock,status,fingerprint
 from timeline import schedule,token
 from critic import DIMENSIONS, needs_attention
+from config import validate_app
+from jobs import job_app
 
 
 def clean(text, length, *, required=False):
@@ -45,9 +47,13 @@ def request_fields(form):
 
 def submit(config,form,job=None):
     data=request_fields(form)
+    defaults=job_app(job,config) if job else config.app
+    data["app"]=validate_app(form.get("appName",defaults["name"]).strip(),
+                             form.get("storeUrl",defaults["storeUrl"]).strip())
     action=form.get("intent","save")
-    if action not in {"save","write"}:
-        raise ValueError("Choose Save draft or Prepare script")
+    if action not in {"save","write","create"}:
+        raise ValueError("Choose Create video, Save draft or Edit script first")
+    data["automatic"]=action=="create"
     new=job is None
     if new:
         nonce=form.get("nonce","")
@@ -68,7 +74,7 @@ def submit(config,form,job=None):
         elif read(job/"state.json")["stage"]!="brief":
             raise ValueError("This draft is locked")
         write(job/"request.json",data)
-        if action=="write":
+        if action in {"write","create"}:
             status(job,"research_queued","Waiting for the research agent")
         else:
             status(job,"brief","Brief saved")
@@ -181,7 +187,8 @@ def rating(job,form,config):
         if not all((job/f).is_file() for f in ("video.mp4","review.json","verification.json","post.txt")):
             raise ValueError("The export and review must be complete")
         problems=[]
-        if not current_logo(job) or not config.app["name"] or not config.app["storeUrl"]:
+        app=job_app(job,config)
+        if not current_logo(job) or not app["name"] or not app["storeUrl"]:
             problems.append("app details or logo missing")
         if any(read(p).get("fallback") for p in (job/"assets").glob("*/asset.json")):
             problems.append("unapproved artwork")
@@ -204,5 +211,7 @@ def jobs_for_owner(config):
             continue
         path=p/("request.json" if (p/"request.json").is_file() else "brief.json")
         if path.is_file():
-            rows.append({**read(p/"state.json"),"title":read(path)["title"]})
+            data=read(path)
+            language=data.get("language") or (read(p/"writing.json")["language"] if (p/"writing.json").exists() else "")
+            rows.append({**read(p/"state.json"),"title":data["title"],"language":language})
     return sorted(rows,key=lambda row:-row["updated"])

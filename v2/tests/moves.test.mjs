@@ -3,6 +3,23 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {presets,assertMotion,cameraAt,assertTarget,viewport,reading,stableText,movePhase} from '../motion/moves.mjs';
 import {measure} from '../motion/layout.mjs';
+import {objectLens,stageBounds} from '../motion/moves.mjs';
+
+test('an object focus keeps the artwork and label inside the presentation board',()=>{
+  for(const [layout,actor] of [['probe',true],['detail',false],['handoff',false],['lesson',true],['bench',true]]){
+    for(const preset of ['focus_zoom','map_dive','push_in'])for(const target of ['source','destination','evidence']){
+      const scene={layout,characters:actor?[{}]:[],duration:218,diagram:{kind:'story'},
+        move:{...presets[preset],start:21,preset,target}};
+      for(let frame=0;frame<scene.duration;frame++){
+        const lens=objectLens(scene,frame);
+        for(const i of [0,1]){
+          const {x,y,width}=stageBounds(layout,actor,i,lens);
+          assert(x>=0&&x+width<=940&&y>=80&&y+width*336/410+70<=(actor?611:843));
+        }
+      }
+    }
+  }
+});
 
 const input=JSON.parse(readFileSync('fixtures/motion-study.json'));
 const sequence=input.beats.map((s,i)=>({...s,duration:s.frames,line:s.groups.join(' '),characters:i===2?[{}]:[],

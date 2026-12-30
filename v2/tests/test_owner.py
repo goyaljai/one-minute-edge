@@ -52,7 +52,7 @@ def mocked_chain(topic):
                   rationale="Compare the two inputs",beats=[])
     for i,groups in enumerate(lines):
         parts=[p for p in groups if p]
-        copydata["beats"].append(dict(id="step-"+str(i),groups=parts,pause=.4,stress=parts[0].split()[0],
+        copydata["beats"].append(dict(id="step-"+str(i),line=" ".join(parts),pause=.4,stress=parts[0].split()[0],
                 tag="fact" if i==2 else "fiction",claimIds=["example"] if i==2 else [],delivery="Pause"))
     instructions=[]
     for i,layout in enumerate(["teaser","bench","probe","solve","lesson","end"]):

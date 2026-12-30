@@ -1,6 +1,8 @@
 import React from 'react';
 import {Img,staticFile} from 'remotion';
 import {stage} from './presenter.mjs';
+import faces from '../art/face.json' with {type:'json'};
+import {pose,plateAt} from './kinetics.mjs';
 import {box,c,ease} from './design.mjs';
 
 function Expression({actor,state}) {
@@ -9,14 +11,16 @@ function Expression({actor,state}) {
   const celebrate=clip==='celebrate';
   const shocked=emotion==='shocked';
   const sad=emotion==='sad'||emotion==='angry';
-  const curve=emotion==='smug'?'M24 18 Q56 45 79 6':sad?'M22 30 Q50 3 78 30':
-    celebrate?'M18 10 Q50 55 82 10':'M25 16 Q50 40 75 16';
-  const breath=.6*Math.sin(index*Math.PI*2/72);
-  return <svg viewBox="0 0 100 48" style={{...box('40%',(38.6-breath)+'%','20%','9%'),overflow:'visible'}}>
-    {shocked?<ellipse cx="50" cy="24" rx={10+6*emphasis} ry={9+6*emphasis} fill="#041521" stroke="#8BF6F4" strokeWidth="5"/>:
-      <path d={curve} fill="none" stroke="#92F8F5" strokeWidth="6" strokeLinecap="round"/>}
-    {emotion==='sad'&&<path d="M-18 2Q-33 23 -19 26Q-5 28 -18 2" fill="#70dcff"/>}
-    {emotion==='angry'&&<path d="M-43 -72L4 -54 M96 -54L143 -72" stroke="#FF905A" strokeWidth="10" strokeLinecap="round"/>}
+  const [x,y,angle]=faces[clip][index];
+  const curve=emotion==='smug'?'M-18 -2 Q1 11 18 -6':sad?'M-16 5 Q0 -8 16 5':
+    celebrate?'M-20 -5 Q0 16 20 -5':'M-16 -3 Q0 10 16 -3';
+  return <svg viewBox="0 0 480 480" style={box(0,0,'100%','100%')}>
+    <g transform={'translate('+x+' '+y+') rotate('+angle+')'}>
+      {shocked?<ellipse rx={6+3*emphasis} ry={6+4*emphasis} fill="#041521" stroke="#8BF6F4" strokeWidth="5"/>:
+        <path d={curve} fill="none" stroke="#92F8F5" strokeWidth="5.5" strokeLinecap="round"/>}
+      {emotion==='sad'&&<path d="M-62 -13Q-72 3 -62 4Q-52 3 -62 -13" fill="#70dcff"/>}
+      {emotion==='angry'&&<path d="M-73 -59L-29 -48 M29 -48L73 -59" stroke="#FF905A" strokeWidth="8" strokeLinecap="round"/>}
+    </g>
   </svg>;
 }
 
@@ -58,8 +62,15 @@ function Colleague({actor,state}) {
     <circle cx="268" cy="263" r="18" fill="#E9A568"/></g></svg>;
 }
 
-export function Presenter({actor,scene,frame}) {
+export function Presenter({actor,scene,frame,program}) {
   const s=stage(scene,actor,frame);
+  const start=Math.max(0,Math.min(s.cue-16,scene.duration-60));
+  const progress=(frame-start)/59;
+  const perform=actor.id==='bit'&&program&&progress>=0&&progress<=1;
+  if(perform){
+    s.clip=program.clip;
+    s.index=plateAt(program.keys,progress,faces[s.clip].length);
+  }
   const {left,top,size,clip,index,arrival,flip}=s;
   const adjusted=actor.action==='run'?ease(frame/30):arrival;
   return <div style={{...box(left,top,size,size),opacity:arrival}}>
@@ -69,10 +80,13 @@ export function Presenter({actor,scene,frame}) {
         ((1-arrival)*5-s.jump/size*100-8*s.fall)+'%) scaleX('+(flip?-1:1)+') scale('+(1-.33*s.fall)+') rotate('+s.rotation+'deg)',
       filter:'drop-shadow(6px 9px 7px #0c080650)'}}>
       {actor.id==='bit'?<>
-        <Img src={staticFile('bit/'+clip+'/'+String(index).padStart(3,'0')+'.webp')} style={box(0,0,'100%','100%')}/>
-        <Expression actor={actor} state={s}/>
+        <div style={{...box(0,0,'100%','100%'),transform:perform?pose(program.keys,progress):'none'}}>
+          <Img src={staticFile('bit/'+clip+'/'+String(index).padStart(3,'0')+'.webp')} style={box(0,0,'100%','100%')}/>
+          <Expression actor={actor} state={s}/>
+          <Hands actor={actor} frame={frame} state={s}/>
+        </div>
       </>:<Colleague actor={actor} state={s}/>}
-      <Hands actor={actor} frame={frame} state={s}/>
+      {actor.id!=='bit'&&<Hands actor={actor} frame={frame} state={s}/>}
     </div>
   </div>;
 }

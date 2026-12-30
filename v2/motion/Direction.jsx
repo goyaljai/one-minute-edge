@@ -1,7 +1,7 @@
 import React from 'react';
 import {AbsoluteFill} from 'remotion';
 import {box,c,cap,clamp,smooth,text} from './design.mjs';
-import {cameraAt,cameras,movePhase,viewport} from './moves.mjs';
+import {cameraAt,cameras,movePhase,viewport,objectLens} from './moves.mjs';
 
 // No heading, captions, actor or product action belongs to this transform tree.
 export function Direction({scene,frame,children,previous,customMorph=false}){
@@ -9,6 +9,7 @@ export function Direction({scene,frame,children,previous,customMorph=false}){
   if(!m)return children;
   const p=movePhase(scene,frame),kind=m.preset;
   const area=viewport(scene);
+  if(objectLens(scene,frame))return children;
   if(cameras.has(kind)){
     const a=cameraAt(scene,frame);
     const clip='inset('+area.top+'px '+(1080-area.right)+'px '+(1920-area.bottom)+'px '+area.left+'px)';
@@ -41,6 +42,6 @@ export function Direction({scene,frame,children,previous,customMorph=false}){
     {clipPath:'inset('+((1-p)*42)+'% '+((1-p)*26)+'% round '+(52*(1-p))+'px)',opacity:Math.min(1,p*3)};
   return <>
     {p<1&&<AbsoluteFill data-outgoing="" style={{opacity:kind==='wipe'?1:1-p}}>{previous}</AbsoluteFill>}
-    <AbsoluteFill style={styles}>{children}</AbsoluteFill>
+    <AbsoluteFill data-slide={kind==='overlay'?'true':undefined} style={styles}>{children}</AbsoluteFill>
   </>;
 }

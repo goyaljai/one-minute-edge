@@ -6,4 +6,4 @@ from storyboard import direct_lesson
 
 def direct(job,brief,writing,selection,config):
     notes=read(job/"request.json").get("prompt","") if (job/"request.json").exists() else ""
-    return direct_lesson(brief,writing,selection,config,ask,notes)
+    return direct_lesson(brief,writing,selection,config,ask,notes,commissions=(job/"request.json").exists())

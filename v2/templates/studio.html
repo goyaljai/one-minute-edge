@@ -10,16 +10,29 @@
 <form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
 {%- endmacro %}
 <header><a href="{{ url_for('studio.home') }}"><b>Studio</b> <em>v2</em></a>
-  {% if session.authenticated %}<nav>{% if not private_preview %}<a href="{{ url_for('studio.home') }}#jobs">Jobs</a><a href="{{ url_for('studio.brand') }}">Logo</a>{% endif %}<a href="{{ url_for('studio.library') }}">Artwork</a>
-    {{ form(url_for('studio.logout')) }}<button class="plain">Sign out</button></form></nav>{% endif %}
+  {% if session.authenticated %}<nav>{% if not private_preview %}<a href="{{ url_for('studio.videos') }}">My videos</a><a href="{{ url_for('studio.guide') }}">How to use</a><a href="{{ url_for('studio.brand') }}">Logo</a>{% endif %}<a href="{{ url_for('studio.library') }}">Artwork</a>
+    {{ form(url_for('studio.logout')) }}<button class="plain">Sign out</button></form></nav>
+    {% if not private_preview %}<details id="allowance" data-api="{{ url_for('studio.account_meter') }}">
+      <summary>Weekly <b>{{ (allowance.remaining|string + '% left') if allowance else '—' }}</b></summary>
+      <div>Codex account usage<p>Checking current allowance…</p></div>
+    </details><script src="{{ url_for('studio.static',filename='allowance.js') }}" defer></script>{% endif %}
+  {% endif %}
 </header>
 <main>
 {% if page == 'login' %}
   <p class="label">Private workspace</p><h1>Open Studio</h1>
   {% if expired %}<p>That private link has expired or is invalid. Use a current preview link.</p>{% endif %}
-  {% if private_preview %}<script src="{{ url_for('studio.static',filename='preview.js') }}" defer></script>{% endif %}
-  {{ form(url_for('studio.login')) }}<label>Access key <input type="password" name="access" required autocomplete="current-password"></label>
+  <script src="{{ url_for('studio.static',filename='preview.js' if private_preview else 'pair.js') }}" defer></script>
+  <form id="sign-in" action="{{ url_for('studio.login') }}" method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>Access key <input type="password" name="access" required autocomplete="current-password"></label>
   <button>Sign in</button></form>
+{% elif page == 'devices' %}
+  <h1>Connect your other device</h1>
+  <p>This private link grants full owner access. Use it once on your own phone or laptop within 24 hours. Sign-in lasts 30 days.</p>
+  <label class="compose">Device link<input type="text" id="device-link" readonly data-path="{{ pair_link }}"></label>
+  <button id="copy-link">Copy private link</button>
+  <script src="{{ url_for('studio.static',filename='pair.js') }}" defer></script>
+  <p><a href="{{ url_for('studio.home') }}">Return to Studio</a></p>
 {% elif page == 'motion' %}
   <p class="label">Motion review · 12 seconds · Silent</p>
   <h1 class="compact">From scroll to trace</h1>
@@ -75,6 +88,10 @@
     {% endif %}
     <p><a href="{{ url_for('studio.job_page',ident=ident) if ident else url_for('studio.home') }}">← {{ 'Back to script' if ident else 'Back to Studio' }}</a></p>
   </div></div>
+{% elif page == 'videos' %}
+  {% include 'videos.html' %}
+{% elif page == 'guide' %}
+  {% include 'guide.html' %}
 {% elif page == 'library' %}
   <p class="label">Approved illustrations</p><h1>Artwork</h1>
   {% if private_preview %}<p>These are the {{ total }} reviewed drawings used in this preview. The presenter, diagrams and type are separate components. <a href="{{ url_for('studio.home') }}">Return to the video</a></p>
@@ -105,11 +122,33 @@
   <p class="label">{{ writing.language|default(params.language)|title }} · 9:16 · Silent</p>
   <h1 class="compact">{{ brief.title }}</h1>
   {% if has_motion %}<p><a class="download" href="{{ url_for('studio.motion_review') }}">Watch the 12-second motion test →</a></p>{% endif %}
-  {% if state.stage in ['research_queued','researching','writing','queued','directing','artwork','previewing','render_queued','scene_queued','approved_render','rendering','checking','reviewing'] %}
+  {% if activity %}
     <script src="{{ url_for('studio.static',filename='progress.js') }}" defer></script>
-    <div id="live" data-stage="{{ state.stage }}" data-endpoint="{{ url_for('studio.job_state',ident=state.id) }}">
-      <p aria-live="polite">{{ state.message }}</p>
-      <progress aria-label="Render progress" max="100" {% if progress %}value="{{ progress.percent }}"{% endif %}></progress>
+    <div class="making">
+    <div id="live" data-stage="{{ state.stage }}" data-revision="{{ activity.revision|join('-') }}" data-home="{{ url_for('studio.home') }}" data-endpoint="{{ url_for('studio.job_state',ident=state.id) }}">
+      <div class="label">Step {{ activity.index+1 }} of {{ activity.steps|length }}</div>
+      <h2>{{ activity.name }}</h2>
+      <p aria-live="polite">{{ activity.detail }}{% if progress and state.stage=='rendering' %} · {{ progress.percent }}%{% endif %}</p>
+      {% if state.stage=='rendering' %}<progress aria-label="Render progress" max="100" value="{{ progress.percent if progress else 0 }}"></progress>{% endif %}
+      <ol class="steps">{% for name in activity.steps %}
+        <li class="{{ 'done' if loop.index0<activity.index else 'now' if loop.index0==activity.index else '' }}">
+          <span>{{ '✓' if loop.index0<activity.index else loop.index }}</span>{{ name }}</li>
+      {% endfor %}</ol>
+    </div>
+    <section>
+      {% if previews %}<img class="cover" src="{{ url_for('studio.still',ident=state.id,role='hook') }}" alt="Opening frame">
+      {% elif activity.figures %}
+      <div class="figures">{% for asset in activity.figures %}
+        <figure>{% if asset.image %}<img src="{{ url_for('studio.job_asset',ident=state.id,slot=asset.slot) }}" alt="{{ asset.subject }}">{% else %}
+          <div>{{ 'Backup' if asset.ready else 'Waiting' }}</div>{% endif %}
+          <figcaption>{{ asset.kind|capitalize }}</figcaption></figure>
+      {% endfor %}</div>
+      {% endif %}
+      {% if writing %}<h2>{{ writing.hooks[selected] }}</h2>
+        <details><summary>Read the script</summary>{% for b in writing.beats[1:] %}<p>{{ b.line }}</p>{% endfor %}</details>
+      {% endif %}
+      <p class="hint">You can leave this page. Studio keeps working and will put the video here.</p>
+    </section>
     </div>
   {% else %}<p>{{ state.message }}</p>{% endif %}
   {% if state.stage in ['draft','review','ready'] %}
@@ -164,7 +203,7 @@
       <input type="hidden" name="version" value="{{ version }}"><button>Approve stills and render once</button>
     </form>
   {% endif %}
-  {% if writing and not scenes %}<h2>Recording lines</h2>
+  {% if writing and not scenes and not activity %}<h2>Recording lines</h2>
     <p>{{ writing.hooks[selected] }}</p>{% for b in writing.beats[1:] %}<p>{{ b.line }}</p>{% endfor %}
   {% endif %}
   {% if state.stage in ['draft','review','failed','rewrite','ready'] and not private_preview %}

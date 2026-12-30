@@ -1,0 +1,124 @@
+"""Generic recovery, editor and account checks with no VPS state."""
+from time import time
+import unittest
+from unittest.mock import patch
+from allowance import latest, public_window
+from config import ROOT
+from editor import submit
+from jobs import read,write,status,check_approval
+from script_check import review_script
+from production import prepare_script
+from queue_view import activity
+from test_owner import mocked_chain
+from test_phase1 import Workspace
+from worker import recover,resume_export
+from writer import partition
+
+
+class Recovery(Workspace,unittest.TestCase):
+    def test_app_is_pinned_and_only_the_selected_listing_enters_the_post(self):
+        from dataclasses import replace
+        from companions import recording_material
+        from jobs import job_app
+        from storyboard import direct_lesson
+        link="https://play.google.com/store/apps/details?id=org.example.learning&hl=en"
+        form=dict(title="What changed?",intent="create",nonce="4"*32,appName="Personal course",storeUrl=link)
+        for value in ["http://play.google.com/store/apps/details?id=test.app",link+"&id=other.app",
+                      link.replace("play.google.com","play.google.com.example.org"),"javascript:alert(1)"]:
+            with self.assertRaises(ValueError):
+                submit(self.settings,dict(form,storeUrl=value))
+        job=submit(self.settings,form)
+        self.login()
+        data,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        data["script reviewer"]=dict(decision="use",reason="Pass",hook=0,changes=[])
+        review_script(job,self.settings,invoke)
+        defaults=replace(self.settings,app=dict(self.settings.app,name="Future app",storeUrl=""))
+        chosen=replace(defaults,app=job_app(job,defaults))
+        selected=check_approval(job,defaults)
+        _,movie=direct_lesson(read(job/"brief.json"),read(job/"writing.json"),selected,chosen,invoke)
+        self.assertEqual(movie["appName"],"Personal course")
+        write(job/"scenes.json",movie)
+        recording_material(job,defaults)
+        self.assertEqual((job/"post.txt").read_text().splitlines()[-2:],["Personal course",link])
+        self.assertNotEqual(job_app(self.automatic(),self.settings)["name"],movie["appName"])
+        req=read(job/"request.json")
+        req["app"]["name"]="Changed"
+        write(job/"request.json",req)
+        with self.assertRaisesRegex(ValueError,"changed"):
+            check_approval(job,self.settings)
+
+    def automatic(self):
+        return submit(self.settings,dict(title="Why do loaves collapse?",intent="create",nonce="3"*32))
+
+    def test_remaining_is_private_fresh_and_weekly(self):
+        now=int(time())
+        window=dict(windowDurationMins=10080,usedPercent=17,resetsAt=now+900)
+        data=dict(rateLimits=dict(primary=dict(windowDurationMins=300,usedPercent=1),secondary=window),account="do not send")
+        snap=public_window(data,now)
+        self.assertEqual(snap,dict(remaining=83,reset=now+900,checked=now))
+        write(self.settings.data/"weekly.json",dict(snap,user="example"))
+        self.login()
+        resp=self.client.get("/v2/api/allowance",base_url=self.base)
+        self.assertEqual(resp.json,snap)
+        write(self.settings.data/"weekly.json",dict(snap,checked=now-601))
+        self.assertIsNone(latest(self.settings))
+        window.update(usedPercent=True)
+        self.assertIsNone(public_window(data,now))
+
+    def test_no_carving_sentences_to_fit_caption_slots(self):
+        for line in ["Aapki team agree kare toh pehle result aur phir wohi request check karein.",
+                     "At 120 hertz, that comes to about eight milliseconds between refreshes.",
+                     "What happens when a five word group ends with punctuation?"]:
+            groups=partition(line.split())
+            self.assertEqual(" ".join(groups),line)
+            self.assertTrue(all(0<len(g.split())<=4 for g in groups))
+
+    def test_correction_preserves_evidence_and_approval(self):
+        job=self.automatic()
+        data,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        before=read(job/"writing.json")
+        replies=iter(["repair","repair","use"])
+        def fake(c,role,prompt,schema,check):
+            if role=="script reviewer":
+                decision=next(replies)
+                return check(dict(decision=decision,hook=0,reason="Review",changes=[] if decision=="use" else ["Finish the sentence"]))
+            if role=="copy editor":
+                return check(dict(lines=["Pehle ye dekhiye.","Long "*20,"Kya badla?","Dono results milaiye."],
+                                  concise=["Dekhiye.","Ab phir se wohi kaam karte hain.","Badla?","Milaiye."]))
+            return invoke(c,role,prompt,schema,check)
+        review_script(job,self.settings,fake)
+        actual=read(job/"writing.json")
+        self.assertEqual(before["claims"],actual["claims"])
+        self.assertEqual(actual["beats"][2]["line"],"Ab phir se wohi kaam karte hain.")
+        self.assertEqual(check_approval(job,self.settings),0)
+        self.assertEqual(len(list((self.settings.data/"jobs").iterdir())),1)
+
+    def test_recovery_is_bounded_and_does_not_rewrite_a_movie(self):
+        job=self.automatic()
+        status(job,"failed","copy")
+        self.assertTrue(recover(job,"repair"))
+        self.assertFalse(recover(job,"repair"))
+        status(job,"failed","interrupted")
+        self.assertFalse(resume_export(job,self.settings))
+        write(job/"stills-approval.json",{})
+        with patch("worker.check_previews"),patch("worker.check_render_approval"):
+            self.assertTrue(resume_export(job,self.settings))
+            status(job,"failed","again")
+            self.assertFalse(resume_export(job,self.settings))
+            (job/"video.mp4").write_bytes(b"existing")
+            self.assertFalse(recover(job,"again"))
+            self.assertFalse(resume_export(job,self.settings))
+
+    def test_all_titles_are_owned_and_display_once(self):
+        self.login()
+        job=self.automatic()
+        folder=self.settings.data/"tests"/"examples"
+        folder.mkdir(parents=True)
+        write(folder/"matrix.json",{"x":job.name})
+        page=self.client.get("/v2/videos",base_url=self.base).text
+        self.assertIn("Why do loaves collapse?",page)
+        self.assertNotIn("Studio tests",page)
+        self.assertEqual(page.count("/jobs/"+job.name),1)
+        self.assertEqual(activity(self.settings,job,read(job/"state.json"))["name"],"In queue")

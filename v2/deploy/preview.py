@@ -35,8 +35,8 @@ def prepare(job):
             env.write("STUDIO_V2_ACCESS="+secrets.token_hex(32)+"\n")
     if f"STUDIO_V2_PREVIEW={ident}" not in ENV.read_text().splitlines():
         raise ValueError("Use an independent deployment for a different job")
-    for path in ("app.py","editor.py","critic.py","companions.py","artwork.py","agent.py","config.py","contracts.py","jobs.py","branding.py",
-                 "timeline.py","motion/catalog.json","motion/moves.json","templates/studio.html",
+    for path in ("app.py","editor.py","critic.py","companions.py","artwork.py","agent.py","config.py","contracts.py","jobs.py","branding.py","pairing.py",
+                 "queue_view.py","allowance.py","timeline.py","motion/catalog.json","motion/moves.json","templates/studio.html",
                  "static/studio.css","static/progress.js","static/preview.js"):
         publish(ROOT/path,WEB/path)
     root=WEB/"preview"

@@ -33,10 +33,14 @@ def ask(config, role, prompt, schema, images=(), check=None):
                 raise TimeoutError(f"Codex {role} timed out before returning an answer") from error
             if result.returncode or not output.is_file():
                 raise RuntimeError(f"Codex {role} unavailable (exit {result.returncode}). Check CLI authentication, model and quota.")
+            response = None
             try:
-                response = validate(schema, json.loads(output.read_text()))
+                response = json.loads(output.read_text())
+                validate(schema, response)
                 return check(response) if check else response
             except ValueError as error:
                 if attempt:
                     raise ValueError(f"{role} rejected twice: {error}") from error
-                feedback = "\n" + json.dumps({"validation_error": str(error), "prior": output.read_text()})
+                feedback = "\n" + json.dumps({"prior":response,
+                    "repair_required": str(error),
+                    "instruction":"Fix the specific issue. Preserve the valid evidence and return the complete corrected object."})

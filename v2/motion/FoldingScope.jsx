@@ -20,7 +20,7 @@ export function FoldingScope({scene,frame}){
   const bar=counting?1:smooth((frame-move.start-move.duration-10)/33);
   const result=counting?smooth((frame-move.start-move.duration)/12):0;
   const late=(d.workMs-period).toFixed(1);
-  const reveal=smooth((fold-.47)/.53);
+  const reveal=smooth((fold-.24)/.62);
   const revealWork=smooth((bar-.54)/.46);
   const showLabel=counting?smooth(frame/10):0;
   const glass='linear-gradient(112deg,#fff7df,#f8e6c1 25%,#b6a287 50%,#fff4d7 81%,#b09b83)';

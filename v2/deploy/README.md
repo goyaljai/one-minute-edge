@@ -14,9 +14,27 @@ node deploy/smoke.mjs --film
 
 The route helper validates the exact live Caddy configuration and changes only its tagged preview routes. To withdraw preview access, run `.venv/bin/python -B deploy/route.py remove` followed by `systemctl stop edge-studio-v2-preview.service`. Confirm that the old app still responds. Only the reviewed video snapshot is exposed. Prepare a different signing environment for a new handoff.
 
+## Private owner workspace
+
+The owner preview at `/v2/owner/` is independent of the read-only review at `/v2/`. The two prefixes have different cookies, secrets, data mounts and units. Both survive closing the terminal. The running handoff uses transient units and proxy routes. They must be restored after a reboot or proxy rebuild. Keep the handoff folder, owner environment, data and job snapshots private.
+
+For the existing private bridge, use the same operator-supplied variables as above. With the v2 settings available, stage the isolated web snapshot and verify reachability before adding its route.
+
+```sh
+.venv/bin/python -B deploy/owner.py
+sh deploy/owner-service.sh
+.venv/bin/python -B deploy/route.py owner-check
+.venv/bin/python -B deploy/route.py owner-enable
+node deploy/check-owner.mjs "$PLAYABLE_JOB_ID"
+```
+
+For a web-only update, stage again and send HUP solely to the main process of `edge-studio-v2-owner`. Do not interrupt the worker. To withdraw owner access, use `deploy/route.py owner-remove` via the v2 interpreter and stop just the owner web unit. Stopping the worker in the middle of a render interrupts encoding. Wait for a job boundary where possible. Use a single worker, independent credentials and no access to the earlier app data. Weekly usage is read via the CLI account limits RPC in the worker. Only the percentage, reset and check times go to the owner web process. If stale, the meter displays no estimate.
+
+Use Connect another device to issue a one-use link for up to 24 hours. The login cookie lasts 30 days. The fragment never goes into HTTP access logs. For a lost device session, generate a replacement pairing in a trusted terminal using `pairing.ticket(Settings.load())`, with the worker settings. Never commit or share these links.
+
 ## Full authoring deployment after separate authorization
 
-These examples have not been activated. The pilot worker waits for approval of three preview stills, then renders once. Put only the reviewed v2 tree in `/opt/edge-studio-v2`. Prepare a dedicated unprivileged `studio-v2` user. The host needs a compatible Node 20+, Python 3.12 with venv support, FFmpeg, Chromium libraries and a Codex executable available to that user. Keep its isolated CLI login under `/var/lib/edge-studio-v2/agent`. Never link production storage or copy production environment files.
+These examples have not been activated. The current worker runs an independent script check, layout previews, a single silent render and review. Owner approval is only needed when the owner explicitly requests editing. Put only the reviewed v2 tree in `/opt/edge-studio-v2`. Prepare a dedicated unprivileged `studio-v2` user. The host needs a compatible Node 20+, Python 3.12 with venv support, FFmpeg, Chromium libraries and a Codex executable available to that user. Keep its isolated CLI login under `/var/lib/edge-studio-v2/agent`. Never link production storage or copy production environment files.
 
 ## Prepare
 

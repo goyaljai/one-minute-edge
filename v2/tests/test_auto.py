@@ -1,0 +1,97 @@
+"""Exercise the same unattended path for both languages and a fresh subject."""
+from copy import deepcopy
+import unittest
+from unittest.mock import patch
+
+from config import ROOT
+from contracts import validate
+from editor import submit
+from jobs import read,check_approval
+from production import prepare_script
+from script_check import review_script
+from storyboard import direct_lesson
+from test_owner import mocked_chain
+from test_phase1 import Workspace
+from worker import work
+
+
+class Flow(Workspace,unittest.TestCase):
+    def test_twenty_bilingual_cases_plus_unrelated(self):
+        subjects=read(ROOT/"fixtures/topics.json")+[
+            dict(id=11,title="Why does bread rise?",required=["gas","dough"],
+                 reject="Gas appears from nowhere",format="B",hook="Why does bread rise?")]
+        for lang in ("hinglish","english"):
+            for brief in subjects:
+                with self.subTest(brief=brief['id'],lang=lang):
+                    form=dict(title=brief["title"],language=lang,intent="create",
+                              nonce=f"{brief['id']+100*(lang=='english'):032x}")
+                    job=submit(self.settings,form)
+                    outputs,invoke=mocked_chain(brief)
+                    if lang=="english":
+                        copy=outputs["writer"]
+                        copy["hooks"][0]="What changed here?"
+                        copy["beats"][0].update(line=copy["hooks"][0],stress="What")
+                        copy["beats"][-1].update(line="Download the app from the Play Store.",stress="app")
+                    outputs["script reviewer"]=dict(hook=0,decision="use",reason="Specific and grounded",changes=[])
+                    prepare_script(job,self.settings,invoke)
+                    self.assertEqual(read(job/"state.json")["stage"],"script_check")
+                    review_script(job,self.settings,invoke)
+                    self.assertEqual(read(job/"approval.json")["reviewedBy"],"independent-script-reviewer")
+                    self.assertEqual(read(job/"state.json")["stage"],"queued")
+                    script=read(job/"writing.json")
+                    self.assertEqual(script["language"],lang)
+                    for line,note in zip(script["beats"],outputs["director"]["instructions"]):
+                        note["move"]["cue"]=line["groups"][0]
+                    _,movie=direct_lesson(read(job/"brief.json"),script,check_approval(job,self.settings),self.settings,invoke)
+                    self.assertEqual(movie["topic"],brief["title"])
+                    self.assertEqual(movie["scenes"][-1]["duration"],150)
+                    self.assertTrue(all("move" in s for s in movie["scenes"]))
+
+    def test_repair_is_before_render_and_bounded(self):
+        subject=read(ROOT/"fixtures/topics.json")[5]
+        job=submit(self.settings,dict(title=subject["title"],intent="create",nonce="9"*32))
+        outputs,fake=mocked_chain(subject)
+        prepare_script(job,self.settings,fake)
+        calls=[]
+        def review(config,role,prompt,schema,check):
+            calls.append(role)
+            if role=="script reviewer":
+                return check(dict(decision="repair" if len(calls)==1 else "use",reason="Source",
+                                  changes=["Correct the example"] if len(calls)==1 else [],hook=1))
+            outputs["writer"]["description"]="New example"
+            return fake(config,role,prompt,schema,check)
+        review_script(job,self.settings,review)
+        self.assertEqual(calls,["script reviewer","writer","script reviewer"])
+        self.assertEqual(check_approval(job,self.settings),1)
+        self.assertTrue((job/"editorial-original.json").exists())
+        self.assertFalse((job/"video.mp4").exists())
+
+    def test_measured_display_and_refresh_intervals_are_separate(self):
+        from timeline import verify_illustration
+        trace=read(ROOT/"fixtures/android.json")["diagram"]
+        verify_illustration(trace,["Compare the expected and actual frames for missed deadlines."])
+        for line in ("120 Hz deadline?", "It missed a deadline of 8.3 ms", "The refresh deadline passed"):
+            with self.assertRaises(ValueError):
+                verify_illustration(trace,[line])
+
+    def test_private_owner_ticket_is_scoped_and_single_use(self):
+        from dataclasses import replace
+        from app import create_app
+        from pairing import ticket
+        import re
+        cfg=replace(self.settings,prefix="/v2/owner")
+        base="https://studio.test"
+        start=cfg.prefix+"/"
+        c=create_app(cfg).test_client()
+        secret=ticket(cfg)
+        def login(client,key):
+            r=client.get(start,base_url=base)
+            self.assertIn("Path=/v2/owner",r.headers["Set-Cookie"])
+            csrf=re.search('name="csrf" value="([^"]+)"',r.text)[1]
+            return client.post(start+"session",data=dict(csrf=csrf,pair=key),base_url=base)
+        self.assertEqual(login(c,secret).status_code,303)
+        self.assertEqual(login(create_app(cfg).test_client(),secret).status_code,401)
+        self.assertIn("Create video",c.get(start,base_url=base).text)
+        self.assertEqual(c.get('/v2/',base_url=base).status_code,404)
+        with self.assertRaises(ValueError):
+            ticket(replace(cfg,preview="d"*32))

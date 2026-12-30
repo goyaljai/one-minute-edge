@@ -8,7 +8,7 @@ from unittest.mock import patch
 from app import create_app, preview_signer
 from config import Settings, ROOT
 from critic import assess, samples, review_export, needs_attention, DIMENSIONS
-from deploy.route import build
+from deploy.route import build,owner_routes
 from jobs import read, write, status
 from timeline import compile_movie
 from worker import work
@@ -80,6 +80,11 @@ class Review(unittest.TestCase):
         self.assertNotEqual(updated,original)
         self.assertEqual(build(updated,site,"127.0.0.1"),updated)
         self.assertEqual(build(updated,site,"127.0.0.1",True),original)
+        owner=owner_routes(updated,site,"127.0.0.1")
+        self.assertEqual(owner_routes(owner,site,"127.0.0.1"),owner)
+        self.assertEqual(owner_routes(owner,site,"127.0.0.1",True),updated)
+        with self.assertRaises(ValueError):
+            owner_routes(original,site,"127.0.0.1")
         with self.assertRaises(ValueError):
             build(original,"other.test","127.0.0.1")
 

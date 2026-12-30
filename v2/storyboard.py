@@ -12,7 +12,7 @@ NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(32),result=text(22),detai
            camera=SHOT["camera"],transition=SHOT["transition"],set=SHOT["set"],
            gesture=one("idle","point","celebrate","type","run","fall","facepalm"),
            expression=one("calm","smug","shocked","angry","sad"),position=POSITION)
-def note_schema(family):
+def note_schema(family, commissions=False):
     layouts=eligible(family)
     fields={**NOTE["properties"],"layout":one(*layouts),"move":MOVE_BRIEF}
     if family=="story":
@@ -23,6 +23,11 @@ def note_schema(family):
         props["gallery"]=array(ART_BRIEF,2,2)
     elif family!="story":
         props["cover"]=ILLUSTRATION
+    if commissions:
+        request=obj(scene=text(32),art=ILLUSTRATION)
+        props["performance"]=request
+        if family=="story":
+            props["diagram"]=request
     return obj(**props)
 
 
@@ -165,14 +170,33 @@ def compile_notes(brief,writing,selection,config,result):
     placements={"gallery":[p["slot"] for p in gallery],"scenery":"scene-scenery"}
     if "cover" in result:
         placements["cover"]="scene-cover"
+    by_id={s["id"]:s for s in shots}
+    for key,kind in (("performance","action"),("diagram","diagram")):
+        if key not in result:
+            continue
+        request=result[key]
+        scene=by_id.get(request["scene"])
+        if not scene or scene["preview"]=="hook" or scene["layout"]=="end":
+            raise ValueError(f"Select a middle beat for {key}")
+        if key=="performance" and not any(c["id"]=="bit" for c in scene["characters"]):
+            raise ValueError("Choose the performance scene where Bit is the presenter")
+        if key=="diagram" and CATALOG[scene["layout"]]["family"]!="story":
+            raise ValueError("A new diagram belongs on a general story beat")
+        slot="scene-"+kind
+        if any(p["slot"]==slot for p in resources):
+            raise ValueError("Use distinct asset IDs")
+        resources.append(dict(request["art"],slot=slot,kind=kind))
+        placements[key]=dict(scene=scene["id"],slot=slot)
     return dict(shots=shots,resources=resources,placements=placements),plan
 
 
-def direct_lesson(brief,writing,selection,config,invoke,notes=""):
+def direct_lesson(brief,writing,selection,config,invoke,notes="",commissions=False):
     family=writing["diagram"].get("kind","trace")
     prompt=(ROOT/"lesson-direction.txt").read_text()
+    if commissions:
+        prompt+="\n"+(ROOT/"commission.txt").read_text()
     lines=[dict(id=beat["id"],line=beat["line"],frames=frames) for beat,frames in schedule(writing,selection,config.wps)]
     request=dict(language=writing["language"],format=writing["format"],topic=brief["title"],
                  lines=lines,diagram=writing["diagram"],layouts=eligible(family),moves=PRESETS,preferences=notes)
     return invoke(config,"director",prompt+"\n"+json.dumps(request,ensure_ascii=False),
-                  note_schema(family),check=lambda result:compile_notes(brief,writing,selection,config,result))
+                  note_schema(family,commissions),check=lambda result:compile_notes(brief,writing,selection,config,result))

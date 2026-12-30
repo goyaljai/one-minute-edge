@@ -36,6 +36,14 @@ export function measure(root,scene,frame) {
       catch(e){issues.push(e.message+' · '+name);}
     }
     const visible=rect(r,name);
+    // During a comparison slide the entering layer is intentionally clipped.
+    // Check the unshifted destination too, so a bad final placement still fails.
+    const slide=element.closest('[data-slide]');
+    if(slide){
+      const dx=(slide.getBoundingClientRect().left-origin.left)*scale;
+      visible.left-=dx;
+      visible.right-=dx;
+    }
     const camera=element.closest('[data-camera]');
     if(camera){
       const clip=JSON.parse(camera.dataset.camera);
@@ -51,6 +59,18 @@ export function measure(root,scene,frame) {
   for(const element of root.querySelectorAll('[data-check]')){
     if(element.scrollWidth>element.clientWidth+2 || element.scrollHeight>element.clientHeight+2)
       issues.push('internal overflow: '+element.dataset.check);
+    if(element.dataset.check==='prop-label'&&!element.closest('[data-outgoing]')){
+      const panel=element.closest('[data-box="stage"]');
+      const r=element.getBoundingClientRect(),b=panel?.getBoundingClientRect();
+      if(!b || r.left<b.left-1 || r.right>b.right+1 || r.top<b.top-1 || r.bottom>b.bottom+1)
+        issues.push('prop label outside presentation area');
+      const camera=element.closest('[data-camera]');
+      if(camera){
+        const v=rect(r,'prop-label'),zone=JSON.parse(camera.dataset.camera);
+        if(v.left<zone.left || v.right>zone.right || v.top<zone.top || v.bottom>zone.bottom)
+          issues.push('camera crops a prop label');
+      }
+    }
   }
   if(scene.preview==='hook' && (!boxes.some(b=>b.name==='hook') || boxes.some(b=>b.name==='caption')))
     issues.push('opening title or caption error');

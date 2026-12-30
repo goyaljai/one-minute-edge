@@ -9,7 +9,7 @@ import secrets
 from tempfile import NamedTemporaryFile
 from time import time
 
-from config import ROOT
+from config import ROOT,validate_app
 from branding import current_logo, logo_id, save_logo
 
 
@@ -53,8 +53,17 @@ def new_folder(config):
     return job
 
 
+def job_app(job, config):
+    request=job/"request.json"
+    custom=read(request).get("app") if request.is_file() else None
+    if custom is None:
+        return config.app
+    result=validate_app(custom["name"],custom["storeUrl"])
+    return dict(**result,icon="",screenshots=[],courses=[])
+
+
 def fingerprint(job, selection, config):
-    payload = [read(job / "brief.json"), read(job / "writing.json"), selection, config.wps, config.app]
+    payload = [read(job / "brief.json"), read(job / "writing.json"), selection, config.wps, job_app(job,config)]
     if logo := logo_id(job):
         payload.append(logo)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()

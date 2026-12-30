@@ -39,6 +39,33 @@ def build(current, site, address, remove=False):
     return config
 
 
+def owner_routes(current,site,address,remove=False):
+    config=deepcopy(current)
+    matches=[r for server in config["apps"]["http"]["servers"].values()
+             for r in server["routes"] if r.get("match")==[{"host":[site]}]]
+    if len(matches)!=1 or len(matches[0]["handle"])!=1:
+        raise ValueError("Expected one named preview site")
+    routes=matches[0]["handle"][0]["routes"]
+    ids={"edge-v2-owner-redirect","edge-v2-owner-studio"}
+    found=[r for r in routes if r.get("@id") in ids]
+    if found and (len(found)!=2 or {r["@id"] for r in found}!=ids):
+        raise ValueError("Unexpected owner route configuration")
+    routes[:]=[r for r in routes if r.get("@id") not in ids]
+    if remove:
+        return config
+    anchor=[i for i,r in enumerate(routes) if r.get("@id")==PREFIX+"studio"]
+    if len(anchor)!=1 or any("/v2/owner" in json.dumps(r.get("match")) for r in routes):
+        raise ValueError("Verify the private preview route first")
+    i=anchor[0]
+    shared=routes[i]["group"]
+    routes[i:i]=[
+        {"@id":"edge-v2-owner-redirect","match":[{"path":["/v2/owner"]}],"group":shared,
+         "handle":[{"handler":"static_response","status_code":308,"headers":{"Location":["/v2/owner/"]}}]},
+        {"@id":"edge-v2-owner-studio","match":[{"path":["/v2/owner/*"]}],"group":shared,
+         "handle":[{"handler":"reverse_proxy","upstreams":[{"dial":address+":8474"}]}]}]
+    return config
+
+
 def call(command, config=None):
     payload=json.dumps(config).encode() if config is not None else None
     result=subprocess.run(["docker","exec","-i",os.environ["PREVIEW_PROXY"],*command],
@@ -53,17 +80,21 @@ def active():
 
 
 def apply(mode):
+    owner=mode.startswith("owner-")
+    mode=mode.removeprefix("owner-")
+    modify=owner_routes if owner else build
     if mode not in ("check","enable","remove"):
         raise ValueError("Use check, enable or remove")
     site=os.environ["PREVIEW_SITE"]
     address=os.environ["PREVIEW_BIND"]
     current=active()
-    proposed=build(current,site,address,mode=="remove")
+    proposed=modify(current,site,address,mode=="remove")
     if mode!="remove":
-        health=json.loads(call(["wget","-T","4","-t","1","-qO-",f"http://{address}:8473/v2/health"]))
+        route="8474/v2/owner" if owner else "8473/v2"
+        health=json.loads(call(["wget","-T","4","-t","1","-qO-",f"http://{address}:{route}/health"]))
         if health!={"service":"studio-v2"}:
             raise ValueError("Unexpected upstream")
-    if build(proposed,site,address,True)!=build(current,site,address,True):
+    if modify(proposed,site,address,True)!=modify(current,site,address,True):
         raise ValueError("Other routes would change")
     call(["caddy","validate","--config","-"],proposed)
     if mode!="check" and current!=proposed:

@@ -14,10 +14,10 @@ for(const [i,image] of images.entries()){
     if(!buffer[p])continue;
     const x=Math.floor(p/4)%450-20, y=Math.floor(p/1800)-20;
     if([0,1].some(t=>x+dx*t<0||x+dx*t>=410||y+dy*t<0||y+dy*t>=336))
-      throw Error('Moving part leaves canvas');
+      throw Error('Layer '+parts[i].name+' exceeds canvas near '+x+','+y+'. Leave room for the stroke and both offsets.');
     visible++;
   }
-  if(visible<4)throw Error('Empty part');
+  if(visible<4)throw Error('Layer '+parts[i].name+' contains no visible pixels.');
   const layer=await sharp(buffer,{raw:{width:450,height:376,channels:4}})
     .extract({left:20,top:20,width:410,height:336}).png().toBuffer();
   layers.push(layer);
