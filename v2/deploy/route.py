@@ -1,6 +1,6 @@
 """Add/remove only the private preview routes in the running Caddy instance.
 
-This is a transient handoff. Do not edit the shared on-disk Caddyfile.
+Legacy transient handoffs only. The production Caddyfile is managed separately.
 """
 from copy import deepcopy
 import json
@@ -88,6 +88,10 @@ def apply(mode):
     site=os.environ["PREVIEW_SITE"]
     address=os.environ["PREVIEW_BIND"]
     current=active()
+    for server in current["apps"]["http"]["servers"].values():
+        for route in server["routes"]:
+            if route.get("match")==[{"host":[site]}] and "/v2/start.js" in json.dumps(route):
+                raise ValueError("Production Studio routes are persistent. See deploy/README.md.")
     proposed=modify(current,site,address,mode=="remove")
     if mode!="remove":
         route="8474/v2/owner" if owner else "8473/v2"

@@ -1,3 +1,4 @@
+# Standalone example only. Production uses the existing unit names from deploy/boot.py.
 [Unit]
 Description=Studio v2 preview worker
 After=network.target

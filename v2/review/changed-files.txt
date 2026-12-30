@@ -21,6 +21,7 @@ v2/contracts.py
 v2/critic.py
 v2/deploy/Caddyfile.fragment
 v2/deploy/README.md
+v2/deploy/boot.py
 v2/deploy/check-owner.mjs
 v2/deploy/edge-studio-v2.service
 v2/deploy/edge-worker-v2.service
@@ -32,6 +33,7 @@ v2/deploy/route.py
 v2/deploy/smoke.mjs
 v2/director.py
 v2/editor.py
+v2/final-editor.txt
 v2/fixtures/__init__.py
 v2/fixtures/android.json
 v2/fixtures/classification-regression.json
@@ -81,6 +83,7 @@ v2/research.txt
 v2/review/android-improvements.jpg
 v2/review/changed-files.txt
 v2/review/classification.jpg
+v2/review/cutover.md
 v2/review/language-model.jpg
 v2/review/motion-study.jpg
 v2/review/three-stills.jpg

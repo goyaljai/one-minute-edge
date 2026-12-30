@@ -7,7 +7,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
 const origin='https://'+process.env.PREVIEW_SITE;
-const url=origin+'/v2/owner/';
+const entry=origin+'/v2/';
+const url=entry+'owner/';
 const shell=readdirSync('.chromium').find(n=>n.startsWith('chromium_headless_shell-'));
 const executablePath=resolve('.chromium',shell,'chrome-headless-shell-linux64/chrome-headless-shell');
 const browser=await chromium.launch({executablePath,headless:true});
@@ -24,10 +25,26 @@ try{
    const seen=[];
    page.on('request',r=>seen.push(r.url()));
    const check=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   for(const path of ['videos','guide','library','api/allowance','jobs/'+job,'jobs/'+job+'/video.mp4']){
+     assert.equal((await context.request.get(url+path)).status(),401);
+   }
    value=secret();
    await page.goto(url+'#pair='+value,{waitUntil:'commit'});
    await page.getByRole('button',{name:'Create video'}).waitFor();
    await check();
+   assert.equal(page.url(),url);
+   const session=(await context.cookies(url)).find(c=>c.name==='edge_studio_v2_owner');
+   assert(session?.secure && session.httpOnly && session.sameSite==='Strict' && session.path==='/v2/owner');
+   assert.equal((await context.request.get(entry+'library')).status(),401);
+   const meter=await context.request.get(url+'api/allowance');
+   assert.equal(meter.status(),200);
+   const usage=await meter.json();
+   if(usage!==null){
+     assert.deepEqual(Object.keys(usage).sort(),['checked','remaining','reset']);
+     assert(Number.isInteger(usage.remaining) && usage.remaining>=0 && usage.remaining<=100);
+   }
+   await page.goto(entry,{waitUntil:'commit'});
+   await page.getByRole('button',{name:'Create video'}).waitFor();
    assert.equal(page.url(),url);
    assert.deepEqual(await page.locator('[name=language] option').evaluateAll(nodes=>nodes.map(n=>n.value)),['hinglish','english']);
    assert.equal(await page.inputValue('[name=language]'),'hinglish');
@@ -61,6 +78,12 @@ try{
       return v.duration;
    });
    assert(time>0&&time<=75);
+   const part=await context.request.get(url+'jobs/'+job+'/video.mp4',{headers:{Range:'bytes=37-1125'}});
+   assert.equal(part.status(),206);
+   const film=readFileSync('runtime/jobs/'+job+'/video.mp4');
+   assert.equal(part.headers()['content-range'],'bytes 37-1125/'+film.length);
+   assert((await part.body()).equals(film.subarray(37,1126)));
+   console.log(width,'px, session scope, owner entry, allowance privacy and byte-range playback passed');
    assert(await page.locator('.guide article').count()>2);
    for(const name of ['video.mp4','recording_script.md','post.txt','sources.json','captions.srt']){
      const link=url+'jobs/'+job+'/'+(name==='video.mp4'?name+'?download=1':'material/'+name);
@@ -76,7 +99,7 @@ try{
    await page.getByRole('button',{name:'Sign out'}).click();
    await page.waitForSelector('#sign-in');
    assert.equal((await context.request.get(url+'jobs/'+job)).status(),401);
-   assert(!seen.some(p=>p.includes(value)||!p.startsWith(url)));
+   assert(!seen.some(p=>p.includes(value)||(!p.startsWith(url)&&![entry,entry+'start.js'].includes(p))));
    console.log(width,'px, owner access, playback, language switch, all five file hashes, layout and logout passed');
    await context.close();
  }

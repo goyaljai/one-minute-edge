@@ -29,6 +29,8 @@ try{
     await page.waitForSelector('h1');
     await check();
     const url=page.url();
+    assert.equal((await context.request.get(origin+'/v2/owner/videos')).status(),401);
+    assert.equal((await context.request.get(origin+'/v2/owner/api/allowance')).status(),401);
     if(process.argv.includes('--film')){
       await page.waitForSelector('video',{timeout:7000});
       const length=await page.locator('video').evaluate(async v=>{

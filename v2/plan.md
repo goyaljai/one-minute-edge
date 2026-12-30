@@ -1,6 +1,6 @@
 # Studio v2 handoff
 
-Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a07c2d15f1a9a`. Every file lives under v2. The server, worker, dependencies, cache, private config, cookie, port and jobs are independent. Never read production runs or import v1 modules. No operations on the existing service. Use one low priority worker. Keep all work isolated in this worktree.
+Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a07c2d15f1a9a`. Every file lives under v2. The server, worker, dependencies, cache, private config, cookie, port and jobs are independent. Never import v1 modules or read v1 jobs. The owner authorized retiring v1 during the export queue. Use one low priority worker. Keep all work isolated in this worktree.
 
 ## Output for phones
 
@@ -14,21 +14,21 @@ The owner approved the 12-second study and asked for Bit’s mouth to follow the
 - Owner jobs run automatically from Create video to silent playback, recording guide and five downloadable files. No required approval screen. Keep voluntary script and scene editing plus saved drafts and independent review. The owner records, merges and posts by hand. No automatic publishing or TTS. Pre-fill the app name and Play link on each form, save them per job, and keep the chosen link in post.txt.
 - Keep the engine topic-independent. Fixtures belong to tests. Exercise a separate non-fixture owner brief. Changes to source contracts, prompts and components must pass the bilingual regression suite.
 - Build on approved SVG asset generation. Add independently reviewed, reusable motion and diagram definitions, version pinning, disabled/deleted assets, bounded redraws and labelled fallbacks. Generate backgrounds by subject and location. Remove the universal foreground. Keep runtime execution restricted to validated drawing and motion operations.
-- After local owner tests, serve private owner authoring under /v2 with a separate access boundary. Keep existing preview links read-only and keep v1 running. Future v1 retirement and permanent host changes require separate authorization. No secrets in source.
+- After local owner tests, serve private owner authoring under /v2 with a separate access boundary. Keep existing preview links read-only. V2 now runs as the only Studio. No secrets in source.
 - The owner has not supplied a logo. Keep an explicit draft end card, the configured app name and Play Store action. No QR, course promises or made-up app artwork.
 
 ### Implementation and evidence · December 30
 
 | Area | Implementation | Evidence and remaining checks |
 | --- | --- | --- |
-| Isolated portrait engine | Flask owner UI, queue, one limited worker, JSON contracts, Remotion, FFmpeg | Running privately. 50 Python and 16 JS checks passed. V1 passed 189 Python and 124 JS checks before and after. |
-| Research and copy | Claim ledger, three hooks, writer, independent script check, copy edit if needed. The writer now supplies complete lines. Code groups captions. | 22 simulated owner paths cover both languages and an unrelated topic. Live evidence pending for the two scripts that exceeded their reading windows. |
+| Isolated portrait engine | Flask owner UI, queue, one limited worker, JSON contracts, Remotion, FFmpeg | Running privately. 52 Python and 16 JS checks passed. V1 passed 189 Python and 124 JS checks before and after. |
+| Research and copy | Claim ledger, three hooks, writer, independent script check, copy edit if needed. The writer now supplies complete lines. Code groups captions. | 22 simulated owner paths cover both languages and an unrelated topic. A final independent editor can narrow disputed copy without changing evidence or timing. The corrected Hinglish phone script reached export. Verify remaining work in the live queue. |
 | Motion | Ten presets, fixed typography, per-frame bounds, single and paired targets. Nine motion-study stills and a 12-second test. | Owner approved the study. The paired-target fix keeps both objects visible. Verify the subsequent movies on a phone. |
 | Characters | Bit uses three Blender plate sequences with tracked faces, poses, timed holds, expression and gesture layers. Supporting presenters are vector characters. | Plate anchors checked for all 168 frames. New approved action data can retime or combine existing poses. New anatomical rigs still require a reviewed component. |
 | Visual library | Props, environments, layered schematics and timed actions. Validate, rasterize, review independently, retry twice, then fall back. Job-local copies survive disable or deletion. | Real props and scenery passed. The first two custom gestures needed fallback. Validate a real reviewed diagram and gesture in the queue. No code can be supplied by the drawing agent. |
 | Owner access | Private sign-in, one-time device links, weekly usage, guide, one searchable My videos collection, progress, per-video app and logo, optional scene editing | Phone and laptop tests passed. Read-only preview is separate. Keep links, listings, access hashes, runtime and the account out of Git. |
 | Export and review | Silent H.264, SRT, recording script, sources, post copy, single ZIP, per-frame checks, independent critic, owner scoring | First two downloads verified in both layouts. Draft means playable with unresolved review or branding. Inspect the remaining English and Hinglish outputs. Never claim a human score from a machine review. |
-| Release | Standalone V2 services with a separate private owner route. | Temporary access survives session closure. Persistent deployment, user acceptance, migration and irreversible V1 cleanup remain separate release steps. |
+| Release | Standalone V2 services with a separate private owner route. | [Cutover and cleanup verified](review/cutover.md). V1 is offline. The persistent proxy and startup units passed validation. Reboot and physical-device testing remain unverified. |
 
 Current counts come from the live job records. The table above records verification milestones. A passed unit test, a rendered draft, an editorial pass and release approval are different milestones.
 
@@ -37,7 +37,7 @@ Current counts come from the live job records. The table above records verificat
 - Port the private usage meter and How to Use guide as independent v2 features. The web process reads a sanitized weekly snapshot only. Account credentials stay with the isolated worker.
 - Preserve whole natural sentences before distributing words across caption groups. A corrected line must still pass the independent check. Recover in the same job from verified checkpoints. Never restart a completed encode. Keep a watchable draft for review findings.
 - Check label geometry during camera moves in addition to the object at the center. Inspect the phone and desktop owner pages with real active, waiting and finished jobs.
-- Test owner access, anonymous denial, private playback, seeking, companion downloads and recovery after restart. Complete all twenty tests. Keep the v1 production service and storage untouched until v2 is proven and the owner approves a cutover and cleanup.
+- Test owner access, anonymous denial, private playback, seeking, companion downloads and recovery after restart. Monitor all twenty bilingual jobs and the owner’s additional drone brief. Check the artwork substitutions, recording guides, reviews and deliverables. The owner approved the production cutover. See [recovery instructions](deploy/README.md).
 
 ### Motion direction addendum
 
@@ -56,7 +56,7 @@ Study only movement and timing in the supplied 41.33 s, 30 fps reference. The pr
 | 1 · Foundation | Owner viewed Android. Isolated queue, silent export, private preview, automatic artwork checks and three stills | Original film remains a draft |
 | 2 · Visuals | Two single exports, decoded and reviewed. Dynamic prop and environment trials. Presenter entrance measurements corrected. Motion study and nine decoded frames available in private preview | Owner approved motion. Visor anchors checked over 168 plates. Some creative scores below threshold. Check the new renders |
 | 3 · Authoring | Private owner enabled. Create video, optional editing, logo upload, per-job app fields, scene feedback and bundles. My videos, queue status, weekly allowance and guide live. Verified owner access, phone and desktop playback and five download hashes | Final owner retest after the suite |
-| 4 · Quality | Ten lightweight contract checks, per-frame measurements, independent critique of each pilot, owner scoring form | Authorized bilingual suite in progress, human evaluation, uploaded logo, production release decision |
+| 4 · Quality | Twenty bilingual contract checks plus two unrelated briefs, per-frame measurements, independent critique of each pilot, owner scoring form | Authorized bilingual suite and separate owner request in progress. Human evaluation and logo still outstanding |
 
 ### Motion review evidence · 2026-12-30
 
@@ -70,7 +70,7 @@ Study only movement and timing in the supplied 41.33 s, 30 fps reference. The pr
 
 - Roman Hinglish first. Silent vertical H.264 at 1080 × 1920, 30 fps, yuv420p and BT.709. Use a 2.3 words/s default, never above 2.5. Rewrite excess content before rendering. Hard limit 75 seconds including the final 150 frames.
 - The pilot script and the hook “Scroll atka. Kotlin ki galti ya aapki?” were approved in chat. The hook has seven words. No other text, branding or greeting in the opening. Charcoal workspace, ivory phone, amber trace. The illustrative case is a 12 ms task crossing the next refresh at 120 Hz. Distinguish a refresh interval from the scheduler's actual deadline. A retest shows the same work on a worker and the UI free sooner. Never call this a measured capture.
-- The app name and existing listing were confirmed for now. Read them only from private v2 config. No QR or app screenshots. The owner can upload a default logo, override it per unapproved script or restore the default. Each job keeps an independent snapshot. Missing logo means an explicit draft placeholder. Make no course promises. Keep personal credentials and config outside Git.
+- The app name and existing listing were confirmed for now. Read defaults from private V2 config and snapshot the form values per job. No QR or app screenshots. The owner can upload a default logo, override it per unapproved script or restore the default. Each job keeps an independent snapshot. Missing logo means an explicit draft placeholder. Make no course promises. Keep personal credentials and config outside Git.
 - Codex directs supported motions and copy. Do not generate executable components during jobs. Data is schema checked twice with one validation retry. Independent script review runs automatically for normal use. One render and one review per job, preserve the draft and report findings. No automated recuts.
 - Search the asset library first. A drawing agent produces original SVG and motion metadata. Test safety, geometry, parts and rendered bounds. An independent agent sees the actual rendered images, never the source. Require 4/5 in recognisability, style and phone readability. Two redraws with feedback, then a visibly labelled fallback. No operator asset review. Preserve versioned copies per job even after disable or delete.
 - No paid services or heavy new dependencies without permission. Run all twenty lightweight brief checks at each shared change. The twenty full bilingual test jobs are authorized.
