@@ -1,20 +1,21 @@
 from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
+import shutil
 import unittest
 from unittest.mock import patch
 from PIL import Image
 from test_phase1 import Workspace
 from test_owner import mocked_chain
 from config import ROOT
-from jobs import read,write,status,check_approval
+from jobs import read,write,status,check_approval,check_render_approval,render_fingerprint
 from editor import submit
 from production import prepare_script
 from script_check import review_script
 from storyboard import compile_notes
 from critic import DIMENSIONS
 from corrections import queue_correction,queue_reviewed_drafts,edition,verify_source,pending_editions,withdraw_unstarted
-from visual_review import preview_sheets,review_before_encode,repair
+from visual_review import preview_sheets,review_before_encode,repair,recover_interrupted_repair,REPAIR_FILES
 from deploy.pin_default_logo import pin
 from branding import current_logo,save_logo
 
@@ -153,6 +154,22 @@ class VisualReview(Workspace,unittest.TestCase):
             review_before_encode(self.job,self.settings,reject,None,judge)
         self.assertEqual((self.job/"scenes.json").read_bytes(),initial)
         self.assertIn("overflow",read(self.job/"visual-verdict.json")["error"])
+
+    def test_interrupted_visual_repair_restores_last_approved_preflight(self):
+        write(self.job/"stills-approval.json",dict(digest=render_fingerprint(self.job,self.settings)))
+        archive=self.job/"visual-review/before-0"
+        archive.mkdir()
+        for name in REPAIR_FILES:
+            if (self.job/name).is_file():shutil.copyfile(self.job/name,archive/name)
+        for name in ("preflight","assets"):
+            shutil.copytree(self.job/name,archive/name)
+        broken=deepcopy(self.movie)
+        broken["scenes"][1]["title"]="Half-written visual repair"
+        write(self.job/"scenes.json",broken)
+        with self.assertRaises(ValueError):check_render_approval(self.job,self.settings)
+        self.assertTrue(recover_interrupted_repair(self.job,self.settings))
+        self.assertEqual(read(self.job/"scenes.json"),self.movie)
+        check_render_approval(self.job,self.settings)
 
     def test_corrected_edition_preserves_original_and_is_private(self):
         self.login()

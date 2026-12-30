@@ -9,12 +9,35 @@ from agent import ask
 from config import ROOT
 from contracts import obj,array,text,validate,one
 from critic import REVIEW,assess,needs_attention
-from jobs import read,write,status,render_fingerprint
+from jobs import read,write,status,render_fingerprint,check_render_approval
 from storyboard import note_schema,compile_notes,eligible
 from contracts import PRESETS
 from timeline import compile_movie
 from storyboard import directed_script
 from artwork import acquire
+
+REPAIR_FILES=("direction.json","scenes.json","placements.json","previews.json",
+              "stills-approval.json","hook.png","diagnosis.png","result.png")
+
+
+def recover_interrupted_repair(job,config):
+    """Restore the last approved preflight if a repair stopped during file replacement."""
+    archives=sorted((job/"visual-review").glob("before-*"),key=lambda p:int(p.name.split("-")[-1]))
+    if not archives:
+        return False
+    try:
+        check_render_approval(job,config)
+        return True
+    except (ValueError,KeyError,FileNotFoundError):
+        archive=archives[-1]
+        for name in REPAIR_FILES:
+            if (archive/name).is_file():
+                shutil.copyfile(archive/name,job/name)
+        for name in ("preflight","assets"):
+            if (job/name).exists():shutil.rmtree(job/name)
+            shutil.copytree(archive/name,job/name)
+        check_render_approval(job,config)
+        return True
 
 def preview_sheets(job):
     movie=read(job/"scenes.json")
@@ -164,7 +187,7 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
             continue
         archive=folder/f"before-{attempt}"
         archive.mkdir(exist_ok=True)
-        names=("direction.json","scenes.json","placements.json","previews.json","stills-approval.json","hook.png","diagnosis.png","result.png")
+        names=REPAIR_FILES
         for name in names:
             if (job/name).is_file():shutil.copyfile(job/name,archive/name)
         shutil.copytree(job/"preflight",archive/"preflight",dirs_exist_ok=True)

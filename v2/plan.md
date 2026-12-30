@@ -15,7 +15,7 @@ Updated 2026-12-30. This replaces the historical phase diary. Studio v2 is the s
 
 - 12 of 21 original jobs are playable; 9 remain in the low-priority single-worker queue. Eleven corrected editions are queued behind originals. These counts change as the worker runs.
 - The owner logo is now the Studio default and is pinned to 20 safe unfinished jobs. The currently active job was locked; its future correction can inherit the default.
-- The code is on `studio-v2-phase1`. 70 Python and 23 JavaScript tests pass locally. The live videos have not all passed human-quality review.
+- The code is on `studio-v2-phase1`. 71 Python and 23 JavaScript tests pass locally. The live videos have not all passed human-quality review.
 - A confirmed topic-drift case exists: the five-years-of-experience Hinglish job retained its career title while research, outline and narration narrowed into a standalone Stripe retry tutorial. It is not an acceptable career film.
 
 ## 1. Restore topic fidelity before visual production
@@ -39,6 +39,7 @@ Updated 2026-12-30. This replaces the historical phase diary. Studio v2 is the s
 
 - Trace new owner input through research, writing, approval, direction, asset review, preview review, render, verification, correction and download. The topic-drift defect is the first confirmed ingest gap.
 - Test interrupted visual repair and recovery against the last approved preview. Any partially written asset or scene must roll back or resume safely; approval fingerprints must stay valid.
+- Implemented a restart check that restores the archived approved preview when a repair was interrupted during file replacement. The focused test corrupts a scene, recovers it and checks the approval fingerprint again. Live interruption remains untested.
 - Keep the correction queue idempotent, original-first, single-worker and bounded to one corrected edition per reviewed draft. An unavailable asset must be labelled and must not silently earn a passing score.
 - Verify the owner form, language selector, app settings, logo upload, library controls, job search, status labels, phone playback and every download file.
 

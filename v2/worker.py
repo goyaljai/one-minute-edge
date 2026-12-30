@@ -26,7 +26,7 @@ from script_check import review_script
 from scene_edit import adjust
 from verify import check_previews, check_mp4
 from queue_view import ACTIVE,order,test_ids
-from visual_review import review_before_encode
+from visual_review import review_before_encode,recover_interrupted_repair
 from corrections import edition,edition_settings,pending_editions,queue_correction,queue_reviewed_drafts,verify_source
 
 
@@ -221,6 +221,9 @@ def process(job, config):
             verify_source(config,job)
         config=replace(config,app=job_app(job,config))
         stage = read(job/"state.json")["stage"]
+        if stage in {"visual_review","previewing"} and recover_interrupted_repair(job,config):
+            status(job,"visual_review","Resuming the last verified visual preview")
+            stage="visual_review"
         if stage in {"research_queued","researching","writing"}:
             prepare_script(job,config)
             stage=read(job/"state.json")["stage"]
