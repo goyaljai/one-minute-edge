@@ -19,6 +19,7 @@ from visual_review import preview_sheets,review_before_encode,repair,recover_int
 from deploy.pin_default_logo import pin
 from deploy.prune_finished import prune_job
 from branding import current_logo,save_logo
+from promotion import promote_ready,promoted_edition,reconcile
 
 class VisualReview(Workspace,unittest.TestCase):
     def test_finished_checkpoint_pruning_keeps_video_and_review(self):
@@ -280,3 +281,48 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertIsNone(current_logo(self.job))
         self.assertIsNotNone(current_logo(corrected))
         verify_source(self.settings,corrected)
+
+    def test_verified_correction_is_promoted_and_old_media_is_retired(self):
+        self.login()
+        original=b"ORIGINAL verified film"
+        accepted=b"CORRECTED verified film"
+        (self.job/"video.mp4").write_bytes(original)
+        write(self.job/"verification.json",dict(ok=True))
+        write(self.job/"review.json",dict(videoHash=sha256(original).hexdigest(),assessment=self.bad))
+        status(self.job,"draft","Visual finding")
+        corrected=queue_correction(self.settings,self.job.name)
+        for name in ("scenes.json","previews.json","hook.png","diagnosis.png","result.png"):
+            shutil.copyfile(self.job/name,corrected/name)
+        (corrected/"assets").mkdir()
+        (corrected/"video.mp4").write_bytes(accepted)
+        for name in ("recording_script.md","captions.srt","sources.json","post.txt"):
+            (corrected/name).write_text(name)
+        write(corrected/"verification.json",dict(ok=True))
+        write(corrected/"review.json",dict(videoHash=sha256(accepted).hexdigest(),assessment=self.good))
+        write(corrected/"visual-verdict.json",dict(digest=render_fingerprint(corrected,self.settings),passed=True,
+                                                   assessment=self.good,rounds=1))
+        status(corrected,"draft","Still a draft")
+        self.assertFalse(promote_ready(self.settings,corrected))
+        with self.client.get("/v2/jobs/"+self.job.name+"/video.mp4",base_url=self.base) as response:
+            self.assertEqual(response.data,original)
+        status(corrected,"ready","Accepted")
+        reconcile(self.settings)
+        self.assertFalse(promote_ready(self.settings,corrected))
+        self.assertEqual(promoted_edition(self.settings,self.job.name),corrected)
+        self.assertFalse((self.job/"video.mp4").exists())
+        self.assertFalse((self.job/"hook.png").exists())
+        self.assertTrue((self.job/"writing.json").exists())
+        self.assertTrue((self.job/"review.json").exists())
+        verify_source(self.settings,corrected)
+        url="/v2/jobs/"+self.job.name
+        with self.client.get(url+"/video.mp4",base_url=self.base) as response:
+            self.assertEqual(response.data,accepted)
+        self.assertEqual(self.client.get(url+"/video.mp4?edition=original",base_url=self.base).status_code,404)
+        self.assertIn("Accepted correction",self.client.get(url,base_url=self.base).text)
+        self.assertIn("Earlier edition retired",self.client.get(url+"?edition=original",base_url=self.base).text)
+        self.assertIn("Play accepted correction",self.client.get("/v2/videos",base_url=self.base).text)
+        (self.job/"video.mp4").write_bytes(original)  # Interrupted cleanup can be retried.
+        reconcile(self.settings)
+        self.assertFalse((self.job/"video.mp4").exists())
+        with self.client.get(url+"/video.mp4",base_url=self.base) as response:
+            self.assertEqual(response.data,accepted)

@@ -29,6 +29,7 @@ from queue_view import ACTIVE,order,test_ids
 from visual_review import review_before_encode,recover_interrupted_repair
 from corrections import edition,edition_settings,pending_editions,queue_correction,queue_reviewed_drafts,verify_source
 from deploy.prune_finished import prune_job
+from promotion import promote_ready,reconcile
 
 
 def run_renderer(job, config, mode):
@@ -106,6 +107,11 @@ def finish(job, config, selection, stage):
         status(job,"draft","Draft · upload your app logo or complete the app details.")
     else:
         status(job,"ready","Complete · silent video and recording guide are ready")
+        if job.parent==config.data/"corrections"/"jobs":
+            try:
+                promote_ready(config,job)
+            except (BlockingIOError,OSError,KeyError,ValueError) as error:
+                write(job/"promotion-error.json",dict(message=str(error)[:300],updated=time.time()))
     try:
         prune_job(job,apply=True)
     except (ValueError,OSError) as error:
@@ -294,9 +300,13 @@ def work(config, once=False):
         raise ValueError("No worker is allowed in a read-only preview")
     config.prepare()
     with lock(config.data / "worker.lock", wait=False):
+        last_reconcile=0
         if not once:
             Thread(target=refresh,args=(config,),daemon=True).start()
         while True:
+            if time.time()-last_reconcile>=60:
+                reconcile(config)
+                last_reconcile=time.time()
             pending = []
             waiting_for_service = False
             tests=test_ids(config)

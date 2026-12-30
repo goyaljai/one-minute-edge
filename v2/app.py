@@ -24,6 +24,7 @@ from jobs import job_app
 from allowance import latest
 from queue_view import activity, collections
 from corrections import edition,edition_settings
+from promotion import promoted_edition
 
 MATERIAL = {"recording_script.md":"Recording guide","captions.srt":"Captions",
             "sources.json":"Sources","post.txt":"Post copy"}
@@ -62,10 +63,10 @@ def create_app(config=None):
 
     @web.url_defaults
     def edition_links(endpoint,values):
-        if request.args.get("edition")=="corrected" and endpoint in {
+        if request.args.get("edition") in {"corrected","original"} and endpoint in {
                 "studio.job_page","studio.video","studio.still","studio.material",
                 "studio.download_all","studio.job_state","studio.job_asset"}:
-            values.setdefault("edition","corrected")
+            values.setdefault("edition",request.args["edition"])
 
     @web.before_request
     def authorize():
@@ -167,9 +168,17 @@ def create_app(config=None):
                 if config.preview or request.method not in {"GET","HEAD"}:
                     abort(403)
                 return edition(config,ident)
+            if request.args.get("edition") not in {None,"original"}:
+                abort(400)
+            if request.method in {"GET","HEAD"} and not config.preview and request.args.get("edition")!="original":
+                promoted=promoted_edition(config,ident)
+                if promoted is not None:
+                    return promoted
             return lookup(config,ident)
         except KeyError:
             abort(404)
+        except ValueError as exc:
+            abort(409,description=str(exc))
 
     def motion_dir():
         if not config.preview:
@@ -243,7 +252,8 @@ def create_app(config=None):
     def job_page(ident):
         job=job_path(ident)
         state=read(job/"state.json")
-        corrected=request.args.get("edition")=="corrected"
+        corrected=job.parent==edition_settings(config).data/"jobs" if not config.preview else False
+        superseded=(not corrected and (job/"promotion.json").is_file())
         other=edition_settings(config).data/"jobs"/ident if not config.preview else None
         correction_state=read(other/"state.json") if other and (other/"state.json").is_file() else None
         def field(name,default=None):
@@ -267,7 +277,7 @@ def create_app(config=None):
         return render_template("studio.html",page="job",state=state,writing=writing,
                                product=job_app(job,config),substitutes=substitutes,
                                activity=activity(edition_settings(config) if corrected else config,job,state),
-                               corrected=corrected,correction_state=correction_state,
+                               corrected=corrected,superseded=superseded,correction_state=correction_state,
                                visual_verdict=field("visual-verdict"),
                                brief=field("brief",params),params=params,selected=selected,scenes=scenes,
                                duration=duration,dimensions=DIMENSIONS,rating=field("rating",{}),

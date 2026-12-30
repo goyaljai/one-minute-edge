@@ -49,7 +49,16 @@ def verify_source(config,job):
     if job!=edition(config,job.name):
         raise ValueError("Unexpected correction directory")
     source=read(job/"correction.json")
-    if source["original"]!=job.name or source["hash"]!=sha256((original/"video.mp4").read_bytes()).hexdigest():
+    movie=original/"video.mp4"
+    if movie.is_file():
+        source_hash=sha256(movie.read_bytes()).hexdigest()
+    else:
+        marker=original/"promotion.json"
+        source_hash=read(marker).get("originalHash") if marker.is_file() else None
+        if (not marker.is_file() or read(marker).get("correctedHash")!=
+            sha256((job/"video.mp4").read_bytes()).hexdigest()):
+            raise ValueError("The initial export has changed")
+    if source["original"]!=job.name or source["hash"]!=source_hash:
         raise ValueError("The initial export has changed")
     if (check_approval(original,config)!=check_approval(job,config)
             or read(original/"brief.json")!=read(job/"brief.json")

@@ -36,14 +36,22 @@ def running(folder):
     return False
 
 def collections(config,rows):
+    from promotion import promoted_edition
     videos=[]
     archive=[]
     tests=test_ids(config)
     for row in rows:
         folder=config.data/"jobs"/row["id"]
+        promoted=promoted_edition(config,row["id"])
+        if promoted is not None:
+            folder=promoted
+            row={**row,**read(promoted/"state.json")}
+            row["promoted"]=True
         stage=row["stage"]
         row["live"]=stage in ACTIVE and running(folder)
         row["label"]=LABELS.get(stage,stage.replace("_"," ").capitalize())
+        if row.get("promoted"):
+            row["label"]="Play accepted correction"
         row["playable"]=stage in WATCHABLE
         row["poster"]=(folder/"previews.json").is_file()
         row["bucket"]="playable" if row["playable"] else "working" if stage in ACTIVE else "attention" if stage in ("failed","rewrite") else "saved"

@@ -122,9 +122,9 @@
   <p class="label">{{ writing.language|default(params.language)|title }} · 9:16 · Silent</p>
   <h1 class="compact">{{ brief.title }}</h1>
   {% if correction_state %}
-    <p class="hint">{{ 'Corrected edition' if corrected else 'Original export' }} ·
-      {% if corrected %}<a href="{{ url_for('studio.job_page',ident=state.id,edition='original') }}">View original</a>
-      {% else %}<a href="{{ url_for('studio.job_page',ident=state.id,edition='corrected') }}">View correction · {{ correction_state.stage|replace('_',' ') }}</a>{% endif %}
+    <p class="hint">{{ 'Accepted correction' if corrected and state.stage=='ready' else 'Corrected edition' if corrected else 'Earlier edition retired' if superseded else 'Original export' }} ·
+      {% if corrected %}<a href="{{ url_for('studio.job_page',ident=state.id,edition='original') }}">View earlier review</a>
+      {% else %}<a href="{{ url_for('studio.job_page',ident=state.id,edition='corrected') }}">{{ 'Play accepted video' if superseded else 'View correction · '~correction_state.stage|replace('_',' ') }}</a>{% endif %}
     </p>
   {% endif %}
   {% if has_motion %}<p><a class="download" href="{{ url_for('studio.motion_review') }}">Watch the 12-second motion test →</a></p>{% endif %}
@@ -157,7 +157,8 @@
     </section>
     </div>
   {% else %}<p>{{ state.message }}</p>{% endif %}
-  {% if state.stage in ['draft','review','ready'] %}
+  {% if superseded %}<p class="hint">The accepted correction is now the playable video. Earlier media was removed to save space; its script and review remain here.</p>{% endif %}
+  {% if state.stage in ['draft','review','ready'] and not superseded %}
     <div class="playback">
       <video playsinline muted controls preload="metadata" poster="{{ url_for('studio.still',ident=state.id,role='hook') }}"
         src="{{ url_for('studio.video',ident=state.id) }}"></video>
@@ -214,7 +215,7 @@
     </details>
     {% endif %}
   {% endif %}
-  {% if previews %}<div class="tiles">{% for p in previews %}
+  {% if previews and not superseded %}<div class="tiles">{% for p in previews %}
     <a href="{{ url_for('studio.still',ident=state.id,role=p.role) }}"><img src="{{ url_for('studio.still',ident=state.id,role=p.role) }}" alt="{{ p.role }}">
     {{ p.role|title }} · {{ '%.2f'|format(p.frame/30) }}s</a>{% endfor %}</div>{% endif %}
   {% if state.stage=='stills' and not private_preview %}
