@@ -1,6 +1,7 @@
 import React,{createContext,useContext} from 'react';
 import {objectLens,stageBounds} from './moves.mjs';
 import {Img} from 'remotion';
+import {layerOpacity} from './kinetics.mjs';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
 
 export const StudioAssets=createContext({});
@@ -49,7 +50,7 @@ export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=
       background:'radial-gradient(ellipse,#0f0906c9,transparent 68%)'}}/>}
     <div style={{...box(0,0,width,h),overflow:'hidden',filter:shadow?'drop-shadow(8px 18px 16px #100a083d)':'none'}}>
       {asset?.parts?.map(part=><Img key={part.name} src={part.image}
-        style={{...box(part.dx*p*scale,part.dy*p*scale,width,h)}}/>)}
+        style={{...box(part.dx*p*scale,part.dy*p*scale,width,h),opacity:layerOpacity(part,p)}}/>)}
       {!asset?.parts&&<EventSymbol row={row} phase={p} target={target}/>}
     </div>
     {label&&<div data-check="prop-label" style={{...box(0,h+8,width,62),...text(Math.min(46,1.55*width/label.length),c.ivory),

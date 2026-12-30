@@ -7,7 +7,7 @@ import faces from './face.json' with {type:'json'};
 
 sharp.concurrency(1);
 const target=resolve(process.argv[2]);
-const {keys,clip}=JSON.parse(readFileSync(0,'utf8'));
+const {keys,clip,mirrored=false}=JSON.parse(readFileSync(0,'utf8'));
 if(!withinFrame(keys)||!Object.hasOwn(faces,clip))throw Error('Invalid movement track');
 const poses=[],size=280;
 for(const k of keys){
@@ -28,7 +28,7 @@ for(const k of keys){
     if(px<3||px>=557||py<3||py>=557)throw Error('A key pose leaves the review frame');
   }
   if(coverage<32000)throw Error('The character did not load');
-  poses.push({input:await image.resize(size).png().toBuffer(),left:poses.length*size,top:0});
+  poses.push({input:await image.flop(mirrored).resize(size).png().toBuffer(),left:poses.length*size,top:0});
 }
 await sharp({create:{width:size*keys.length,height:size,channels:3,background:'#43352f'}})
   .composite(poses).png().toFile(resolve(target,'preview.png'));

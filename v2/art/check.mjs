@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import {layerOpacity} from '../motion/kinetics.mjs';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 
@@ -25,7 +26,8 @@ for(const [i,image] of images.entries()){
 }
 for(const t of [0,1]){
   const composite = await sharp({create:{width:450,height:376,channels:4,background:'#0000'}})
-    .composite(layers.map((input,i)=>({input,left:20+t*parts[i].dx,top:20+t*parts[i].dy})))
+    .composite(layers.flatMap((input,i)=>layerOpacity(parts[i],t)?
+      [{input,left:20+t*parts[i].dx,top:20+t*parts[i].dy}]:[]))
     .png().toBuffer();
   const preview=await sharp(composite).extract({left:20,top:20,width:410,height:336}).png().toBuffer();
   if(transparent){

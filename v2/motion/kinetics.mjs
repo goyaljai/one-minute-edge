@@ -1,4 +1,12 @@
 // Frame-normalized, data-only choreography shared by acceptance samples and Remotion.
+export function layerOpacity(part,phase){
+  const t=Math.max(0,Math.min(1,(phase-.25)/.5));
+  const blend=t*t*(3-2*t);
+  if(part.visible==='before')return 1-blend;
+  if(part.visible==='after')return blend;
+  if(part.visible===undefined||part.visible==='both')return 1;
+  throw Error('Unknown layer visibility');
+}
 export function motionAt(keys,time){
   if(!keys?.length)return {x:0,y:0,angle:0,scale:1};
   const t=Math.max(0,Math.min(1,time))*100;

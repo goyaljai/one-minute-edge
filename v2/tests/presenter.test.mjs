@@ -6,7 +6,20 @@ import {swipe} from '../motion/design.mjs';
 import {measureCounts,cases} from '../motion/metrics.mjs';
 import {movie} from '../motion/contract.mjs';
 import faces from '../art/face.json' with {type:'json'};
-import {plateAt,withinFrame} from '../motion/kinetics.mjs';
+import {layerOpacity,plateAt,withinFrame} from '../motion/kinetics.mjs';
+
+test('a state change preserves the common object and matches both review poses',()=>{
+  for(const p of [-.1,0,.1,.25,.35,.5,.7,.75,1,1.05]){
+    const a=layerOpacity({visible:'before'},p),b=layerOpacity({visible:'after'},p);
+    assert.equal(a+b,1);
+    assert.equal(layerOpacity({},p),1);
+    assert.equal(layerOpacity({visible:'both'},p),1);
+    if(p<=.25)assert.equal(a,1);
+    if(p>=.75)assert.equal(b,1);
+    if(p===.5)assert.equal(a,.5);
+  }
+  assert.throws(()=>layerOpacity({visible:'maybe'},0));
+});
 
 test('review and playback can hold a gesture and return to neutral',()=>{
   const keys=[[0,0],[31,46],[74,46],[100,100]].map(([at,plate],i)=>({at,plate,x:0,y:0,angle:i===1?-5:0,scale:100}));

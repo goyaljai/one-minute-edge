@@ -246,6 +246,31 @@ def layers():
 
 
 class Library(Workspace, unittest.TestCase):
+    def test_reviewer_sees_both_prop_states_and_shared_silhouette(self):
+        from artwork import assemble
+        art=layers()
+        base,mark=art["layers"]
+        base.update(visible="both",shapes='<rect x="40" y="38" width="270" height="228" fill="#ffaaff"/>')
+        mark.update(visible="before",shapes='<circle cx="118" cy="98" r="44" fill="#333333"/>')
+        art["layers"].append(dict(mark,name="result",visible="after",
+                                shapes='<rect x="190" y="72" width="66" height="130" fill="#007744"/>'))
+        def generate(cfg,role,prompt,schema,images=()):
+            if role=="illustrator":
+                return art
+            self.assertNotEqual(images[0].read_bytes(),images[1].read_bytes())
+            self.assertNotEqual(images[2].read_bytes(),images[3].read_bytes())
+            return dict(decision="approve",style=4,recognisability=5,phone=5,feedback="Clear")
+        result=acquire(self.settings,self.job,self.request,generate,kind="prop")
+        self.assertFalse(result["fallback"])
+        parts=read(self.job/"assets/feed/animation.json")
+        self.assertEqual([p["visible"] for p in parts],["both","before","after"])
+        base["visible"]="before"
+        with self.assertRaisesRegex(ValueError,"shared silhouette"):
+            assemble(art,prop=True)
+        base["visible"]="invalid"
+        with self.assertRaises(ValueError):
+            assemble(art,prop=True)
+
     def test_high_craft_scores_cannot_override_redraw(self):
         reviews=[]
         def request(c,role,prompt,schema,images=()):
@@ -271,12 +296,16 @@ class Library(Workspace, unittest.TestCase):
             self.assertEqual([p.name for p in images],["preview.png","phone.png"])
             self.assertNotIn('"keys"',prompt)
             return dict(decision="approve",style=4,recognisability=4,phone=5,feedback="Clear hold")
-        def render(folder,program):
+        def render(folder,program,*,mirrored):
+            self.assertTrue(mirrored)
             self.assertEqual(program["keys"],keys)
             paths=[folder/name for name in ("preview.png","phone.png")]
             for path in paths:
                 path.write_bytes(b"preview")
             return paths
+        write(self.job/"direction.json",dict(
+            placements=dict(performance=dict(scene="show",slot="feed")),
+            shots=[dict(id="show",layout="probe",characters=[dict(id="bit",position="right")])]))
         with patch("artwork.preview_action",side_effect=render):
             saved=acquire(self.settings,self.job,self.request,generate,kind="action")
         self.assertEqual(commands,["choreographer","art director"])

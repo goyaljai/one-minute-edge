@@ -159,6 +159,12 @@
         <h2>{{ writing.hooks[selected] }}</h2>
         <p>Record your voice separately.{% if not has_logo %} This draft has no app logo.{% endif %}</p>
         <a class="download" href="{{ url_for('studio.video',ident=state.id,download=1) }}">Download MP4</a>
+        {% if substitutes %}
+        <details class="review"><summary>Check {{ substitutes|length }} artwork substitution{{ '' if substitutes|length == 1 else 's' }}</summary>
+          <p>Custom artwork didn’t pass review. Studio used a simpler visual or gesture for each item below. Check these moments before posting.</p>
+          {% for kind,subject in substitutes %}<p><strong>{{ kind|capitalize }}</strong> · {{ subject }}</p>{% endfor %}
+        </details>
+        {% endif %}
         {% if material %}<div class="material">
           {% if not private_preview %}<a href="{{ url_for('studio.download_all',ident=state.id) }}">Download all five files</a>{% endif %}
           {% for file,title in material.items() %}

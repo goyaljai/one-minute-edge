@@ -238,11 +238,19 @@ def create_app(config=None):
         selected=field("approval",field("selection",{"hook":0}))["hook"]
         writing=field("writing",{})
         scenes=field("scenes",{}).get("scenes",[])
+        substitutes=[]
+        if not config.preview and state["stage"] in {"draft","review","ready"}:
+            for path in sorted((job/"assets").glob("*/asset.json")):
+                if path.resolve()!=path:
+                    continue
+                meta=read(path)
+                if meta.get("fallback"):
+                    substitutes.append((meta.get("kind","image"),meta.get("requestSubject") or path.parent.name))
         duration=None
         if state["stage"]=="script":
             duration=sum(n for _,n in schedule(writing,selected,config.wps))
         return render_template("studio.html",page="job",state=state,writing=writing,
-                               product=job_app(job,config),
+                               product=job_app(job,config),substitutes=substitutes,
                                activity=activity(config,job,state),
                                brief=field("brief",params),params=params,selected=selected,scenes=scenes,
                                duration=duration,dimensions=DIMENSIONS,rating=field("rating",{}),

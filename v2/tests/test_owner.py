@@ -201,6 +201,15 @@ class Owner(Workspace,unittest.TestCase):
         write(j/"review.json",dict(assessment=dict(scores=dict.fromkeys(DIMENSIONS,5),findings=[])))
         write(j/"verification.json",dict(frames=120))
         status(j,"draft","Awaiting assessment")
+        folder=j/"assets"/"replacement"
+        folder.mkdir(parents=True)
+        write(folder/"asset.json",dict(fallback=True,kind="prop",requestSubject="Device <one>"))
+        page=self.client.get(url,base_url=self.base).text
+        self.assertIn("Check 1 artwork substitution",page)
+        self.assertIn("Device &lt;one&gt;",page)
+        with self.client.get(url+"/video.mp4?download=1",base_url=self.base) as single:
+            self.assertEqual(single.data,b"original")
+            self.assertIn("attachment",single.headers["Content-Disposition"])
         with self.client.get(url+"/all.zip",base_url=self.base) as download:
             self.assertEqual(download.status_code,200)
             with ZipFile(io.BytesIO(download.data)) as files:
