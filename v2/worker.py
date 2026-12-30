@@ -139,11 +139,13 @@ def finish(job, config, selection, stage):
         status(job,"draft","Draft · upload your app logo or complete the app details.")
     else:
         status(job,"ready","Complete · silent video and recording guide are ready")
-        if job.parent==config.data/"corrections"/"jobs":
-            try:
-                promote_ready(config,job)
-            except (BlockingIOError,OSError,KeyError,ValueError) as error:
-                write(job/"promotion-error.json",dict(message=str(error)[:300],updated=time.time()))
+    if job.parent==config.data/"corrections"/"jobs":
+        if read(job/"state.json")["stage"]=="draft":
+            status(job,"complete","Final · correction finished. Review notes remain visible before publishing.")
+        try:
+            promote_ready(config,job)
+        except (BlockingIOError,OSError,KeyError,ValueError) as error:
+            write(job/"promotion-error.json",dict(message=str(error)[:300],updated=time.time()))
     try:
         prune_job(job,apply=True)
     except (ValueError,OSError) as error:

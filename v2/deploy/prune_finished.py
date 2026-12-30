@@ -23,7 +23,7 @@ def candidates(job):
 
 def prune_job(job,*,apply=False):
     state=read(job/"state.json")
-    if state["stage"] not in {"draft","ready"}:
+    if state["stage"] not in {"draft","ready","complete"}:
         return 0
     video=job/"video.mp4"
     if not (video.is_file() and (job/"verification.json").is_file() and (job/"review.json").is_file()):

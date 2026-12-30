@@ -4,7 +4,7 @@ import shutil
 from time import time
 
 from critic import needs_attention
-from jobs import lock,lookup,read,write
+from jobs import lock,lookup,read,status,write,render_fingerprint,check_render_approval
 
 
 def digest(path):
@@ -21,11 +21,10 @@ def promoted_edition(config,ident):
     saved=read(marker)
     corrected=config.data/"corrections"/"jobs"/ident
     if (corrected.is_symlink() or corrected.resolve()!=corrected or
-        not (corrected/"state.json").is_file() or read(corrected/"state.json")["stage"]!="ready" or
+        not (corrected/"state.json").is_file() or read(corrected/"state.json")["stage"] not in {"ready","complete"} or
         saved.get("original")!=ident or saved.get("correctedHash")!=digest(corrected/"video.mp4") or
         saved.get("originalHash")!=read(corrected/"correction.json").get("hash") or
-        read(corrected/"review.json").get("videoHash")!=saved.get("correctedHash") or
-        not read(corrected/"visual-verdict.json").get("passed")):
+        read(corrected/"review.json").get("videoHash")!=saved.get("correctedHash")):
         raise ValueError("The published correction no longer matches its approval")
     return corrected
 
@@ -54,7 +53,8 @@ def promote_ready(config,corrected):
     expected=config.data/"corrections"/"jobs"/ident
     if corrected!=expected or corrected.is_symlink() or corrected.resolve()!=corrected:
         raise ValueError("Unexpected corrected edition")
-    if read(corrected/"state.json")["stage"]!="ready":
+    stage=read(corrected/"state.json")["stage"]
+    if stage not in {"ready","complete"}:
         return False
     with lock(original/"execution.lock",wait=False),lock(original/"state.lock"):
         marker=original/"promotion.json"
@@ -68,14 +68,14 @@ def promote_ready(config,corrected):
         verdict=read(corrected/"visual-verdict.json")
         if (not (corrected/"verification.json").is_file() or
             review.get("videoHash")!=digest(corrected/"video.mp4") or
-            needs_attention(review["assessment"]) or not verdict.get("passed")):
+            (stage=="ready" and (needs_attention(review["assessment"]) or not verdict.get("passed")))):
             raise ValueError("The corrected video has not passed independent review")
-        from jobs import render_fingerprint
         if verdict.get("digest")!=render_fingerprint(corrected,config):
             raise ValueError("The independent review belongs to a different scene plan")
         source=read(corrected/"correction.json")
         write(marker,dict(original=ident,originalHash=source["hash"],
-                          correctedHash=review["videoHash"],promotedAt=time()))
+                          correctedHash=review["videoHash"],promotedAt=time(),
+                          qualityPassed=not needs_attention(review["assessment"]) and bool(verdict.get("passed"))))
         retire_old_media(original)
         return True
 
@@ -85,9 +85,21 @@ def reconcile(config):
     root=config.data/"corrections"/"jobs"
     for path in root.glob("*/state.json"):
         corrected=path.parent
-        if corrected.is_symlink() or read(path)["stage"]!="ready":
+        if corrected.is_symlink() or read(path)["stage"] not in {"ready","complete","draft"}:
             continue
         try:
+            if read(path)["stage"]=="draft":
+                # Recover a completed second export after a restart or rollout.
+                # This is metadata finalization only, with no model calls.
+                with lock(corrected/"execution.lock",wait=False),lock(corrected/"state.lock"):
+                    from corrections import verify_source
+                    verify_source(config,corrected)
+                    check_render_approval(corrected,config)
+                    if (not (corrected/"verification.json").is_file() or
+                        read(corrected/"review.json").get("videoHash")!=digest(corrected/"video.mp4") or
+                        read(corrected/"visual-verdict.json").get("digest")!=render_fingerprint(corrected,config)):
+                        raise ValueError("The completed correction has not finished its checks")
+                    status(corrected,"complete","Final · correction finished. Review notes remain visible before publishing.")
             promote_ready(config,corrected)
         except (BlockingIOError,OSError,KeyError,ValueError) as error:
             write(corrected/"promotion-error.json",dict(message=str(error)[:300],updated=time()))

@@ -300,6 +300,12 @@ class VisualReview(Workspace,unittest.TestCase):
         verify_source(self.settings,corrected)
 
     def test_verified_correction_is_promoted_and_old_media_is_retired(self):
+        self.check_final_correction(True)
+
+    def test_second_export_is_final_even_when_review_notes_remain(self):
+        self.check_final_correction(False)
+
+    def check_final_correction(self,passed):
         self.login()
         original=b"ORIGINAL verified film"
         accepted=b"CORRECTED verified film"
@@ -315,15 +321,18 @@ class VisualReview(Workspace,unittest.TestCase):
         for name in ("recording_script.md","captions.srt","sources.json","post.txt"):
             (corrected/name).write_text(name)
         write(corrected/"verification.json",dict(ok=True))
-        write(corrected/"review.json",dict(videoHash=sha256(accepted).hexdigest(),assessment=self.good))
-        write(corrected/"visual-verdict.json",dict(digest=render_fingerprint(corrected,self.settings),passed=True,
-                                                   assessment=self.good,rounds=1))
+        assessment=self.good if passed else self.bad
+        write(corrected/"review.json",dict(videoHash=sha256(accepted).hexdigest(),assessment=assessment))
+        write(corrected/"visual-verdict.json",dict(digest=render_fingerprint(corrected,self.settings),passed=passed,
+                                                   assessment=assessment,rounds=1))
+        write(corrected/"stills-approval.json",dict(digest=render_fingerprint(corrected,self.settings)))
         status(corrected,"draft","Still a draft")
         self.assertFalse(promote_ready(self.settings,corrected))
         with self.client.get("/v2/jobs/"+self.job.name+"/video.mp4",base_url=self.base) as response:
             self.assertEqual(response.data,original)
-        status(corrected,"ready","Accepted")
+        status(corrected,"ready" if passed else "draft","Accepted" if passed else "Review notes")
         reconcile(self.settings)
+        self.assertEqual(read(corrected/"state.json")["stage"],"ready" if passed else "complete")
         self.assertFalse(promote_ready(self.settings,corrected))
         self.assertEqual(promoted_edition(self.settings,self.job.name),corrected)
         self.assertFalse((self.job/"video.mp4").exists())
@@ -335,9 +344,11 @@ class VisualReview(Workspace,unittest.TestCase):
         with self.client.get(url+"/video.mp4",base_url=self.base) as response:
             self.assertEqual(response.data,accepted)
         self.assertEqual(self.client.get(url+"/video.mp4?edition=original",base_url=self.base).status_code,404)
-        self.assertIn("Accepted correction",self.client.get(url,base_url=self.base).text)
+        self.assertIn("Accepted correction" if passed else "Final correction · review notes",self.client.get(url,base_url=self.base).text)
         self.assertIn("Earlier edition retired",self.client.get(url+"?edition=original",base_url=self.base).text)
-        self.assertIn("Play accepted correction",self.client.get("/v2/videos",base_url=self.base).text)
+        self.assertIn("Play accepted correction" if passed else "Play final · review notes",self.client.get("/v2/videos",base_url=self.base).text)
+        self.assertEqual(queue_reviewed_drafts(self.settings,{self.job.name}),0)
+        self.assertEqual(list(pending_editions(self.settings)),[])
         (self.job/"video.mp4").write_bytes(original)  # Interrupted cleanup can be retried.
         reconcile(self.settings)
         self.assertFalse((self.job/"video.mp4").exists())

@@ -12,10 +12,10 @@ STEPS=(
     ("Review", ("checking","reviewing")),
 )
 ACTIVE={s:i for i,(_,stages) in enumerate(STEPS) for s in stages}
-WATCHABLE={"draft","ready","review"}
+WATCHABLE={"draft","ready","review","complete"}
 LABELS={"brief":"Saved brief","script":"Edit script","scene_review":"Check scenes","stills":"Check stills",
         "failed":"Needs attention","rewrite":"Script needs attention","draft":"Play draft","ready":"Play video",
-        "review":"Play and check","research_queued":"Waiting","render_queued":"Render queued","queued":"Script checked"}
+        "review":"Play and check","complete":"Play final · review notes","research_queued":"Waiting","render_queued":"Render queued","queued":"Script checked"}
 
 def test_ids(config):
     # The manifest is owned by the operator. Users cannot set priority from a form.
@@ -57,7 +57,13 @@ def collections(config,rows):
         if row.get("message")=="Accepted correction needs an integrity check":
             row["label"]=row["message"]
         if row.get("promoted"):
-            row["label"]="Play accepted correction"
+            row["label"]="Play final · review notes" if stage=="complete" else "Play accepted correction"
+        elif stage=="draft":
+            correction=config.data/"corrections"/"jobs"/row["id"]
+            if (correction/"state.json").is_file() and correction.resolve()==correction:
+                next_stage=read(correction/"state.json")["stage"]
+                if next_stage in ACTIVE:
+                    row["label"]="Play draft · correction "+("queued" if not running(correction) else next_stage.replace("_"," "))
         row["playable"]=stage in WATCHABLE
         row["poster"]=(folder/"previews.json").is_file() and row.get("message")!="Accepted correction needs an integrity check"
         row["bucket"]="playable" if row["playable"] else "working" if stage in ACTIVE else "attention" if stage in ("failed","rewrite") else "saved"

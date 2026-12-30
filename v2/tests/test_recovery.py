@@ -14,10 +14,42 @@ from queue_view import activity
 from test_owner import mocked_chain
 from test_phase1 import Workspace
 from worker import recover,resume_export
-from writer import partition
+from writer import partition,draft
 
 
 class Recovery(Workspace,unittest.TestCase):
+    def test_overlong_writer_gets_one_focused_edit_with_evidence_preserved(self):
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        before=read(job/"writing.json")
+        proposal=deepcopy(answers["writer"])
+        proposal["hooks"][1]="Can this long opening ever fit into seven words?"
+        proposal["beats"][2]["line"]=" ".join(["Long"]*23)
+        roles=[]
+        def edit(c,role,prompt,schema,check):
+            roles.append(role)
+            if role=="writer":
+                try:check(proposal)
+                except ValueError as error:raise ValueError("writer rejected twice: "+str(error)) from error
+                self.fail("The invalid hook should be rejected")
+            self.assertEqual(role,"timing copy editor")
+            return check(dict(hooks=before["hooks"],lines=[b["line"] for b in before["beats"][1:-1]]))
+        context={k:before[k] for k in ("topicId","format","language","claims","diagram")}
+        result=draft(self.settings,read(job/"brief.json"),context,["hook",*(["Example"]*4),"CTA"],edit)
+        self.assertEqual(roles,["writer","timing copy editor"])
+        for key in ("claims","diagram","language","topicId"):
+            self.assertEqual(result[key],before[key])
+        self.assertEqual([b["claimIds"] for b in result["beats"]],[b["claimIds"] for b in before["beats"]])
+        roles.clear()
+        def fail(c,role,prompt,schema,check):
+            if role=="writer":return edit(c,role,prompt,schema,check)
+            roles.append(role)
+            raise ValueError("timing copy editor rejected twice: sentence still too long")
+        with self.assertRaisesRegex(ValueError,"timing copy editor rejected twice"):
+            draft(self.settings,read(job/"brief.json"),context,["hook",*(["Example"]*4),"CTA"],fail)
+        self.assertEqual(roles,["writer","timing copy editor"])
+
     def test_script_reviewer_cannot_override_failed_blind_topic_scope(self):
         job=self.automatic()
         answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])

@@ -266,7 +266,7 @@ def create_app(config=None):
         writing=field("writing",{})
         scenes=field("scenes",{}).get("scenes",[])
         substitutes=[]
-        if not config.preview and state["stage"] in {"draft","review","ready"}:
+        if not config.preview and state["stage"] in {"draft","review","ready","complete"}:
             for path in sorted((job/"assets").glob("*/asset.json")):
                 if path.resolve()!=path:
                     continue
@@ -370,7 +370,7 @@ def create_app(config=None):
     @web.get("/jobs/<ident>/video.mp4")
     def video(ident):
         job=job_path(ident)
-        if read(job/"state.json")["stage"] not in {"draft","review","ready"}:
+        if read(job/"state.json")["stage"] not in {"draft","review","ready","complete"}:
             abort(404)
         target=job/"video.mp4"
         if not target.is_file() or target.resolve()!=target:
@@ -388,7 +388,7 @@ def create_app(config=None):
     @web.get("/jobs/<ident>/material/<name>")
     def material(ident,name):
         job=job_path(ident)
-        if (name not in MATERIAL or read(job/"state.json")["stage"] not in {"draft","review","ready"} or
+        if (name not in MATERIAL or read(job/"state.json")["stage"] not in {"draft","review","ready","complete"} or
             not (job/"verification.json").is_file()):
             abort(404)
         target=job/name
@@ -400,7 +400,7 @@ def create_app(config=None):
     def download_all(ident):
         job=job_path(ident)
         files=[job/n for n in ("video.mp4",*MATERIAL)]
-        if (read(job/"state.json")["stage"] not in {"draft","ready","review"}
+        if (read(job/"state.json")["stage"] not in {"draft","ready","review","complete"}
                 or not (job/"verification.json").is_file()
                 or any(not f.is_file() or f.resolve()!=f for f in files)):
             abort(404)
