@@ -55,6 +55,10 @@ class VisualReview(Workspace,unittest.TestCase):
             severity="major",observation="Result not visible",suggestion="Show both readings",patch=None)]
 
     def test_preview_indices_match_real_files_and_reject_bad_layout(self):
+        stale=self.movie["scenes"][1]["start"]+self.movie["scenes"][1]["duration"]-2
+        Image.new("RGB",(108,192),"red").save(self.job/"preflight"/f"{stale}.png")
+        latest,_=preview_sheets(self.job)
+        self.assertFalse(any(stale in row["frames"] for row in latest))
         self.assertEqual(len(self.index),len(self.movie["scenes"]))
         for row in self.index:
             self.assertTrue(all((self.job/"preflight"/f"{n}.png").is_file() for n in row["frames"]))

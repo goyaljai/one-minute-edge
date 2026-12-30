@@ -20,8 +20,12 @@ def preview_sheets(job):
     report=read(job/"preflight/layout.json")
     if any(r["issues"] or not r.get("count") for r in report):
         raise ValueError("Technical layout must pass before visual review")
-    files={int(p.stem):p for p in (job/"preflight").glob("*.png") if p.stem.isdigit()}
+    covered={r["frame"] for r in report}
+    files={int(p.stem):p for p in (job/"preflight").glob("*.png")
+           if p.stem.isdigit() and int(p.stem) in covered}
     for p in read(job/"preflight/previews.json"):
+        if p["frame"] not in covered:
+            raise ValueError("A preview refers to an unmeasured frame")
         files[p["frame"]]=job/"preflight"/(p["role"]+".png")
     folder=job/"visual-review"
     folder.mkdir(exist_ok=True,mode=0o700)
