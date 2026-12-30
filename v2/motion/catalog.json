@@ -231,6 +231,13 @@
     "preview": "diagnosis",
     "presenter": true
   },
+  "mixing": {
+    "family": "decoder",
+    "description": "Show query-key scoring over visible positions and combine their values. No numerical attention weights are provided. This can follow the separate causal-mask diagnosis.",
+    "sequence": ["query", "keys", "mix", "mark"],
+    "actor": true,
+    "presenter": true
+  },
   "predict": {
     "family": "decoder",
     "description": "Contrast next-token distributions conditioned on those phrases. All numbers illustrative.",

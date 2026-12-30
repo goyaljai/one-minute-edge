@@ -33,16 +33,24 @@ function Vector({label,left,y,progress,blend=0}) {
 }
 
 function Contexts({d,go,final=false}) {
+  const again=final?go('mark',15):0;
   return <Slate>{d.prefixes.map((p,i)=>{
     const enter=go(final?(i?'after':'before'):(i?'repeat':'place'));
     return <React.Fragment key={p}>
+      <div style={{opacity:1-again}}>
       <Key x={36} y={121+i*212} w={260} label={p} progress={enter} hot={!final&&go('contrast')>.25}/>
       <Key x={313} y={121+i*212} w={235} label={d.token} progress={enter} hot={final}/>
       <span style={{...box(563,156+i*212,73,70),...text(57,sky),opacity:enter}}>→</span>
       <Key x={629} y={121+i*212} w={272} label={final?exampleChoice(d,i).token:'?'} progress={final?go('compare'):enter}/>
+      </div>
+      {final&&<div style={{opacity:again}}>
+        <Key x={36} y={121+i*212} w={595} label={[p,d.token,exampleChoice(d,i).token].join(' ')} hot/>
+        <span style={{...box(641,156+i*212,72,70),...text(51,sky)}}>→</span>
+        <Key x={724} y={121+i*212} w={175} label="?"/>
+      </div>}
     </React.Fragment>;
   })}<div style={{...box(53,524,834,60),...text(32,sky),opacity:go('mark')}}>
-    {final?'Example completions':'Same last token · different context'}
+    {final?'New context → next prediction':'Same last token · different context'}
   </div></Slate>;
 }
 function Tokens({d,go}){
@@ -68,7 +76,7 @@ function Embeddings({d,go}) {
     </div>
   </Slate>;
 }
-function Attention({d,go}) {
+function Attention({d,go,variant}) {
   const mix=go('mix',22),mask=go('keys',13);
   return <Slate>
     <Key x={40} y={104} w={262} label={d.prefixes[0]}/>
@@ -87,9 +95,11 @@ function Attention({d,go}) {
         <circle cx={x+(470-x)*mix} cy={257+136*mix} r={13} fill={i?sand:sky} opacity={go('keys')*(1-mix)}/>
       </g>)}
     </svg>
+    {variant==='mixing'&&[40,339].map((x,i)=><div key={x} style={{
+      ...box(x,244,262,44),textAlign:'center',...text(28,i?sand:sky),opacity:go('keys')}}>Key · Value</div>)}
     <Vector label={d.token} left={271} y={380} progress={mix} blend={mix}/>
     <div style={{...box(41,504,858,62),...text(41,sand),textAlign:'center',...lift(go('mark'))}}>
-      {d.token} + context
+      {variant==='mixing'?'Weighted values → context':d.token+' + context'}
     </div>
   </Slate>;
 }
@@ -122,9 +132,9 @@ function Append({d,go}) {
     <div style={{...box(46,458,852,90),...text(44,sky),textAlign:'center',...lift(go('repeat'))}}>New context → next token</div>
   </Slate>;
 }
-const panels={contexts:Contexts,tokens:Tokens,embedding:Embeddings,attention:Attention,
+const panels={contexts:Contexts,tokens:Tokens,embedding:Embeddings,attention:Attention,mixing:Attention,
   predict:Distribution,append:Append,experiment:Contexts};
 export function Decoder({scene,frame}) {
   const Component=panels[scene.layout];
-  return <Component d={scene.diagram} final={scene.layout==='experiment'} go={(id,span)=>step(scene,id,frame,span)}/>;
+  return <Component d={scene.diagram} variant={scene.layout} final={scene.layout==='experiment'} go={(id,span)=>step(scene,id,frame,span)}/>;
 }

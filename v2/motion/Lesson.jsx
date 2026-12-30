@@ -18,6 +18,7 @@ function CaptionNote({scene,frame}){
   }:{
     contexts:[d.token,scene.copy.detail||'One token, two contexts'],tokens:[d.token,'A word or a word part'],
     attention:['Attention','Mix context into the token'],
+    mixing:['Query · Key · Value','Combine visible values'],
     append:[exampleChoice(d,0).token,'One possible choice'],experiment:['Change one clue','Compare the next token'],
   };
   const note=messages[layout];

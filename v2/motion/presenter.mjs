@@ -3,7 +3,7 @@ import {revealCue} from './moves.mjs';
 
 const anchors={split:'stall',ruler:'high',focus:'late',lanes:'move',replay:'compare',
   receipts:'after',end:'invite',sample:'rare',metrics:'precision',triage:'cost',verdict:'mark',
-  contexts:'contrast',tokens:'split',attention:'mix',predict:'contrast',append:'add',experiment:'compare'};
+  contexts:'contrast',tokens:'split',attention:'mix',mixing:'mix',predict:'contrast',append:'add',experiment:'compare'};
 export function stage(scene,actor,frame) {
   const event=anchors[scene.layout]??(scene.diagram?.kind==='story'?'result':scene.events[1]?.action);
   const cue=revealCue(scene)??at(scene,event);
