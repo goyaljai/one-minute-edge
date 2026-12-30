@@ -17,7 +17,7 @@ const tableau=z.object({source:slot,target:slot,sourceLabel:z.string().min(1).ma
   targetLabel:z.string().min(1).max(16),verb:z.string().min(1).max(18),
   change:z.enum(['transfer','reject','inspect','recover','contrast','overload']),
   outcome:z.string().min(1).max(26)}).strict();
-const diagram=z.union([
+export const diagram=z.union([
   z.object({kind:z.literal('story'),props:z.array(prop).min(2).max(6),steps:z.array(tableau).min(4).max(9),
     illustrative:z.literal(true)}).strict().refine(d=>{
       const names=new Set(d.props.map(p=>p.slot));
@@ -34,6 +34,16 @@ const diagram=z.union([
        const pos=row=>row.tp+row.fn;
        return total(d.baseline)<=100&&total(d.baseline)===total(d.trial)&&pos(d.baseline)>0&&
          pos(d.baseline)<total(d.baseline)&&pos(d.baseline)===pos(d.trial)&&d.positive!==d.negative;
+    }),
+  z.object({kind:z.literal('classifier_single'),positive:z.string().min(1).max(12),
+    negative:z.string().min(1).max(12),item:z.string().min(1).max(16),
+    counts:z.object({tp:z.number().int().min(0).max(10000),tn:z.number().int().min(0).max(10000),
+      fp:z.number().int().min(0).max(10000),fn:z.number().int().min(0).max(10000)}).strict(),
+    illustrative:z.literal(true)}).strict().refine(d=>{
+      const total=Object.values(d.counts).reduce((s,n)=>s+n,0);
+      const pos=d.counts.tp+d.counts.fn;
+      return total>=1&&total<=10000&&pos>0&&pos<total&&
+        d.positive.trim().toLowerCase()!==d.negative.trim().toLowerCase();
     }),
   z.object({kind:z.literal('decoder'),token:z.string(),prefixes:pair(z.string()),
     continuations:pair(pair(z.string())),weights:pair(z.array(frames).length(3)),
@@ -67,7 +77,9 @@ export const scene = z.object({
   if(start!==s.duration)fail('Incomplete captions');
   const recipe=catalog[s.layout];
   const family=s.diagram.kind??'trace';
-  if(!['all',family].includes(recipe.family)&&!(family!=='trace'&&recipe.family==='explainer'))fail('Mismatched layout');
+  const single=family==='classifier_single';
+  if(!['all',family].includes(recipe.family)&&!(single&&recipe.family==='classifier'&&
+    !['triage','verdict'].includes(s.layout))&&!(family!=='trace'&&recipe.family==='explainer'))fail('Mismatched layout');
   if(s.preview&&recipe.preview!==s.preview)fail('Invalid preview');
   if(s.events.map(e=>e.action).join()!==recipe.sequence.join())fail('Unsupported events');
   if(s.characters.length&&!recipe.actor)fail('No actor slot');

@@ -32,6 +32,7 @@ function Batch({diagram,d,go}) {
     <DotGrid data={d} sort={go('sort',36)} rare={go('rare')} mark={go('mark')}/>
     <div style={{...box(607,56,293,480)}}>
       <div style={cap(27,c.ink)}>{d.total} {diagram.item}</div>
+      {d.total>100&&<div style={{...text(23,c.ink),marginTop:7}}>Dots show proportions · not every case</div>}
       {[[d.tn+d.fp,diagram.negative,teal,'count'],[d.positives,diagram.positive,rust,'rare']].map(([n,label,color,key],i)=>
         <div key={key} style={{marginTop:39,...opt(go(key))}}>
           <div style={fmt(85,color)}>{n}</div><div style={text(41,c.ink)}>{label}</div>
@@ -147,8 +148,10 @@ function Verdict({d,trial,diagram,go}) {
 const panels={sample:Batch,scan:Scanner,matrix:Matrix,metrics:Fractions,triage:Triage,ratios:Fractions,verdict:Verdict};
 export function Classifier({scene,frame}) {
   const {diagram,layout}=scene;
-  const trial=measureCounts(diagram.trial),base=measureCounts(diagram.baseline);
-  const d=['triage','ratios'].includes(layout)?trial:base;
+  const single=diagram.kind==='classifier_single';
+  const base=measureCounts(single?diagram.counts:diagram.baseline);
+  const trial=single?null:measureCounts(diagram.trial);
+  const d=!single&&['triage','ratios'].includes(layout)?trial:base;
   const Panel=panels[layout];
   return <Panel d={d} trial={trial} diagram={diagram} scene={scene} frame={frame} go={(id,span)=>step(scene,id,frame,span)}/>;
 }

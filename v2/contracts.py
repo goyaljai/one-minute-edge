@@ -75,6 +75,9 @@ TRACE = obj(**MEASUREMENT["properties"], presentation=obj(target=integer(1,10),
 COUNTS = obj(**{k: integer(0,100) for k in ("tp","fp","fn","tn")})
 CLASSIFIER = obj(kind=one("classifier"),positive=text(12),negative=text(12),item=text(16),
                  baseline=COUNTS,trial=COUNTS,illustrative={"const":True,"type":"boolean"})
+SINGLE_COUNTS = obj(**{k: integer(0,10000) for k in ("tp","fp","fn","tn")})
+CLASSIFIER_SINGLE = obj(kind=one("classifier_single"),positive=text(12),negative=text(12),item=text(16),
+                        counts=SINGLE_COUNTS,illustrative={"const":True,"type":"boolean"})
 DECODER = obj(kind=one("decoder"),prefixes=array(text(10),2,2),token=text(10),
               continuations=array(array(text(11),2,2),2,2),weights=array(array(integer(0,100),3,3),2,2),
               illustrative={"const":True,"type":"boolean"})
@@ -85,7 +88,7 @@ TABLEAU = obj(source=SLOT,target=SLOT,sourceLabel=text(16),targetLabel=text(16),
               outcome=text(26))
 STORY = obj(kind=one("story"),props=array(ART_BRIEF,2,6),steps=array(TABLEAU,4,9),
             illustrative={"const":True,"type":"boolean"})
-DIAGRAM = {"anyOf":[MEASUREMENT,TRACE,CLASSIFIER,DECODER,STORY]}
+DIAGRAM = {"anyOf":[MEASUREMENT,TRACE,CLASSIFIER,CLASSIFIER_SINGLE,DECODER,STORY]}
 ILLUSTRATION = obj(subject=text(), style=text(), tags=array(text(40),2,12))
 def movable(fields):
     return {"anyOf":[obj(**fields),obj(**fields,move=MOVE)]}

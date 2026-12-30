@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 import json
 from agent import ask
 from config import ROOT
-from contracts import (FORMAT, SOURCE, WRITING, CLASSIFIER, DECODER, TRACE, STORY,
+from contracts import (FORMAT, SOURCE, WRITING, CLASSIFIER, CLASSIFIER_SINGLE, DECODER, TRACE, STORY,
                        array, obj, text, validate)
 from jobs import read, write, status
 from timeline import validate_diagram, validate_brief, verify_illustration
@@ -12,7 +12,7 @@ from writer import draft
 RESEARCH=obj(focus=text(),gap=text(260),mustShow=array(obj(concept=text(140),claimIds=array(text(32),1,5)),2,9),
              avoid=text(250),claims=array(SOURCE,1,10))
 PLAN=obj(format=FORMAT,rationale=text(),middle=array(text(240),4,9),
-         diagram={"anyOf":[STORY,TRACE,CLASSIFIER,DECODER]})
+         diagram={"anyOf":[STORY,TRACE,CLASSIFIER,CLASSIFIER_SINGLE,DECODER]})
 
 
 def research_check(evidence):

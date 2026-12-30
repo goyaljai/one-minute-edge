@@ -68,6 +68,8 @@ def draft(config, brief, research, purposes, invoke=ask):
     schema["properties"]["beats"]["maxItems"]=len(purposes)
     if chart.get("kind")=="classifier":
         params["computed"]={side:scorecard(chart[side]) for side in ("baseline","trial")}
+    elif chart.get("kind")=="classifier_single":
+        params["computed"]={"model":scorecard(chart["counts"])}
     def check(proposal):
         validate(schema, proposal)
         script = {k:research[k] for k in ("topicId","format","language","claims","diagram")}

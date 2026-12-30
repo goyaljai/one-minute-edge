@@ -142,6 +142,12 @@ def validate_diagram(chart):
             a["tp"]+a["fn"]!=b["tp"]+b["fn"] or not 0<a["tp"]+a["fn"]<sum(a.values()) or
             chart["positive"].casefold()==chart["negative"].casefold()):
             raise ValueError("Both matrices need the same cases and the same two classes")
+    elif family=="classifier_single":
+        values=chart["counts"]
+        total=sum(values.values())
+        if (not 1<=total<=10000 or not 0<values["tp"]+values["fn"]<total or
+            chart["positive"].strip().casefold()==chart["negative"].strip().casefold()):
+            raise ValueError("A single matrix needs one nonempty test set and two distinct classes")
     elif family=="decoder":
         if (len(set(chart["prefixes"]))!=2 or any(sum(row)!=100 or row[2]>=100 for row in chart["weights"]) or
                 any(len({x.strip() for x in row if x.strip()})!=2 for row in chart["continuations"])):
@@ -165,7 +171,9 @@ def compile_movie(brief, script, selection, wps, app_name):
         if beat["id"] != shot["id"] or any(s["id"] == beat["id"] for s in scenes):
             raise ValueError("Scene IDs must be unique and match their lines")
         layout = CATALOG[shot["layout"]]
-        if layout["family"] not in {"all",family} and not (layout["family"]=="explainer" and family!="trace"):
+        if (layout["family"] not in {"all",family} and
+            not (family=="classifier_single" and layout["family"]=="classifier" and shot["layout"] not in {"triage","verdict"}) and
+            not (layout["family"]=="explainer" and family!="trace")):
             raise ValueError("Layout requires a different diagram")
         if (i==len(windows)-1) != (shot["layout"]=="end") or (i==0) != (layout.get("preview")=="hook"):
             raise ValueError("Invalid opening or closing layout")

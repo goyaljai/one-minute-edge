@@ -42,7 +42,10 @@ def eligible(family):
     choices={"all",family}
     if family!="trace":
         choices.add("explainer")
-    return {name:item for name,item in CATALOG.items() if item["family"] in choices}
+    if family=="classifier_single":
+        choices.add("classifier")
+    return {name:item for name,item in CATALOG.items() if item["family"] in choices and
+            not (family=="classifier_single" and name in {"triage","verdict"})}
 
 
 def stage_notes(shots):

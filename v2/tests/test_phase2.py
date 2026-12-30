@@ -25,6 +25,27 @@ class Phase2(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_diagram(dict(self.detector,trial=row))
 
+    def test_one_model_matrix_uses_exact_counts_and_no_second_detector(self):
+        chart=dict(kind="classifier_single",positive="Spam",negative="Legitimate",item="emails",
+                   counts=dict(tp=20,fp=20,fn=30,tn=930),illustrative=True)
+        self.assertEqual(validate_diagram(validate(DIAGRAM,chart)),"classifier_single")
+        self.assertEqual(scorecard(chart["counts"]),dict(total=1000,missed=30,alerts=40,
+                          accuracy=95.0,precision=50.0,recall=40.0))
+        tour=eligible("classifier_single")
+        self.assertIn("matrix",tour)
+        self.assertIn("ratios",tour)
+        self.assertNotIn("triage",tour)
+        self.assertNotIn("verdict",tour)
+        outage=dict(chart,positive="Failure",negative="Normal",item="deploys",
+                    counts=dict(tp=4,fp=1,fn=1,tn=94))
+        self.assertEqual(validate_diagram(validate(DIAGRAM,outage)),"classifier_single")
+        self.assertEqual((scorecard(outage["counts"])["accuracy"],scorecard(outage["counts"])["recall"]),
+                         (98.0,80.0))
+        for edit in [dict(positive="legitimate"),dict(counts=dict(tp=0,fp=0,fn=0,tn=1000)),
+                     dict(counts=dict(tp=20,fp=20,fn=30,tn=10001))]:
+            with self.assertRaises(ValueError):
+                validate_diagram(validate(DIAGRAM,dict(chart,**edit)))
+
     def test_decoder_weights_and_candidates(self):
         validate_diagram(validate(DIAGRAM,self.language))
         for edit in [dict(prefixes=['x','x']),dict(weights=[[43,40,48],[12,20,68]]),
