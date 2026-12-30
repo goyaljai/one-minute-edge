@@ -227,7 +227,7 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
           {['overload','reject'].includes(row.change)?'×':'→'}</div>}
       </div>
       </>}
-      {!lonely&&<div style={{...box(82,542,776,8),background:color,transformOrigin:'left',transform:'scaleX('+hold+')'}}/>}
+      {!lonely&&<div style={{...box(82,h-25,776,8),background:color,transformOrigin:'left',transform:'scaleX('+hold+')'}}/>}
     </div>
     <div data-box="demonstration-result" style={{...box(lonely?90:left,lonely?1305:1141,width,lonely?116:208),
       ...text(Math.min(53,Math.floor((lonely?1470:1130)/row.outcome.length)),color,1000),

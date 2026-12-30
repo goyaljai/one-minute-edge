@@ -21,7 +21,7 @@ The owner approved the 12-second study and asked for Bit’s mouth to follow the
 
 | Area | Implementation | Evidence and remaining checks |
 | --- | --- | --- |
-| Isolated portrait engine | Flask owner UI, queue, one limited worker, JSON contracts, Remotion, FFmpeg | Running privately. 65 Python and 23 JS checks passed. V1 passed 189 Python and 124 JS checks before and after. |
+| Isolated portrait engine | Flask owner UI, queue, one limited worker, JSON contracts, Remotion, FFmpeg | Running privately. 66 Python and 23 JS checks passed. V1 passed 189 Python and 124 JS checks before and after. |
 | Research and copy | Claim ledger, three hooks, writer, independent script check, copy edit if needed. The writer now supplies complete lines. Code groups captions. | 22 simulated owner paths cover both languages and an unrelated topic. A final independent editor can narrow disputed copy without changing evidence or timing. The corrected Hinglish phone script reached export. Verify remaining work in the live queue. |
 | Motion | Ten presets, fixed typography, per-frame bounds, single and paired targets. Nine motion-study stills and a 12-second test. | Owner approved the study. The paired-target fix keeps both objects visible. Verify the subsequent movies on a phone. |
 | Characters | Bit uses three Blender plate sequences with tracked faces, poses, timed holds, expression and gesture layers. Supporting presenters are vector characters. | Plate anchors checked for all 168 frames. New approved action data can retime or combine existing poses. New anatomical rigs still require a reviewed component. |
@@ -86,6 +86,7 @@ The owner authorized independent preview review before encoding and a fresh corr
 
 - Check real rendered preview sequences for the hook, cause, action, result, comparison, captions, presenter and CTA.
 - The separate critic scores each dimension and supplies scene-specific findings. The director can revise affected visual direction twice before encoding. Check corrected previews for bounds and meaning again.
+- A repair may revise up to two existing artwork slots. Each replacement passes the independent art reviewer and keeps the character or object identity. Failed artwork or layout restores the last technically valid snapshot. A reviewer timeout retries the same pixels once. Never count it as an aesthetic rejection.
 - Keep sourced speech and timing pinned. Never invent evidence to satisfy a review. Preserve the last technically valid preview if a revision fails.
 - Export one MP4 per edition and review the decoded frames. Unresolved visual findings remain visible. An app logo placeholder is a distinct branding issue.
 - Validate cache invalidation, bounded repairs, rollback, original preservation, private access, both languages and the full topic suite before acceptance.

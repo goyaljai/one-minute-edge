@@ -7,13 +7,14 @@ import subprocess
 from PIL import Image
 from agent import ask
 from config import ROOT
-from contracts import obj,array,text,validate
+from contracts import obj,array,text,validate,one
 from critic import REVIEW,assess,needs_attention
 from jobs import read,write,status,render_fingerprint
 from storyboard import note_schema,compile_notes,eligible
 from contracts import PRESETS
 from timeline import compile_movie
 from storyboard import directed_script
+from artwork import acquire
 
 def preview_sheets(job):
     movie=read(job/"scenes.json")
@@ -61,15 +62,21 @@ def repair(job,config,review,pages,invoke=ask):
     writing=read(job/"writing.json")
     family=writing["diagram"].get("kind","trace")
     schema=note_schema(family,True,writing["diagram"])
-    note=schema["properties"]["instructions"]["items"]
+    note=deepcopy(schema["properties"]["instructions"]["items"])
+    note["properties"]["move"]["properties"]["target"]=one(*(
+        ("subject","evidence","reading","source","destination") if family=="story" else
+        ("subject","evidence","reading","thread","gesture") if family=="trace" else ("subject","evidence","reading")))
     fields={s["id"]:{"anyOf":[note,{"type":"null"}]} for s in old["shots"][1:-1]}
+    resources={r["slot"]:r for r in old.get("resources",[])}
+    fields["artwork"]=array(obj(slot=one(*resources),subject=text(),style=text(180),
+                              tags=array(text(32),2,8)),0,2)
     if "demonstrations" in schema["properties"]:
         fields["demonstrations"]=schema["properties"]["demonstrations"]
     contract=obj(**fields)
     payload=dict(script=writing,scenePlan=read(job/"scenes.json"),findings=review["findings"],
                  layouts=eligible(family),moves=PRESETS,placements=old.get("placements",{}))
-    prompt=(ROOT/"visual-repair.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
-    resources={r["slot"]:r for r in old.get("resources",[])}
+    payload["resources"]=list(resources.values())
+    prompt=(ROOT/"lesson-direction.txt").read_text()+"\n"+(ROOT/"visual-repair.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
     placements=old.get("placements",{})
     def check(response):
         validate(contract,response)
@@ -113,8 +120,13 @@ def repair(job,config,review,pages,invoke=ask):
         for a,b in zip(movie["scenes"],current["scenes"],strict=True):
             if a["id"] not in flagged and {k:v for k,v in a.items() if k!="diagram"}!={k:v for k,v in b.items() if k!="diagram"}:
                 raise ValueError("Leave unflagged scenes unchanged")
-        if movie==current and proposal.get("placements")==placements:
+        updates={r["slot"]:r for r in response["artwork"]}
+        if len(updates)!=len(response["artwork"]):
+            raise ValueError("Revise each artwork slot once")
+        if movie==current and proposal.get("placements")==placements and not updates:
             raise ValueError("No visible correction was supplied")
+        proposal["resources"]=[dict(r,**{k:v for k,v in updates[r["slot"]].items() if k!="slot"})
+                               if r["slot"] in updates else r for r in proposal["resources"]]
         return proposal,movie
     return invoke(config,"visual repair director",prompt,contract,images=pages,check=check)
 
@@ -153,7 +165,22 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
         for name in names:
             if (job/name).is_file():shutil.copyfile(job/name,archive/name)
         shutil.copytree(job/"preflight",archive/"preflight",dirs_exist_ok=True)
+        shutil.copytree(job/"assets",archive/"assets",dirs_exist_ok=True)
         try:
+            previous_resources={r["slot"]:r for r in read(job/"direction.json").get("resources",[])}
+            for resource in proposal.get("resources",[]):
+                if resource==previous_resources.get(resource["slot"]):
+                    continue
+                pinned=job/"assets"/resource["slot"]
+                excluded=[]
+                if (pinned/"asset.json").exists():
+                    excluded=[read(pinned/"asset.json").get("hash")]
+                    shutil.rmtree(pinned)
+                history=job/("asset-review-"+resource["slot"]+".json")
+                if history.exists():history.rename(archive/history.name)
+                acquire(config,job,{k:v for k,v in resource.items() if k!="kind"},kind=resource["kind"],excluded=excluded)
+                if read(pinned/"asset.json").get("fallback"):
+                    raise ValueError("Replacement artwork did not pass independent review")
             write(job/"direction.json",proposal)
             write(job/"scenes.json",movie)
             write(job/"placements.json",proposal["placements"])
@@ -165,6 +192,8 @@ def review_before_encode(job,config,render,inspect,invoke=ask):
                 if (archive/name).is_file():shutil.copyfile(archive/name,job/name)
             shutil.rmtree(job/"preflight")
             shutil.copytree(archive/"preflight",job/"preflight")
+            shutil.rmtree(job/"assets")
+            shutil.copytree(archive/"assets",job/"assets")
             write(job/"visual-verdict.json",dict(digest=digest,passed=False,rounds=attempt+1,assessment=result,error=str(exc)[:300]))
             return result
     raise ValueError("Preview review does not match the saved direction")

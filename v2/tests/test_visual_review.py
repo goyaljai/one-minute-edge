@@ -69,6 +69,7 @@ class VisualReview(Workspace,unittest.TestCase):
     def test_director_changes_only_rejected_scene_and_keeps_timing(self):
         script=read(self.job/"writing.json")
         response={s["id"]:None for s in self.movie["scenes"][1:-1]}
+        response["artwork"]=[]
         response["demonstrations"]=[dict(row,view="auto") for row in script["diagram"]["steps"]]
         note=deepcopy(self.notes["instructions"][1])
         note["title"]="Inspect this result"
@@ -81,6 +82,28 @@ class VisualReview(Workspace,unittest.TestCase):
         response["demonstrations"][-1]["outcome"]="Unrelated change"
         with self.assertRaisesRegex(ValueError,"unflagged"):
             repair(self.job,self.settings,self.bad,[],judge)
+
+    def test_rejected_replacement_art_restores_old_assets_and_direction(self):
+        initial=(self.job/"direction.json").read_bytes()
+        slot=read(self.job/"direction.json")["resources"][0]["slot"]
+        folder=self.job/"assets"/slot
+        folder.mkdir()
+        write(folder/"asset.json",dict(hash="approved-original",fallback=False))
+        (folder/"art.svg").write_text("approved illustration")
+        def fix(*args):
+            direction=read(self.job/"direction.json")
+            direction["resources"][0]["subject"]="Revised state"
+            return direction,read(self.job/"scenes.json")
+        def rejected(c,j,r,**kwargs):
+            self.assertIn("approved-original",kwargs["excluded"])
+            folder.mkdir()
+            write(folder/"asset.json",dict(fallback=True))
+        judge=lambda c,r,p,s,images,check:check(self.bad)
+        with patch("visual_review.repair",side_effect=fix),patch("visual_review.acquire",side_effect=rejected):
+            review_before_encode(self.job,self.settings,lambda *a:self.fail("Do not render rejected art"),None,judge)
+        self.assertEqual((self.job/"direction.json").read_bytes(),initial)
+        self.assertEqual((folder/"art.svg").read_text(),"approved illustration")
+        self.assertFalse(read(self.job/"visual-verdict.json")["passed"])
 
     def test_pass_is_cached_and_stale_previews_are_not_reused(self):
         calls=[]

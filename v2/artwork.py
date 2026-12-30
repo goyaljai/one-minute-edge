@@ -170,7 +170,7 @@ def review_limit(kind,history):
     return 4 if kind=="prop" and obsolete else 3
 
 
-def acquire(config, job, request, invoke=ask, *, kind="image"):
+def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
     validate(REQUEST, request)
     if kind not in {"image","prop","scenery","diagram","action"}:
         raise ValueError("Unknown asset role")
@@ -191,7 +191,7 @@ def acquire(config, job, request, invoke=ask, *, kind="image"):
         archive=job/"superseded-fallbacks"
         archive.mkdir(exist_ok=True,mode=0o700)
         destination.rename(archive/destination.name)
-    used = {read(path).get("hash") for path in (job / "assets").glob("*/asset.json")}
+    used = {read(path).get("hash") for path in (job / "assets").glob("*/asset.json")} | set(excluded)
     with lock(config.data / "library.lock"):
         match = search(config, request, used,kind=kind)
         if match:

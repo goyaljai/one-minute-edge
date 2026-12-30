@@ -112,3 +112,19 @@ node deploy/smoke.mjs --film --motion
 ```
 
 For a web regression, restore the last reviewed V2 snapshot and reload only its web process. For a proxy regression, restore only the affected V2 directives, validate and reload. The retired V1 outputs and model caches have been deleted. Reverting the proxy cannot recover them.
+
+## Visual review and corrected editions
+
+Automatic jobs now review rendered scene sequences before encoding. A separate critic examines the actual previews. The director may repair rejected scenes twice. Replacements of existing artwork need independent art approval. Code validates the revised plan and checks the rendered layout again. A failed repair restores the last valid preview. The final MP4 receives its own frame checks and review.
+
+Unresolved findings remain visible in a downloadable draft. A missing app logo is recorded separately. Neither a technically valid MP4 nor a passing unit test is a visual acceptance.
+
+After authorization, queue a single correction of each current verified draft with the existing private environment loaded.
+
+```sh
+.venv/bin/python -B worker.py --queue-all-drafts
+```
+
+The command is idempotent. It excludes archived development pilots. Original videos remain at their original paths. Corrected editions use the same job IDs under the private data root's corrections/jobs directory. They wait for the ordinary queue to drain and share the single worker. The owner page exposes both versions. A second correction cannot be queued by this command.
+
+To resume a specific interrupted corrected edition after fixing its cause, use the existing recovery commands with --corrected. They retain their checkpoint restrictions. Never delete a completed original or fabricate an approval to bypass a failed check.
