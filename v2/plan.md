@@ -13,18 +13,18 @@ Updated 2026-12-30. This replaces the historical phase diary. Studio v2 is the s
 
 ## Current checkpoint
 
-- At the 10:15 UTC checkpoint, 13 of 24 original and fresh verification jobs were playable; 11 remained in the single-worker queue. Thirteen corrected editions were queued behind originals. Counts change as the worker runs.
+- At the 10:23 UTC checkpoint, 11 of 21 retained original and verification jobs were playable; 10 remained in the single-worker queue. Eleven corrected editions were queued behind originals. Counts change as the worker runs.
 - The owner logo is now the Studio default and is pinned to 20 safe unfinished jobs. The currently active job was locked; its future correction can inherit the default.
-- The code is on `studio-v2-phase1`. 72 Python and 23 JavaScript tests pass locally. The live videos have not all passed human-quality review.
+- The code is on `studio-v2-phase1`. 73 Python and 23 JavaScript tests pass locally. The live videos have not all passed human-quality review.
 - A confirmed topic-drift case exists: the five-years-of-experience Hinglish job retained its career title while research, outline and narration narrowed into a standalone Stripe retry tutorial. It is not an acceptable career film.
-- Three unlinked, finished pilot archives were removed after verifying that no current test or correction referenced them, reclaiming about 415 MiB. Original jobs with queued corrections were retained.
+- Three unlinked pilots, two confirmed wrong-topic career jobs and one superseded career verification job were removed after checking queue references, reclaiming about 1.3 GiB. Completed jobs then had obsolete repair checkpoints and automatic preflight frames removed, reclaiming another 1.27 GiB. Final MP4 hashes and approvals passed for all eleven completed jobs; a sampled phone and desktop playback/download check passed.
 
 ## Remaining tasks, in order
 
 1. **Real topic-fit proof.** The two fresh career jobs submitted with the old brief must pass the independent scope gate, then show a career-focused hook, a visible example, a career takeaway and the app CTA in actual MP4s. The first fresh Hinglish job started before the stricter scope critic and may remain a draft. Its successor and the fresh English job test the final gate.
 2. **Finish the queue.** Let all remaining original jobs finish before corrected editions. Monitor for genuine errors, bounded repair failures and unavailable artwork. Queue each newly verified draft once. Do not report a queued correction as an accepted video.
 3. **Review real outputs.** Inspect first, middle and final frames and each cited defect. Verify source mapping, readable physical changes, Bit, safe captions, silent encoding, the recording guide, the pinned logo and mobile playback. Improve code or prompts only for demonstrated, reusable defects.
-4. **Retire bad media safely.** A correction currently verifies the hash of its original, so originals cannot be deleted while their corrections are pending. After a replacement is verified, promote the accepted file under its stable owner link or retain the original until a safe promotion is implemented. Remove stale scratch and old bad media only after confirming the new download works.
+4. **Retire bad media safely.** A correction currently verifies the hash of its original, so originals cannot be deleted while their corrections are pending. After a replacement is verified, promote the accepted file under its stable owner link or retain the original until a safe promotion is implemented. Keep the MP4, captions, recording guide, sources, post copy, final review and a few thumbnails. The completed-job pruning now removes obsolete repair checkpoints and automatic preflight frames after a hash check; verify later corrections are unaffected.
 5. **Close acceptance and freeze.** Run the full Python and JavaScript suites after the last shared change, test the ten fixtures in both languages, give a per-film result table with honest draft reasons, verify the owner portal and worker survive independently of this session, update the guide and README, scan the public branch for credentials, and push a clean `v2/` diff. Freeze only when the actual outputs support it.
 
 ## 1. Restore topic fidelity before visual production

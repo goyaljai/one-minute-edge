@@ -33,6 +33,7 @@ v2/deploy/owner.py
 v2/deploy/pin_default_logo.py
 v2/deploy/preview-service.sh
 v2/deploy/preview.py
+v2/deploy/prune_finished.py
 v2/deploy/route.py
 v2/deploy/smoke.mjs
 v2/director.py

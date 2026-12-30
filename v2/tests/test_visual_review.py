@@ -17,9 +17,30 @@ from critic import DIMENSIONS
 from corrections import queue_correction,queue_reviewed_drafts,edition,verify_source,pending_editions,withdraw_unstarted
 from visual_review import preview_sheets,review_before_encode,repair,recover_interrupted_repair,REPAIR_FILES
 from deploy.pin_default_logo import pin
+from deploy.prune_finished import prune_job
 from branding import current_logo,save_logo
 
 class VisualReview(Workspace,unittest.TestCase):
+    def test_finished_checkpoint_pruning_keeps_video_and_review(self):
+        video=b"verified silent video"
+        (self.job/"video.mp4").write_bytes(video)
+        write(self.job/"stills-approval.json",dict(digest=render_fingerprint(self.job,self.settings)))
+        write(self.job/"verification.json",dict(ok=True))
+        write(self.job/"review.json",dict(videoHash=sha256(video).hexdigest()))
+        status(self.job,"draft","Finished")
+        for name in ("resume-layout","layout-correction","visual-review/before-0"):
+            folder=self.job/name
+            folder.mkdir(parents=True,exist_ok=True)
+            (folder/"old.png").write_bytes(b"obsolete frames")
+        expected=len(b"obsolete frames")*3+sum(p.stat().st_size for p in (self.job/"preflight").rglob("*") if p.is_file())
+        self.assertEqual(prune_job(self.job),expected)
+        self.assertEqual(prune_job(self.job,apply=True),expected)
+        self.assertTrue((self.job/"video.mp4").is_file())
+        self.assertTrue((self.job/"review.json").is_file())
+        self.assertFalse((self.job/"preflight").exists())
+        self.assertFalse((self.job/"resume-layout").exists())
+        check_render_approval(self.job,self.settings)
+
     def setUp(self):
         super().setUp()
         self.job=submit(self.settings,dict(title="Why does it change?",intent="create",nonce="c"*32))
