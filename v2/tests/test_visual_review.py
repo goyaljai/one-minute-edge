@@ -16,7 +16,7 @@ from critic import DIMENSIONS
 from corrections import queue_correction,queue_reviewed_drafts,edition,verify_source,pending_editions,withdraw_unstarted
 from visual_review import preview_sheets,review_before_encode,repair
 from deploy.pin_default_logo import pin
-from branding import current_logo
+from branding import current_logo,save_logo
 
 class VisualReview(Workspace,unittest.TestCase):
     def setUp(self):
@@ -197,3 +197,16 @@ class VisualReview(Workspace,unittest.TestCase):
         (self.job/"video.mp4").write_bytes(b"CHANGED")
         with self.assertRaisesRegex(ValueError,"has changed"):
             verify_source(self.settings,corrected)
+
+    def test_future_correction_uses_default_logo_without_changing_original(self):
+        image=BytesIO()
+        Image.new("RGBA",(120,80),"#173D35").save(image,format="PNG")
+        save_logo(self.settings.data,image.getvalue())
+        (self.job/"video.mp4").write_bytes(b"ORIGINAL")
+        write(self.job/"verification.json",{})
+        write(self.job/"review.json",dict(videoHash=sha256(b"ORIGINAL").hexdigest(),assessment=self.bad))
+        status(self.job,"draft","Visual finding")
+        corrected=queue_correction(self.settings,self.job.name)
+        self.assertIsNone(current_logo(self.job))
+        self.assertIsNotNone(current_logo(corrected))
+        verify_source(self.settings,corrected)

@@ -6,7 +6,8 @@ import shutil
 from tempfile import TemporaryDirectory
 
 from critic import assess,samples
-from jobs import check_approval,job_app,lock,lookup,read,status,write
+from branding import current_logo,save_logo
+from jobs import check_approval,fingerprint,job_app,lock,lookup,read,status,write
 from queue_view import ACTIVE
 
 
@@ -89,6 +90,9 @@ def queue_correction(config,ident,*,all_drafts=False):
                 title=read(job/"brief.json")["title"],language=read(job/"writing.json")["language"],prompt="")
             write(folder/"request.json",dict(request,automatic=True))
             approval=read(job/"approval.json")
+            if not (folder/"logo.png").is_file() and current_logo(config.data):
+                save_logo(folder,current_logo(config.data))
+                approval["digest"]=fingerprint(folder,approval["hook"],config)
             write(folder/"approval.json",dict(approval,previewFirst=False))
             check_approval(folder,config)
             write(folder/"correction.json",dict(original=ident,hash=reviewed["videoHash"],findings=verdict["findings"]))
