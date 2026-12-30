@@ -61,9 +61,6 @@ def finalize(job,config,script,review,invoke):
             raise ValueError("Edit each affected line only once")
         beats=[{**b,**edits.get(b["id"],{})} for b in script["beats"]]
         corrected=normalize(dict(script,beats=beats),script["beats"][-1]["line"])
-        for b in corrected["beats"][1:-1]:
-            if len(b["line"].split())>budget(config.wps,len(middle)):
-                raise ValueError(f"Rewrite only {b['id']} in 8 to 12 spoken words. Preserve its qualifications.")
         for i in range(3):
             schedule(corrected,i,config.wps)
         return result,validate(WRITING,corrected)

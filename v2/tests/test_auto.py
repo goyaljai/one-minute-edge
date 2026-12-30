@@ -17,6 +17,22 @@ from worker import work
 
 
 class Flow(Workspace,unittest.TestCase):
+    def test_measured_pace_decides_instead_of_the_conservative_writing_estimate(self):
+        from timeline import NeedsRewrite, schedule
+        topic=read(ROOT/"fixtures/topics.json")[1]
+        job=submit(self.settings,dict(title=topic["title"],intent="create",nonce="8"*32))
+        answers,invoke=mocked_chain(topic)
+        line="One small change lets us compare the same two results without losing sight of the first one."
+        self.assertEqual(len(line.split()),17)
+        answers["writer"]["beats"][1].update(line=line,stress="compare",pause=.4)
+        prepare_script(job,self.settings,invoke)
+        script=read(job/"writing.json")
+        self.assertEqual(script["beats"][1]["line"],line)
+        self.assertEqual(schedule(script,0,2.3)[1][1],234)
+        script["beats"][1]["pause"]=.65
+        with self.assertRaisesRegex(NeedsRewrite,"step-1.*16 words"):
+            schedule(script,0,2.3)
+
     def test_twenty_bilingual_cases_plus_unrelated(self):
         subjects=read(ROOT/"fixtures/topics.json")+[
             dict(id=11,title="Why does bread rise?",required=["gas","dough"],

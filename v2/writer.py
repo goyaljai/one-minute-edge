@@ -72,9 +72,8 @@ def draft(config, brief, research, purposes, invoke=ask):
         validate(schema, proposal)
         script = {k:research[k] for k in ("topicId","format","language","claims","diagram")}
         script.update(normalize(proposal,params["cta"]))
-        for b in script["beats"][1:-1]:
-            if len(b["line"].split())>limit:
-                raise ValueError(f"Rewrite {b['id']} in at most {limit} words. One action. Keep other lines.")
+        # The outline reserves the longest allowed pause. The final script has
+        # real per-line pauses. Only the frame schedule can reject its timing.
         if len(script["beats"])!=len(purposes):
             raise ValueError("One beat per supplied purpose, including hook and CTA")
         if len(set(b["id"] for b in script["beats"])) != len(purposes):

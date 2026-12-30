@@ -109,7 +109,9 @@ def schedule(script, selection, wps):
         else:
             frames = max(4 * FPS, frames)
             if frames > 8 * FPS:
-                raise NeedsRewrite(f"Split long beat {beat['id']}")
+                limit=math.floor((8-beat["pause"])*wps)
+                raise NeedsRewrite(f"{beat['id']} needs {frames/FPS:.2f}s at {wps} words/s. "
+                                   f"Rewrite only this sentence in at most {limit} words. Keep its pause, ID and evidence.")
         if any(not 1<=len(g.split())<=4 for g in beat["groups"]):
             raise NeedsRewrite(f"Use one to four words per caption in {beat['id']}")
         windows.append((beat, frames))
