@@ -13,19 +13,20 @@ Updated 2026-12-30. This replaces the historical phase diary. Studio v2 is the s
 
 ## Current checkpoint
 
-- 12 of 21 original jobs are playable; 9 remain in the low-priority single-worker queue. Eleven corrected editions are queued behind originals. These counts change as the worker runs.
+- 13 of 23 original and fresh verification jobs are playable; 10 remain in the low-priority single-worker queue. Thirteen corrected editions are queued behind originals. These counts change as the worker runs.
 - The owner logo is now the Studio default and is pinned to 20 safe unfinished jobs. The currently active job was locked; its future correction can inherit the default.
-- The code is on `studio-v2-phase1`. 71 Python and 23 JavaScript tests pass locally. The live videos have not all passed human-quality review.
+- The code is on `studio-v2-phase1`. 72 Python and 23 JavaScript tests pass locally. The live videos have not all passed human-quality review.
 - A confirmed topic-drift case exists: the five-years-of-experience Hinglish job retained its career title while research, outline and narration narrowed into a standalone Stripe retry tutorial. It is not an acceptable career film.
 
 ## 1. Restore topic fidelity before visual production
 
-- Add a schema-validated blind audience reading of the proposed opening, early problem, example and takeaway. It predicts the subject without seeing the owner's title.
+- Add a schema-validated blind audience reading of the proposed opening, early problem, example and takeaway. It predicts the subject without seeing the owner's title. An independent scope critic compares that reading with the owner brief for each hook. The script reviewer cannot override a rejected hook.
 - Compare that reading with the complete owner brief, including the title, notes and intended payoff. Permit surprising hooks and narrow examples when the bridge becomes clear by ten seconds and the takeaway returns to the submitted question. Never require literal title words or a fixed story template.
 - When the fit fails, repair the outline and script together. If the research focus or evidence cannot support the owner's question, revisit research too. Preserve valid claims and source IDs; independently review each revision. Bound this to two repair attempts. A persistent mismatch stops before artwork with a specific finding.
 - Persist the topic-fit result and its input digest under the job. Reject a stale cached result after script or brief changes. Existing completed jobs remain immutable.
 - Test the actual wrong career script as a negative case, a career script with the retry example and clear bridge as a positive case, and legitimate curiosity openings in both languages. Exercise all ten fixtures through the new contract without hard-coded topic keywords.
 - An isolated live agent test correctly read the original career script as a Stripe retry tutorial and rejected its topic fit. A revised opening and payoff were read as engineering judgment and passed topic fit, though the technical wording still required repair. This is gate evidence, not a finished MP4.
+- A later live check caught a more subtle retry-focused hook that the first reviewer had approved. The separate scope critic rejected all three of its hooks and accepted the revised career-focused hook. A regression test now blocks a reviewer from overriding that negative scope verdict.
 - Create a fresh career job through the normal Studio workflow after the gate passes. Preserve the old draft for comparison. Verify the first ten seconds, technical explanation, takeaway and CTA in its MP4.
 
 ## 2. Finish and review the live films

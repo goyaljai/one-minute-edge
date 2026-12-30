@@ -128,6 +128,7 @@ v2/tests/test_visual_review.py
 v2/tests/vectors.test.mjs
 v2/timeline.py
 v2/topic-fit.txt
+v2/topic-scope.txt
 v2/topic_fit.py
 v2/verify.py
 v2/visual-repair.txt

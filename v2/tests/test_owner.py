@@ -64,7 +64,8 @@ def mocked_chain(topic):
     reading=dict(hooks=[dict(subject=topic["title"],question=h) for h in copydata["hooks"]],
                  example=topic["required"][0],takeaway=topic["title"])
     results={"researcher":research,"story editor":plan,"writer":copydata,"director":direction,
-             "blind audience reader":reading}
+             "blind audience reader":reading,
+             "topic scope critic":dict(matches=[True,True,True],reasons=["Matches brief"]*3)}
     def fake(config,role,prompt,schema,check):
         if role=="writer":
             assert schema["properties"]["beats"]["items"]["properties"]["claimIds"]["items"]["enum"]==["example"]

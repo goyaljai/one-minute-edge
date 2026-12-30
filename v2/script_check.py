@@ -10,7 +10,7 @@ from jobs import read,write,status,lock,fingerprint
 from timeline import schedule
 from writer import draft,normalize,budget
 from production import reframe_script
-from topic_fit import audience_reading
+from topic_fit import audience_reading,compare_scope
 
 RESPONSE=obj(decision=one("use","copy","repair","visual"),hook=integer(0,2),topicMatch={"type":"boolean"},reason=text(360),
              changes=array(text(240),0,8))
@@ -105,7 +105,9 @@ def review_script(job,config,invoke=ask):
         for index in range(3):
             schedule(script,index,config.wps)
         reading=audience_reading(job,config,script,invoke)
-        payload=dict(brief=brief,script=script,request=request,attempt=attempt,audienceReading=reading)
+        scope=compare_scope(job,config,request,reading,invoke)
+        payload=dict(brief=brief,script=script,request=request,attempt=attempt,
+                     audienceReading=reading,topicScope=scope)
         prompt=(ROOT/"script-check.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
         digest=sha256(prompt.encode()).hexdigest()
         path=job/("editorial-"+digest[:16]+".json")
@@ -115,6 +117,8 @@ def review_script(job,config,invoke=ask):
                 raise ValueError("Provide changes for repair or visual only")
             if not response["topicMatch"] and response["decision"]!="repair":
                 raise ValueError("A topic mismatch needs a story repair")
+            if not scope["matches"][response["hook"]] and (response["topicMatch"] or response["decision"]!="repair"):
+                raise ValueError("The blind topic comparison requires a story repair")
             return response
         review=check(read(path) if path.exists() else invoke(config,"script reviewer",prompt,RESPONSE,check=check))
         if not path.exists():

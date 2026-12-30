@@ -18,6 +18,17 @@ from writer import partition
 
 
 class Recovery(Workspace,unittest.TestCase):
+    def test_script_reviewer_cannot_override_failed_blind_topic_scope(self):
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        answers["topic scope critic"]=dict(matches=[False,False,False],reasons=["Only the example"]*3)
+        answers["script reviewer"]=dict(decision="use",hook=0,topicMatch=True,
+                                        reason="I think the example fits",changes=[])
+        with self.assertRaisesRegex(ValueError,"blind topic comparison"):
+            review_script(job,self.settings,invoke)
+        self.assertFalse((job/"approval.json").exists())
+
     def test_blind_topic_reading_is_cached_by_spoken_lines(self):
         job=self.automatic()
         _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
@@ -170,7 +181,7 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertFalse(recover(job,reason))
         calls=[]
         def fake(c,role,prompt,schema,check):
-            if role=="blind audience reader":
+            if role in {"blind audience reader","topic scope critic"}:
                 return invoke(c,role,prompt,schema,check)
             calls.append(role)
             if role=="script reviewer":
