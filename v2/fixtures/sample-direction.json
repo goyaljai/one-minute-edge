@@ -32,7 +32,14 @@
       "camera": "locked",
       "transition": "match",
       "title": "Wahi app. Wahi scroll.",
-      "characters": [],
+      "characters": [
+        {
+          "id": "bit",
+          "position": "right",
+          "action": "point",
+          "emotion": "shocked"
+        }
+      ],
       "events": [
         {
           "at": 0,
@@ -61,14 +68,7 @@
       "camera": "locked",
       "transition": "match",
       "title": "Ek refresh ka waqt",
-      "characters": [
-        {
-          "id": "bit",
-          "emotion": "calm",
-          "action": "point",
-          "position": "left"
-        }
-      ],
+      "characters": [],
       "events": [
         {
           "at": 0,
@@ -137,9 +137,9 @@
       "characters": [
         {
           "id": "bit",
-          "emotion": "calm",
+          "position": "left",
           "action": "point",
-          "position": "left"
+          "emotion": "shocked"
         }
       ],
       "events": [
@@ -174,7 +174,14 @@
       "camera": "locked",
       "transition": "match",
       "title": "Kaam ki jagah badlo",
-      "characters": [],
+      "characters": [
+        {
+          "id": "bit",
+          "position": "left",
+          "action": "type",
+          "emotion": "calm"
+        }
+      ],
       "events": [
         {
           "at": 0,
@@ -194,9 +201,9 @@
         }
       ],
       "copy": {
-        "label": "Thread handoff",
-        "result": "Wahi scroll dobara record karo",
-        "detail": ""
+        "label": "Example · Track change",
+        "result": "Retest",
+        "detail": "Wahi scroll, 120 Hz"
       },
       "preview": null
     },
@@ -247,7 +254,14 @@
       "camera": "locked",
       "transition": "match",
       "title": "Optimization ka proof?",
-      "characters": [],
+      "characters": [
+        {
+          "id": "bit",
+          "position": "left",
+          "action": "point",
+          "emotion": "smug"
+        }
+      ],
       "events": [
         {
           "at": 0,
@@ -264,8 +278,8 @@
       ],
       "copy": {
         "label": "Illustrative trace",
-        "result": "",
-        "detail": ""
+        "result": "Dono traces",
+        "detail": "Display timing milao"
       },
       "preview": null
     },
@@ -279,9 +293,9 @@
       "characters": [
         {
           "id": "bit",
-          "emotion": "calm",
-          "action": "idle",
-          "position": "left"
+          "position": "left",
+          "action": "point",
+          "emotion": "calm"
         }
       ],
       "events": [

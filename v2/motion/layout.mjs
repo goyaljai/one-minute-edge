@@ -35,9 +35,13 @@ export function measure(root,scene,frame) {
         ' ('+element.scrollWidth+'x'+element.scrollHeight+' in '+element.clientWidth+'x'+element.clientHeight+')');
   }
   if(!document.fonts.check('900 57px Nunito'))issues.push('font unavailable');
-  if(scene.layout==='hero' && (!boxes.some(b=>b.name==='hook') || boxes.some(b=>b.name==='caption')))
+  for(const element of root.querySelectorAll('[data-check]')){
+    if(element.scrollWidth>element.clientWidth+2 || element.scrollHeight>element.clientHeight+2)
+      issues.push('internal overflow: '+element.dataset.check);
+  }
+  if(scene.preview==='hook' && (!boxes.some(b=>b.name==='hook') || boxes.some(b=>b.name==='caption')))
     issues.push('opening title or caption error');
-  if(!['hero','end'].includes(scene.layout) && !boxes.some(b=>b.name==='caption'))
+  if(scene.preview!=='hook' && scene.layout!=='end' && !boxes.some(b=>b.name==='caption'))
     issues.push('missing caption');
   issues.push(...auditBoxes(boxes));
   return {frame:scene.start+frame,count:boxes.length,issues};

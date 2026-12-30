@@ -5,7 +5,9 @@
       "swipe",
       "stall"
     ],
-    "actor": false
+    "actor": false,
+    "family": "trace",
+    "preview": "hook"
   },
   "split": {
     "description": "Two matched devices, low then high refresh rate. Result and detail under each.",
@@ -14,7 +16,9 @@
       "swipe",
       "stall"
     ],
-    "actor": false
+    "actor": true,
+    "family": "trace",
+    "presenter": true
   },
   "ruler": {
     "description": "Two proportional refresh intervals in sequence. Put the conclusion in result and its scope in detail.",
@@ -24,7 +28,8 @@
       "mark",
       "high"
     ],
-    "actor": true
+    "actor": true,
+    "family": "trace"
   },
   "scope": {
     "description": "Inspect an illustrative sample of work on one thread. A lead-in, then the bar appears.",
@@ -34,7 +39,8 @@
       "parse",
       "mark"
     ],
-    "actor": false
+    "actor": false,
+    "family": "trace"
   },
   "focus": {
     "description": "Focus on the missed refresh as the busy thread crosses the marker. Explain the miss in result and detail.",
@@ -44,7 +50,10 @@
       "late",
       "mark"
     ],
-    "actor": true
+    "actor": true,
+    "family": "trace",
+    "preview": "diagnosis",
+    "presenter": true
   },
   "lanes": {
     "description": "Shift the same work block between two tracks. Result labels its verification step.",
@@ -54,17 +63,21 @@
       "swipe",
       "record"
     ],
-    "actor": false
+    "actor": true,
+    "family": "trace",
+    "presenter": true
   },
   "replay": {
-    "description": "Side-by-side evidence on a shared time axis after retesting. State the outcome in result and what changed in detail.",
+    "description": "Compare actual presentation with the expected presentation and show the change. Avoid inferring delivery from thread duration.",
     "sequence": [
       "swipe",
       "onTime",
       "compare",
       "mark"
     ],
-    "actor": true
+    "actor": true,
+    "family": "trace",
+    "preview": "result"
   },
   "receipts": {
     "description": "Two printed before and after readings. End on proof the viewer can take away.",
@@ -73,15 +86,195 @@
       "after",
       "mark"
     ],
-    "actor": false
+    "actor": true,
+    "family": "trace",
+    "presenter": true
   },
   "end": {
-    "description": "Required five-second draft placeholder. Ask about the skill gap in the title.",
+    "description": "Five-second invitation with the uploaded logo. Ask a short career skill question as title.",
     "sequence": [
       "brand",
       "invite",
       "mark"
     ],
+    "actor": true,
+    "family": "all"
+  },
+  "sample": {
+    "family": "classifier",
+    "description": "A grid of examples reveals the two labelled classes in their true proportions.",
+    "sequence": [
+      "sort",
+      "count",
+      "rare",
+      "mark"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "scan": {
+    "family": "classifier",
+    "description": "A scanner applies a single baseline rule. Compare actual positives with the alerts.",
+    "sequence": [
+      "start",
+      "pass",
+      "miss",
+      "mark"
+    ],
     "actor": true
+  },
+  "matrix": {
+    "family": "classifier",
+    "description": "Confusion matrix. Trace actual class across the prediction columns. Highlight false negatives.",
+    "sequence": [
+      "axes",
+      "correct",
+      "missed",
+      "total"
+    ],
+    "actor": false,
+    "preview": "diagnosis"
+  },
+  "metrics": {
+    "family": "classifier",
+    "description": "Show recall and precision as two ratios. Undefined if the denominator is zero.",
+    "sequence": [
+      "base",
+      "recall",
+      "precision",
+      "mark"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "triage": {
+    "family": "classifier",
+    "description": "Test the trial rule with the same examples. Inspect correct and false alerts.",
+    "sequence": [
+      "input",
+      "test",
+      "hit",
+      "cost"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "ratios": {
+    "family": "classifier",
+    "description": "Show trial precision and recall, revealing each numerator and denominator.",
+    "sequence": [
+      "base",
+      "precision",
+      "recall",
+      "mark"
+    ],
+    "actor": true,
+    "preview": "result"
+  },
+  "verdict": {
+    "family": "classifier",
+    "description": "Compare both detectors on the shared sample. Highlight missed cases.",
+    "sequence": [
+      "before",
+      "after",
+      "compare",
+      "mark"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "contexts": {
+    "family": "decoder",
+    "description": "Show one repeated token in two phrases. Isolate the preceding words.",
+    "sequence": [
+      "place",
+      "repeat",
+      "contrast",
+      "mark"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "tokens": {
+    "family": "decoder",
+    "description": "Split a phrase into individual token tiles, then point at one token.",
+    "sequence": [
+      "input",
+      "split",
+      "select",
+      "mark"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "embedding": {
+    "family": "decoder",
+    "description": "Turn those tokens into learned vectors. Illustrative dimensions only.",
+    "sequence": [
+      "input",
+      "embed",
+      "select",
+      "mark"
+    ],
+    "actor": false
+  },
+  "attention": {
+    "family": "decoder",
+    "description": "Highlight attention over earlier context and the current token. Mix their information.",
+    "sequence": [
+      "query",
+      "keys",
+      "mix",
+      "mark"
+    ],
+    "actor": true,
+    "preview": "diagnosis",
+    "presenter": true
+  },
+  "predict": {
+    "family": "decoder",
+    "description": "Contrast next-token distributions conditioned on those phrases. All numbers illustrative.",
+    "sequence": [
+      "input",
+      "options",
+      "contrast",
+      "mark"
+    ],
+    "actor": true,
+    "preview": "result"
+  },
+  "append": {
+    "family": "decoder",
+    "description": "Sample a possible next token, append and repeat.",
+    "sequence": [
+      "scores",
+      "select",
+      "add",
+      "repeat"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "experiment": {
+    "family": "decoder",
+    "description": "Reveal two predicted continuations with the same anchor token.",
+    "sequence": [
+      "before",
+      "after",
+      "compare",
+      "mark"
+    ],
+    "actor": true,
+    "presenter": true
+  },
+  "teaser": {
+    "family": "explainer",
+    "description": "Title with one object in motion. No other text.",
+    "sequence": [
+      "present",
+      "reveal"
+    ],
+    "actor": false,
+    "preview": "hook"
   }
 }

@@ -24,7 +24,9 @@ const artwork=['feed','next'].map(slot=>{
     ...part,image:'data:image/png;base64,'+readFileSync(resolve(job,folder,i+'.png')).toString('base64')
   }))};
 });
-const inputProps={...plan,artwork};
+const logo=resolve(job,'logo.png');
+if(existsSync(logo)&&realpathSync(logo)!==logo)throw Error('Invalid logo path');
+const inputProps={...plan,artwork,logo:existsSync(logo)?'data:image/png;base64,'+readFileSync(logo).toString('base64'):null};
 const browserRoot=resolve('.chromium');
 const version=readdirSync(browserRoot).find(n=>n.startsWith('chromium_headless_shell-'));
 if(!version)throw Error('Install the isolated Playwright headless shell first');
@@ -77,7 +79,10 @@ try {
       await renderStill({...options,composition,frame,imageFormat:'png',scale:1,
         output:resolve(folder,role+'.png')});
     }
-    if(checking)record('preflight/layout.json',samples.map(s=>reports.get(s.frame)??{frame:s.frame,issues:['missing measurement']}));
+    if(checking){
+      record('preflight/layout.json',samples.map(s=>reports.get(s.frame)??{frame:s.frame,issues:['missing measurement']}));
+      record('preflight/previews.json',previews);
+    }
     else record('previews.json',previews);
   }
 } finally {

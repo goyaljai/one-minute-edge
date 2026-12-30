@@ -99,7 +99,7 @@ export function Trace({scene, frame}) {
   const end=ms(data.workMs);
   const header=scene.copy.label;
   const top=move?282:305;
-  return <Instrument top={scope?576:move?525:466} height={move?705:scope?588:598}
+  return <Instrument top={scope?535:move?428:466} height={move?644:scope?588:598}
       scale={scene.camera==='push'?.98+.02*ease(frame/24):1}>
     <Slug label={header} rate={data.rates[1]}/>
     <Rule axis={axis} top={186} height={move?377:230} progress={deadline} warning={late>.1}/>
@@ -117,9 +117,9 @@ export function Trace({scene, frame}) {
     {!move && <Bracket left={x} top={414} length={end} color={c.amber}
       label={scope?scene.copy.result:data.task} amount={scope?action('mark'):1-late}/>}
     {diagnosis&&<Bracket left={x+ms(period)} top={414} length={end-ms(period)} color={c.coral}
-      label={'+'+(data.workMs-period).toFixed(1)+' ms'} amount={late}/>}
-    {move && <div style={{...box(x,607,span,54),...text(36,c.mint),opacity:action('record')}}>
-      {scene.copy.result} · {scene.copy.detail}
+      label={(data.workMs-period).toFixed(1)+' ms left'} amount={late}/>}
+    {move && <div style={{...box(x,559,span,56),...text(40,c.mint),opacity:action('record')}}>
+      {[scene.copy.result,scene.copy.detail].filter(Boolean).join(' · ')}
     </div>}
   </Instrument>;
 }
@@ -150,39 +150,44 @@ export function Ruler({scene,frame}) {
 export function Result({scene,frame}) {
   const data=scene.diagram;
   const axis=scaleFor(data);
-  const t=step(scene,'onTime',frame);
-  const comparison=step(scene,'compare',frame);
-  return <Instrument top={399} height={692}>
+  const t=step(scene,'compare',frame);
+  const comparison=step(scene,'onTime',frame);
+  const p=data.presentation;
+  return <Instrument top={413} height={658}>
     <Slug label={scene.copy.label} rate={data.rates[1]}/>
-    <Rail top={259} label={data.lanes[0]+' · before'}/>
-    <Rail top={412} label={data.lanes[0]+' · after'}/>
-    <Rail top={554} label={data.lanes[1]+' · after'}/>
-    <Block top={259} axis={axis} length={data.workMs} progress={comparison}
-      label={data.task} overrun/>
-    <Block top={412} axis={axis} length={data.uiMs} progress={t} label="UI" color={c.mint}/>
-    <Block top={554} axis={axis} length={data.workMs} progress={t} label={data.task} color={c.amber}/>
-    <svg style={{...box(x+axis.ms(data.uiMs)+21,425,54,54)}} viewBox="0 0 54 54">
-      <path d="M7 28L21 41L48 11" fill="none" stroke={c.mint} strokeWidth="8" strokeLinecap="round"
-        strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={1-step(scene,'mark',frame)}/>
-    </svg>
-    <Rule axis={axis} top={181} height={465}/>
-    <div style={{...box(47,274,820,65),textAlign:'right',...text(42,c.coral),opacity:comparison}}>
-      {data.workMs} ms
-    </div>
-    <div style={{...box(47,428,820,65),textAlign:'right',...text(42,c.mint),opacity:t}}>
-      {data.uiMs} ms
-    </div>
-    <div style={{...box(47,568,820,65),textAlign:'right',...text(42,c.amber),opacity:t}}>
-      {data.workMs} ms
-    </div>
+    <div style={{...box(x,102,span,58),...text(38,c.muted)}}>{data.lanes[0]} · {data.workMs} ms → {data.uiMs} ms</div>
+    {p&&<Presentation data={data} before={comparison} after={t} mark={step(scene,'mark',frame)}/>}
+    {!p&&<><Rail top={266} label="Before"/><Rail top={466} label="After"/>
+      <Block top={266} axis={axis} length={data.workMs} progress={comparison} label={data.task}/>
+      <Block top={466} axis={axis} length={data.uiMs} progress={t} label="UI" color={c.mint}/></>}
   </Instrument>;
+}
+
+function Presentation({data,before,after,mark}) {
+  // Explicit display events in this hypothetical trace, independent of CPU slices.
+  const p=data.presentation, ms=n=>(n*interval(data.rates[1])).toFixed(1)+' ms';
+  const track=596;
+  const offset=n=>track*n/p.before;
+  return <>
+    <div style={{...box(x,185,span,55),...text(41,c.ivory)}}>Frame on display</div>
+    {[[p.target,'Expected',c.ivory,1],[p.before,'Before',c.coral,before],[p.after,'After',c.mint,after]]
+      .map(([n,label,color,progress],i)=><div key={i} style={{...box(x,257+118*i,span,110),opacity:progress}}>
+        <div style={{...text(37,color)}}>{label}</div>
+        <div style={{...box(0,51,track,46),borderRadius:12,background:'#171717',boxShadow:'inset 0 3px 8px #08070792'}}>
+          <div style={{...box(0,0,offset(n)*progress,46),background:color,borderRadius:12,boxShadow:'inset 0 -4px #16110630'}}/>
+        </div>
+        <div style={{...box(track+20,37,195,68),...text(46,color),textAlign:'right'}}>{ms(n)}</div>
+      </div>)}
+    <div style={{...box(x+offset(p.target),291,4,330),borderLeft:'4px dashed '+c.amber,opacity:mark}}/>
+  </>;
 }
 
 export function Outcome({scene,frame,children}) {
   const solo=!scene.characters.length;
   const right=scene.characters[0]?.position==='right';
   const color=scene.layout==='focus'?c.coral:scene.layout==='replay'?c.mint:c.amber;
-  const arrival=step(scene,scene.layout==='focus'?'late':scene.layout==='replay'?'onTime':'high',frame);
+  const arrival=step(scene,scene.layout==='focus'?'late':scene.layout==='replay'?'compare':
+    scene.layout==='lanes'?'record':scene.layout==='receipts'?'mark':'high',frame);
   return <div data-box="outcome" style={{...box(solo?100:right?88:421,1171,solo?880:579,190),opacity:arrival,
     textAlign:solo?'center':'left',
     transform:'translateY('+((1-arrival)*18)+'px)',...text(59,color,type.heavy),lineHeight:1.01}}>
@@ -195,18 +200,19 @@ export function Evidence({scene,frame}) {
   return <>{[d.workMs,d.uiMs].map((amount,i)=>{
     const t=ease((frame-at(scene,i?'after':'before')+1)/18);
     const color=i?'#08604a':'#B93820';
-    return <div data-box={'evidence-'+i} key={i} style={{...box(82+i*492,551+i*90,424,625),background:c.paper,
+    const shown=d.presentation?.[i?'after':'before'];
+    return <div data-box={'evidence-'+i} key={i} style={{...box(82+i*492,431+i*32,424,556),background:c.paper,
       borderRadius:23,boxShadow:shadow,opacity:t,transform:`translateY(${(1-t)*50}px) rotate(${i?4:-4}deg)`,
       padding:36,color:c.ink}}>
       <div style={cap(29,c.ink)}>{i?'After':'Before'} · {d.rates[1]} Hz</div>
-      <div style={{...text(69,color,type.heavy),marginTop:55}}>{amount} ms</div>
-      <div style={{...text(36,c.ink),margin:'12px 0 42px'}}>{d.lanes[0]}</div>
+      <div style={{...text(69,color,type.heavy),marginTop:26}}>{amount} ms</div>
+      <div style={{...text(36,c.ink),margin:'10px 0 24px'}}>{d.lanes[0]}</div>
       <div style={{height:49,borderRadius:9,background:'#D5C4A8'}}>
         <div style={{background:color,width:(amount/d.workMs)*100+'%',height:'100%',borderRadius:9}}/>
       </div>
-      <div style={{borderTop:'4px dashed #78674B66',margin:'42px 0 32px'}}/>
-      <div style={{...text(46,color),opacity:step(scene,'mark',frame)}}>{i?'On time':'Late'}</div>
-      <div style={{...text(28,c.ink),marginTop:34}}>{scene.copy.label}</div>
+      <div style={{borderTop:'4px dashed #78674B66',margin:'30px 0 21px'}}/>
+      <div style={{...text(36,color),opacity:step(scene,'mark',frame)}}>{shown?'Display · '+(shown*interval(d.rates[1])).toFixed(1)+' ms':d.lanes[0]}</div>
+      <div style={{...text(28,c.ink),marginTop:32}}>{scene.copy.label}</div>
     </div>;
   })}</>;
 }

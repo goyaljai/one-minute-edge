@@ -10,7 +10,7 @@ class NeedsRewrite(ValueError):
 
 
 def token(word):
-    return word.casefold().strip(".,?!…")
+    return word.casefold().strip(".,?!…:;()[]'‘’“”\"")
 
 
 def caption_groups(groups, emphasis, duration):
@@ -54,7 +54,8 @@ def schedule(script, selection, wps):
         raise ValueError("Duplicate source")
     beats = script["beats"]
     windows = []
-    if beats[-1]["line"] != "Play Store se app download karo.":
+    if beats[-1]["line"] != ("Play Store se app download karo." if script["language"]=="hinglish"
+                             else "Download the app from the Play Store."):
         raise NeedsRewrite("Use only the approved download invitation")
     for i, beat in enumerate(beats):
         if i == 0 and hooks[selection] != beat["line"]:
@@ -90,21 +91,45 @@ def schedule(script, selection, wps):
     return windows
 
 
+def validate_diagram(chart):
+    family=chart.get("kind","trace")
+    if family=="trace":
+        if not chart["uiMs"] < 1000/chart["rates"][1] < chart["workMs"] < 1000/chart["rates"][0]:
+            raise ValueError("Measurements do not support a missed interval followed by recovery")
+        if "presentation" in chart:
+            times=chart["presentation"]
+            if not times["before"]>times["target"]==times["after"]:
+                raise ValueError("The example must show a late presentation and a successful retest")
+    elif family=="classifier":
+        a,b=chart["baseline"],chart["trial"]
+        if (not 1<=sum(a.values())<=100 or sum(a.values())!=sum(b.values()) or
+            a["tp"]+a["fn"]!=b["tp"]+b["fn"] or not 0<a["tp"]+a["fn"]<sum(a.values()) or
+            chart["positive"].casefold()==chart["negative"].casefold()):
+            raise ValueError("Both matrices need the same cases and the same two classes")
+    elif family=="decoder":
+        if (len(set(chart["prefixes"]))!=2 or any(sum(row)!=100 for row in chart["weights"]) or
+                any(len(set(row))!=2 for row in chart["continuations"]) or not chart["weights"][0][0]):
+            raise ValueError("Use distinct contexts and tokens. All probability rows must sum to 100")
+    return family
+
+
 def compile_movie(brief, script, selection, wps, app_name):
     validate_brief(brief)
     validate(SCRIPT, script)
     if script["topicId"] != brief["id"] or len(script["beats"]) != len(script["shots"]):
         raise ValueError("Mismatched brief or missing direction")
     chart = script["diagram"]
-    if not chart["uiMs"] < 1000/chart["rates"][1] < chart["workMs"] < 1000/chart["rates"][0]:
-        raise ValueError("Measurements do not support a missed interval followed by recovery")
+    family=validate_diagram(chart)
     windows = schedule(script, selection, wps)
     cursor = 0
     scenes = []
     for i, ((beat,frames),shot) in enumerate(zip(windows,script["shots"],strict=True)):
         if beat["id"] != shot["id"] or any(s["id"] == beat["id"] for s in scenes):
             raise ValueError("Scene IDs must be unique and match their lines")
-        if (i==len(windows)-1) != (shot["layout"]=="end") or (i==0) != (shot["layout"]=="hero"):
+        layout = CATALOG[shot["layout"]]
+        if layout["family"] not in {"all",family} and not (layout["family"]=="explainer" and family!="trace"):
+            raise ValueError("Layout requires a different diagram")
+        if (i==len(windows)-1) != (shot["layout"]=="end") or (i==0) != (layout.get("preview")=="hook"):
             raise ValueError("Invalid opening or closing layout")
         if scenes and scenes[-1]["layout"] == shot["layout"]:
             raise ValueError("Adjacent scenes need different compositions")
@@ -112,8 +137,7 @@ def compile_movie(brief, script, selection, wps, app_name):
         offsets = [e["offset"] for e in events] + [frames]
         if offsets[0] or any(not 0 < b - a <= FPS * 3 for a, b in zip(offsets, offsets[1:])):
             raise ValueError(f"Unordered or sparse events on {beat['id']}")
-        layout = CATALOG[shot["layout"]]
-        if chart["illustrative"]:
+        if chart["illustrative"] and family=="trace":
             copy = " ".join((shot["title"], *shot["copy"].values()))
             if re.search(r"\bdeadline\b", copy, re.I):
                 raise ValueError("Do not infer a scheduler deadline from the interval. Fix all affected labels.")
@@ -124,14 +148,18 @@ def compile_movie(brief, script, selection, wps, app_name):
             raise ValueError(f"Unsupported event sequence for {shot['layout']}")
         if shot["characters"] and not layout["actor"]:
             raise ValueError(f"No actor space in {shot['layout']}")
+        if ("kind" in chart or "presentation" in chart) and layout.get("presenter"):
+            if not shot["characters"] or shot["characters"][0]["id"]!="bit":
+                raise ValueError(f"Give Bit a cue in the {shot['layout']} presenter slot")
         scenes.append({
             **{k: beat[k] for k in LINE}, **shot, "format": script["format"],
             "start": cursor, "duration": frames, "diagram": script["diagram"],
             "events": events, "captions": caption_groups(beat["groups"], beat["stress"], frames)
         })
         cursor += frames
-    previews = [(s["preview"], s["layout"]) for s in scenes if s["preview"]]
-    if previews != [("hook","hero"), ("diagnosis","focus"), ("result","replay")]:
-        raise ValueError("Select hook on hero, diagnosis on focus and result on replay, in order")
+    previews = [s["preview"] for s in scenes if s["preview"]]
+    if previews != ["hook","diagnosis","result"] or any(
+        s["preview"] and s["preview"]!=CATALOG[s["layout"]].get("preview") for s in scenes):
+        raise ValueError("Select hook, diagnosis and result in order on eligible layouts")
     return validate(MOVIE, dict(version=1, language=script["language"], topic=brief["title"],
                                 fps=FPS, frames=cursor, scenes=scenes, appName=app_name, draft=True))

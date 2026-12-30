@@ -1,0 +1,33 @@
+{
+  "topicId": 7,
+  "language": "hinglish",
+  "format": "B",
+  "diagram": {
+    "kind": "classifier",
+    "positive": "Fraud",
+    "negative": "Genuine",
+    "item": "payments",
+    "baseline": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 5,
+      "tn": 95
+    },
+    "trial": {
+      "tp": 4,
+      "fp": 1,
+      "fn": 1,
+      "tn": 94
+    },
+    "illustrative": true
+  },
+  "claims": [
+    {
+      "id": "metrics",
+      "claim": "Accuracy counts correct predictions across all cases. Recall is TP / (TP + FN). Precision is TP / (TP + FP) and is undefined when there are no predicted positives. A high accuracy may hide missed positives on an imbalanced dataset.",
+      "url": "https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall",
+      "location": "Accuracy, recall, precision and division by zero"
+    }
+  ],
+  "idea": "You are about to ship a detector with 95% accuracy. In a fictional example 95 genuine, 5 fraud. It calls all genuine. On the very same 100 examples try five alerts, four real, one false. Make the price of false alarms tangible. Keep this one story. End with a test to run before shipping."
+}

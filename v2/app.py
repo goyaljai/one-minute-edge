@@ -9,8 +9,9 @@ from flask import (Blueprint, Flask, abort, jsonify, redirect, render_template,
 from itsdangerous import URLSafeTimedSerializer, BadData
 
 from artwork import change_asset
+from branding import MAX_BYTES, current_logo, logo_id, logo_path, normalize_logo, save_logo
 from config import Settings
-from jobs import approve, approve_stills, create, lookup, pilot, read, render_fingerprint
+from jobs import approve, approve_stills, create, lock, lookup, pilot, read, render_fingerprint
 
 MATERIAL = {"recording_script.md":"Recording guide","captions.srt":"Captions",
             "sources.json":"Sources","post.txt":"Post copy"}
@@ -44,6 +45,9 @@ def create_app(config=None):
     def authorize():
         if request.endpoint in {"studio.static","studio.health"}:
             return
+        if request.endpoint=="studio.brand" and not config.preview and session.get("authenticated"):
+            request.max_content_length=MAX_BYTES+16384
+            request.max_form_parts=4
         if request.method=="POST":
             token=session.get("csrf")
             if not token or not hmac.compare_digest(request.form.get("csrf","").encode(), token.encode()):
@@ -109,6 +113,47 @@ def create_app(config=None):
         except KeyError:
             abort(404)
 
+    @web.route("/brand",defaults={"ident":None},methods=["GET","POST"])
+    @web.route("/jobs/<ident>/brand",methods=["GET","POST"])
+    def brand(ident):
+        folder=job_path(ident) if ident else config.data
+        def page(error=None):
+            return render_template("studio.html",page="brand",ident=ident,
+                                   logo=logo_id(folder),default=logo_id(config.data),
+                                   app_name=config.app["name"],error=error), 422 if error else 200
+        with lock(folder/("state.lock" if ident else "logo.lock")):
+            if ident and read(folder/"state.json")["stage"]!="script":
+                abort(409,description="Only unapproved scripts can change their logo.")
+            if request.method=="GET":
+                return page()
+            if request.form.get("version","")!=(logo_id(folder) or ""):
+                return page("The logo changed on another device. Check it and try again.")
+            action=request.form.get("operation")
+            if action=="upload":
+                file=request.files.get("logo")
+                if file is None or not file.filename:
+                    return page("Choose a logo first.")
+                try:
+                    content=normalize_logo(file.stream)
+                except ValueError as exc:
+                    return page(str(exc))
+            elif action=="reset" and ident:
+                content=current_logo(config.data)
+            elif action=="remove" and not ident:
+                content=None
+            else:
+                abort(400)
+            save_logo(folder,content)
+        return redirect(url_for("studio.brand",ident=ident,saved=1),303)
+
+    @web.get("/brand/logo.png", defaults={"ident":None})
+    @web.get("/jobs/<ident>/brand/logo.png")
+    def show_logo(ident):
+        target=logo_path(job_path(ident) if ident else config.data)
+        if not target.is_file():
+            abort(404)
+        return send_file(target,mimetype="image/png")
+
     @web.get("/jobs/<ident>")
     def job_page(ident):
         job=job_path(ident)
@@ -121,7 +166,8 @@ def create_app(config=None):
                                assessment=read(job/"review.json")["assessment"] if (job/"review.json").is_file() else None,
                                material={file:title for file,title in MATERIAL.items()
                                          if (job/file).is_file()} if (job/"verification.json").is_file() else {},
-                               progress=read(job/"progress.json") if (job/"progress.json").is_file() else None)
+                               progress=read(job/"progress.json") if (job/"progress.json").is_file() else None,
+                               has_logo=(job/"logo.png").is_file() or state.get("hasLogo",False))
 
     @web.post("/jobs/<ident>/approve")
     def accept(ident):

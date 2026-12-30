@@ -10,7 +10,7 @@
 <form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
 {%- endmacro %}
 <header><a href="{{ url_for('studio.home') }}"><b>Studio</b> <em>v2</em></a>
-  {% if session.authenticated %}<nav><a href="{{ url_for('studio.library') }}">Artwork</a>
+  {% if session.authenticated %}<nav>{% if not private_preview %}<a href="{{ url_for('studio.brand') }}">Logo</a>{% endif %}<a href="{{ url_for('studio.library') }}">Artwork</a>
     {{ form(url_for('studio.logout')) }}<button class="plain">Sign out</button></form></nav>{% endif %}
 </header>
 <main>
@@ -20,6 +20,30 @@
   {% if private_preview %}<script src="{{ url_for('studio.static',filename='preview.js') }}" defer></script>{% endif %}
   {{ form(url_for('studio.login')) }}<label>Access key <input type="password" name="access" required autocomplete="current-password"></label>
   <button>Sign in</button></form>
+{% elif page == 'brand' %}
+  <p class="label">{{ 'This video' if ident else 'Studio default' }}</p>
+  <h1>App logo</h1>
+  <div class="branding"><div class="logo-card">
+    {% if logo %}<img src="{{ url_for('studio.show_logo',ident=ident,v=logo) }}" alt="Current logo">
+    {% else %}<span class="pending">Draft · Logo pending</span>{% endif %}
+    <strong>{{ app_name }}</strong><span>Play Store se app download karo.</span>
+  </div>
+  <div>
+    <p>{{ 'Changes only this draft. Approval locks the logo.' if ident else 'New drafts start with this logo. Existing videos keep their own copy.' }}</p>
+    {% if error %}<p role="alert">{{ error }}</p>{% elif request.args.get('saved') %}<p role="status">Logo settings saved.</p>{% endif %}
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('studio.brand',ident=ident) }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="version" value="{{ logo or '' }}">
+      <label for="logo">Choose a PNG, JPEG or WebP · up to 2 MB</label>
+      <input id="logo" type="file" name="logo" required accept="image/png,image/jpeg,image/webp">
+      <button name="operation" value="upload">{{ 'Use for this video' if ident else 'Save default logo' }}</button>
+    </form>
+    {% if (ident and logo != default) or (not ident and logo) %}
+      {{ form(url_for('studio.brand',ident=ident)) }}
+      <input type="hidden" name="version" value="{{ logo or '' }}">
+      <button class="plain" name="operation" value="{{ 'reset' if ident else 'remove' }}">{{ 'Restore Studio default' if ident else 'Clear default' }}</button></form>
+    {% endif %}
+    <p><a href="{{ url_for('studio.job_page',ident=ident) if ident else url_for('studio.home') }}">← {{ 'Back to script' if ident else 'Back to Studio' }}</a></p>
+  </div></div>
 {% elif page == 'library' %}
   <p class="label">Approved illustrations</p><h1>Artwork</h1>
   {% if private_preview %}<p>Illustrations used in the pilot. <a href="{{ url_for('studio.home') }}">Return to the video</a></p>
@@ -61,7 +85,7 @@
           src="{{ url_for('studio.video',ident=state.id) }}"></video>
         <div><p class="label">Silent MP4 · Draft</p>
           <h2>{{ writing.hooks[selected] }}</h2>
-          <p>Record your voice separately. The app artwork is a placeholder.</p>
+          <p>Record your voice separately.{% if not has_logo %} This draft has no app logo.{% endif %}</p>
           <a class="download" href="{{ url_for('studio.video',ident=state.id,download=1) }}">Download MP4</a>
           {% if material %}<div class="material">
             {% for file,title in material.items() %}
@@ -92,6 +116,7 @@
       </form>
     {% endif %}
     {% if state.stage=='script' and not private_preview %}
+      <p><a href="{{ url_for('studio.brand',ident=state.id) }}">{{ 'Change' if has_logo else 'Choose' }} this video’s logo →</a></p>
       {{ form(url_for('studio.accept',ident=state.id)) }}
       <h2>Choose your opening</h2>
       {% for hook in writing.hooks %}<label class="choice"><input type="radio" name="hook" required value="{{ loop.index0 }}">{{ hook }}</label>{% endfor %}

@@ -1,0 +1,50 @@
+import {strict as assert} from 'node:assert';
+import {chromium} from 'playwright';
+import {resolve} from 'node:path';
+import {readdirSync} from 'node:fs';
+import sharp from 'sharp';
+
+const shell=readdirSync('.chromium').find(item=>item.startsWith('chromium_headless_shell-'));
+const executablePath=resolve('.chromium',shell,'chrome-headless-shell-linux64/chrome-headless-shell');
+const browser=await chromium.launch({executablePath,headless:true});
+const base=process.env.TEST_ORIGIN;
+if(!base.startsWith('http://127.0.0.1:'))throw Error('This test only targets the local test instance');
+try{
+  for (const width of [390,1366]){
+    const ctx=await browser.newContext({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500});
+    const page=await ctx.newPage();
+    page.setDefaultTimeout(7000);
+    const check=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    const link=async name=>page.getByRole('link',{name}).first().click();
+    const button=async name=>page.getByRole('button',{name}).first().click();
+    const upload=async (name,colour)=>{
+      const buffer=await sharp({create:{width:800,height:800,channels:4,background:colour}}).png().toBuffer();
+      await page.locator('input[type=file]').setInputFiles({name:'sample.png',mimeType:'image/png',buffer});
+      await button(name);
+      await page.waitForSelector('[role=status]');
+      await page.waitForFunction(()=>document.querySelector('img').naturalWidth===640);
+      await check();
+      return page.locator('img').getAttribute('src');
+    };
+    await page.goto(base);
+    await page.fill('[name=access]',process.env.TEST_LOGIN);
+    await button('Sign in');
+    await link('Logo');
+    await check();
+    const saved=await upload('Save default logo','#ec6540');
+    await link('Back to Studio');
+    await button('Review pilot script');
+    const draft=page.url();
+    await link('Change this video');
+    const different=await upload('Use for this video','#17736f');
+    assert.notEqual(new URL(different,base).search,new URL(saved,base).search);
+    await button('Restore Studio default');
+    await page.waitForSelector('[role=status]');
+    assert.equal(new URL(await page.locator('img').getAttribute('src'),base).search,new URL(saved,base).search);
+    await link('Back to script');
+    assert.equal(page.url(),draft);
+    await check();
+    await ctx.close();
+    console.log(width+'px · owner login, default, override, reset, navigation and width OK');
+  }
+} finally {await browser.close();}

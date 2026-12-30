@@ -1,0 +1,543 @@
+{
+  "writing": {
+    "topicId": 3,
+    "format": "B",
+    "language": "hinglish",
+    "claims": [
+      {
+        "id": "token",
+        "claim": "Text becomes tokens, which can be a word or part of a word. Tokenization depends on the model and encoding.",
+        "url": "https://huggingface.co/learn/llm-course/en/chapter2/4",
+        "location": "Subword tokenization"
+      },
+      {
+        "id": "predict",
+        "claim": "In a decoder-only transformer, token embeddings and position information go through layers. Causal attention mixes information from available context. The model scores possible next tokens. Decoding selects one and continues with the new token appended.",
+        "url": "https://jalammar.github.io/illustrated-gpt2/",
+        "location": "Input Encoding, Self-Attention Recap and Model Output"
+      }
+    ],
+    "diagram": {
+      "kind": "decoder",
+      "prefixes": [
+        "river",
+        "savings"
+      ],
+      "token": "bank",
+      "continuations": [
+        [
+          "eroded",
+          "offers"
+        ],
+        [
+          "offers",
+          "eroded"
+        ]
+      ],
+      "weights": [
+        [
+          41,
+          3,
+          56
+        ],
+        [
+          37,
+          2,
+          61
+        ]
+      ],
+      "illustrative": true
+    },
+    "hooks": [
+      "ChatGPT ko agla token kaise pata?",
+      "Bank ke baad eroded kyun aaya?",
+      "Ek word se prediction kaise badli?"
+    ],
+    "rationale": "Format B mein dono prompts ka aakhri token bank hai. Isi clue se hum pehle ka context dekhte hain aur phir next-token prediction mein farq samajhte hain.",
+    "description": "Ek kalpanik example mein river bank aur savings bank se samjhiye ki decoder-only language model agla token kaise chunta hai.",
+    "beats": [
+      {
+        "id": "hook",
+        "tag": "fact",
+        "claimIds": [
+          "predict"
+        ],
+        "stress": "agla",
+        "delivery": "Agla par zor dein aur pata par awaaz halki si upar le jaayein.",
+        "pause": 0.4,
+        "groups": [
+          "ChatGPT ko",
+          "agla token",
+          "kaise pata?"
+        ],
+        "line": "ChatGPT ko agla token kaise pata?"
+      },
+      {
+        "id": "clue",
+        "tag": "fiction",
+        "claimIds": [
+          "predict"
+        ],
+        "stress": "bank",
+        "delivery": "Dono phrases alag se padhein aur doosri baar bank par ruk jaayein.",
+        "pause": 0.45,
+        "groups": [
+          "Sochiye, ek taraf",
+          "river bank,",
+          "doosri taraf",
+          "savings bank."
+        ],
+        "line": "Sochiye, ek taraf river bank, doosri taraf savings bank."
+      },
+      {
+        "id": "tokens",
+        "tag": "fiction",
+        "claimIds": [
+          "token"
+        ],
+        "stress": "do",
+        "delivery": "Do par zor dein aur dono tokens alag alag boliye.",
+        "pause": 0.4,
+        "groups": [
+          "Maan lijiye",
+          "river bank ke",
+          "do tokens hain,",
+          "river aur bank."
+        ],
+        "line": "Maan lijiye river bank ke do tokens hain, river aur bank."
+      },
+      {
+        "id": "vectors",
+        "tag": "fact",
+        "claimIds": [
+          "predict"
+        ],
+        "stress": "embeddings",
+        "delivery": "Learned vectors dheere boliye aur embeddings ko saaf uchariye.",
+        "pause": 0.35,
+        "groups": [
+          "Model har token ko",
+          "ek learned vector",
+          "deta hai.",
+          "Inhe embeddings kehte hain."
+        ],
+        "line": "Model har token ko ek learned vector deta hai. Inhe embeddings kehte hain."
+      },
+      {
+        "id": "attention",
+        "tag": "fact",
+        "claimIds": [
+          "predict"
+        ],
+        "stress": "attention",
+        "delivery": "Bank par halka zor dein, phir attention se aage dheere boliye.",
+        "pause": 0.45,
+        "groups": [
+          "Bank tak aate hi",
+          "attention pehle ke",
+          "tokens ki information",
+          "mila deta hai."
+        ],
+        "line": "Bank tak aate hi attention pehle ke tokens ki information mila deta hai."
+      },
+      {
+        "id": "prediction",
+        "tag": "fiction",
+        "claimIds": [
+          "predict"
+        ],
+        "stress": "offers",
+        "delivery": "Eroded aur offers ko ek jaisa zor dein, beech mein halka thehrein.",
+        "pause": 0.5,
+        "groups": [
+          "River ke saath",
+          "eroded zyada likely,",
+          "savings ke saath",
+          "offers zyada likely."
+        ],
+        "line": "River ke saath eroded zyada likely, savings ke saath offers zyada likely."
+      },
+      {
+        "id": "decode",
+        "tag": "fact",
+        "claimIds": [
+          "predict"
+        ],
+        "stress": "phir",
+        "delivery": "Jodta hai tak ek lay mein boliye, phir aakhri phrase dheere boliye.",
+        "pause": 0.35,
+        "groups": [
+          "Model ek token",
+          "chunta hai,",
+          "use jodta hai,",
+          "phir prediction",
+          "dohraata hai."
+        ],
+        "line": "Model ek token chunta hai, use jodta hai, phir prediction dohraata hai."
+      },
+      {
+        "id": "try",
+        "tag": "opinion",
+        "claimIds": [
+          "predict"
+        ],
+        "stress": "context",
+        "delivery": "Context par jawab ka zor dein aur aakhri phrase dostana andaaz mein boliye.",
+        "pause": 0.5,
+        "groups": [
+          "Agla token",
+          "context se predict",
+          "hota hai.",
+          "Dono prompts",
+          "alag se",
+          "try kijiye."
+        ],
+        "line": "Agla token context se predict hota hai. Dono prompts alag se try kijiye."
+      },
+      {
+        "id": "cta",
+        "tag": "opinion",
+        "claimIds": [],
+        "stress": "download",
+        "delivery": "Aaraam se boliye aur karo par awaaz neeche laayein.",
+        "pause": 0.4,
+        "groups": [
+          "Play Store se",
+          "app download karo."
+        ],
+        "line": "Play Store se app download karo."
+      }
+    ]
+  },
+  "direction": {
+    "shots": [
+      {
+        "id": "hook",
+        "layout": "teaser",
+        "preview": "hook",
+        "events": [
+          {
+            "at": 0.0,
+            "action": "present"
+          },
+          {
+            "at": 0.505495,
+            "action": "reveal"
+          }
+        ],
+        "title": "",
+        "copy": {
+          "result": "bank",
+          "detail": "Sirf bank tile hile",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [],
+        "camera": "locked",
+        "set": "classroom"
+      },
+      {
+        "id": "clue",
+        "layout": "contexts",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "place"
+          },
+          {
+            "at": 0.335878,
+            "action": "repeat"
+          },
+          {
+            "at": 0.557252,
+            "action": "contrast"
+          },
+          {
+            "at": 0.778626,
+            "action": "mark"
+          }
+        ],
+        "title": "bank se pehle kya hai?",
+        "copy": {
+          "result": "Wahi bank",
+          "detail": "river aur savings dikhao",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "right",
+            "emotion": "calm",
+            "action": "point"
+          }
+        ],
+        "camera": "locked",
+        "set": "classroom"
+      },
+      {
+        "id": "tokens",
+        "layout": "tokens",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "input"
+          },
+          {
+            "at": 0.179487,
+            "action": "split"
+          },
+          {
+            "at": 0.455128,
+            "action": "select"
+          },
+          {
+            "at": 0.724359,
+            "action": "mark"
+          }
+        ],
+        "title": "river bank ke 2 tokens",
+        "copy": {
+          "result": "river aur bank",
+          "detail": "Tiles baanto, bank dikhao",
+          "label": "Example"
+        },
+        "transition": "focus",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "right",
+            "emotion": "calm",
+            "action": "idle"
+          }
+        ],
+        "camera": "locked",
+        "set": "classroom"
+      },
+      {
+        "id": "vectors",
+        "layout": "embedding",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "input"
+          },
+          {
+            "at": 0.309392,
+            "action": "embed"
+          },
+          {
+            "at": 0.535912,
+            "action": "select"
+          },
+          {
+            "at": 0.690608,
+            "action": "mark"
+          }
+        ],
+        "title": "Har token ka vector",
+        "copy": {
+          "result": "Learned embeddings",
+          "detail": "Dimensions misaal hain",
+          "label": "Example"
+        },
+        "transition": "match",
+        "characters": [],
+        "camera": "locked",
+        "set": "classroom"
+      },
+      {
+        "id": "attention",
+        "layout": "attention",
+        "preview": "diagnosis",
+        "events": [
+          {
+            "at": 0.0,
+            "action": "query"
+          },
+          {
+            "at": 0.309783,
+            "action": "keys"
+          },
+          {
+            "at": 0.538043,
+            "action": "mix"
+          },
+          {
+            "at": 0.771739,
+            "action": "mark"
+          }
+        ],
+        "title": "bank par attention",
+        "copy": {
+          "result": "Context mila",
+          "detail": "river aur bank ko milao",
+          "label": "Example"
+        },
+        "transition": "match",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "left",
+            "action": "point",
+            "emotion": "calm"
+          }
+        ],
+        "camera": "locked",
+        "set": "classroom"
+      },
+      {
+        "id": "prediction",
+        "layout": "predict",
+        "preview": "result",
+        "events": [
+          {
+            "at": 0.0,
+            "action": "input"
+          },
+          {
+            "at": 0.25,
+            "action": "options"
+          },
+          {
+            "at": 0.5,
+            "action": "contrast"
+          },
+          {
+            "at": 0.75,
+            "action": "mark"
+          }
+        ],
+        "title": "Kya zyada likely hai?",
+        "copy": {
+          "result": "eroded ya offers",
+          "detail": "Dono % sirf misaal hain",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [],
+        "camera": "locked",
+        "set": "classroom"
+      },
+      {
+        "id": "decode",
+        "layout": "append",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "scores"
+          },
+          {
+            "at": 0.25,
+            "action": "select"
+          },
+          {
+            "at": 0.5,
+            "action": "add"
+          },
+          {
+            "at": 0.75,
+            "action": "repeat"
+          }
+        ],
+        "title": "Token jodo, phir predict",
+        "copy": {
+          "result": "eroded chuna",
+          "detail": "eroded jodo, phir predict",
+          "label": "Example"
+        },
+        "transition": "focus",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "right",
+            "emotion": "calm",
+            "action": "idle"
+          }
+        ],
+        "camera": "push",
+        "set": "classroom"
+      },
+      {
+        "id": "try",
+        "layout": "experiment",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "before"
+          },
+          {
+            "at": 0.248649,
+            "action": "after"
+          },
+          {
+            "at": 0.540541,
+            "action": "compare"
+          },
+          {
+            "at": 0.691892,
+            "action": "mark"
+          }
+        ],
+        "title": "Dono prompts azmaao",
+        "copy": {
+          "result": "Do predictions",
+          "detail": "Dono mein bank rakho",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "left",
+            "emotion": "calm",
+            "action": "type"
+          }
+        ],
+        "camera": "locked",
+        "set": "classroom"
+      },
+      {
+        "id": "cta",
+        "layout": "end",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "brand"
+          },
+          {
+            "at": 0.333333,
+            "action": "invite"
+          },
+          {
+            "at": 0.666667,
+            "action": "mark"
+          }
+        ],
+        "title": "Prompt likhna aata hai?",
+        "copy": {
+          "result": "App download karo",
+          "detail": "Play Store logo, 5 sec",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "right",
+            "emotion": "calm",
+            "action": "idle"
+          }
+        ],
+        "camera": "locked",
+        "set": "phone"
+      }
+    ]
+  }
+}

@@ -80,12 +80,11 @@ class Settings:
                     or not re.fullmatch(r"\w+(\.\w+)+", ids[0], re.ASCII)
                     or any(c.isspace() for c in url)):
                 raise ValueError("Invalid configured Google Play listing")
-        app = dict(name=get("APP_NAME"), storeUrl=url, icon=get("ICON"),
-                   screenshots=json.loads(get("SCREENS", "[]")),
+        # Keep empty legacy fields in the signed approval of the first pilot.
+        app = dict(name=get("APP_NAME"), storeUrl=url, icon="", screenshots=[],
                    courses=json.loads(get("COURSES", "[]")))
-        for key in ("courses", "screenshots"):
-            if not isinstance(app[key], list) or not all(isinstance(v, str) and v for v in app[key]):
-                raise ValueError(f"Invalid {key} in v2 configuration")
+        if not isinstance(app["courses"], list) or not all(isinstance(v, str) and v for v in app["courses"]):
+            raise ValueError("Invalid courses in v2 configuration")
         if len(app["name"]) > 36 or any(ord(c) < 32 for c in app["name"]):
             raise ValueError("Invalid app name")
         preview=get("PREVIEW")

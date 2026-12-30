@@ -2,6 +2,7 @@
 import argparse
 import os
 import subprocess
+import shutil
 import time
 
 from config import ROOT, Settings
@@ -51,7 +52,29 @@ def finish(job, config, selection, stage):
     if needs_attention(review):
         status(job,"draft","Draft · reviewer flagged issues. Check the findings before sharing.")
     else:
-        status(job, "draft", "Draft · app icon and screenshots pending")
+        status(job, "draft", "Draft · ready for your review" if (job/"logo.png").is_file()
+               else "Draft · upload your app logo for future videos")
+
+
+def accept_preflight(job, config):
+    folder=job/"preflight"
+    samples=read(folder/"layout.json")
+    previews=read(folder/"previews.json")
+    covered={sample["frame"] for sample in samples}
+    plan=read(job/"scenes.json")
+    if (0 not in covered or len(previews)!=3 or any(p["frame"] not in covered for p in previews)
+            or any(not any(abs(n-(s["start"]+min(s["duration"]-1,event["offset"]+14)))<=4 for n in covered)
+                   for s in plan["scenes"] for event in s["events"])):
+        raise ValueError("The preview does not cover the complete event plan")
+    for sample in samples:
+        if sample["issues"] or not sample.get("count"):
+            raise ValueError(f"Preview frame {sample['frame']} needs a layout change. {sample['issues']}")
+    for role in ("hook","diagnosis","result"):
+        shutil.copyfile(folder/(role+".png"),job/(role+".png"))
+    write(job/"previews.json",previews)
+    check_previews(job)
+    status(job,"stills","Preview checks passed")
+    approve_stills(job, config, render_fingerprint(job, config), reviewer="layout-check")
 
 
 def process(job, config):
@@ -77,10 +100,10 @@ def process(job, config):
                 requests = read(ROOT / "art/requests.json")
             for slot, request in requests.items():
                 acquire(config, job, {**request, "slot":slot})
-        status(job, "previewing", "Preparing the three review frames")
-        run_renderer(job, config, "stills")
-        check_previews(job)
-        status(job, "stills", "Draft · waiting for your review of the three stills")
+        status(job, "previewing", "Checking the layout at each visual change")
+        run_renderer(job,config,"preflight")
+        accept_preflight(job,config)
+        finish(job,config,selection,"render_queued")
     except NeedsRewrite as error:
         status(job, "rewrite", str(error))
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, KeyError) as error:

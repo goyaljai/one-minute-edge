@@ -1,0 +1,513 @@
+{
+  "writing": {
+    "topicId": 7,
+    "format": "B",
+    "language": "hinglish",
+    "claims": [
+      {
+        "id": "metrics",
+        "claim": "Accuracy counts correct predictions across all cases. Recall is TP / (TP + FN). Precision is TP / (TP + FP) and is undefined when there are no predicted positives. A high accuracy may hide missed positives on an imbalanced dataset.",
+        "url": "https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall",
+        "location": "Accuracy, recall, precision and division by zero"
+      }
+    ],
+    "diagram": {
+      "kind": "classifier",
+      "positive": "Fraud",
+      "negative": "Genuine",
+      "item": "payments",
+      "baseline": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 5,
+        "tn": 95
+      },
+      "trial": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 1,
+        "tn": 94
+      },
+      "illustrative": true
+    },
+    "hooks": [
+      "95% accuracy pe kitne fraud chhoote?",
+      "Fraud detector ne kitne alerts diye?",
+      "Paanch alerts mein kitne genuine payments the?"
+    ],
+    "rationale": "Format B mein pehle 95% accuracy ka raaz khulta hai. Confusion matrix se pata chalta hai ki paanchon fraud chhoot gaye. Phir unhi payments par doosre detector ka ek false alarm bhi dikhta hai.",
+    "description": "Ek kalpanik test mein 100 payments hain. Dono detectors ki confusion matrix dekhiye aur giniye ki kitne fraud chhoote aur kitne genuine payments par alert aaya.",
+    "beats": [
+      {
+        "id": "hook",
+        "tag": "fiction",
+        "claimIds": [
+          "metrics"
+        ],
+        "stress": "kitne",
+        "delivery": "95% dheere boliye, phir sawaal par awaaz upar le jaiye.",
+        "pause": 0.6,
+        "groups": [
+          "95% accuracy pe",
+          "kitne fraud chhoote?"
+        ],
+        "line": "95% accuracy pe kitne fraud chhoote?"
+      },
+      {
+        "id": "imbalance",
+        "tag": "fiction",
+        "claimIds": [],
+        "stress": "imbalance",
+        "delivery": "Dono counts ungliyon par dikhaiye, paanch par thoda ruk kar boliye.",
+        "pause": 0.4,
+        "groups": [
+          "Maan lijiye,",
+          "100 payments mein",
+          "95 genuine hain,",
+          "paanch fraud.",
+          "Yahi imbalance hai."
+        ],
+        "line": "Maan lijiye, 100 payments mein 95 genuine hain, paanch fraud. Yahi imbalance hai."
+      },
+      {
+        "id": "pass",
+        "tag": "fiction",
+        "claimIds": [],
+        "stress": "saare",
+        "delivery": "Saare par zor dijiye, phir haath se aage jaane ka ishara kijiye.",
+        "pause": 0.5,
+        "groups": [
+          "Pehle detector ne",
+          "saare payments",
+          "genuine bata diye.",
+          "Sab pass ho gaye."
+        ],
+        "line": "Pehle detector ne saare payments genuine bata diye. Sab pass ho gaye."
+      },
+      {
+        "id": "matrix",
+        "tag": "fiction",
+        "claimIds": [
+          "metrics"
+        ],
+        "stress": "paanchon",
+        "delivery": "Matrix mein pehle 95 dikhaiye, phir paanch misses par ungli rakhiye.",
+        "pause": 0.6,
+        "groups": [
+          "Confusion matrix dekhiye.",
+          "95 predictions sahi,",
+          "par paanchon fraud",
+          "chhoot gaye."
+        ],
+        "line": "Confusion matrix dekhiye. 95 predictions sahi, par paanchon fraud chhoot gaye."
+      },
+      {
+        "id": "zero",
+        "tag": "fiction",
+        "claimIds": [
+          "metrics"
+        ],
+        "stress": "undefined",
+        "delivery": "Zero recall ke baad halka sa ruk kar undefined saaf boliye.",
+        "pause": 0.5,
+        "groups": [
+          "Recall zero hai.",
+          "Ek bhi alert",
+          "nahi aaya,",
+          "isliye precision",
+          "undefined hai."
+        ],
+        "line": "Recall zero hai. Ek bhi alert nahi aaya, isliye precision undefined hai."
+      },
+      {
+        "id": "trial",
+        "tag": "fiction",
+        "claimIds": [],
+        "stress": "genuine",
+        "delivery": "Chaar par chaar ungliyan dikhaiye, phir genuine payment par ek ungli uthaiye.",
+        "pause": 0.5,
+        "groups": [
+          "Unhi 100 payments par",
+          "doosre detector ke",
+          "paanch alerts aaye.",
+          "Chaar fraud,",
+          "ek genuine."
+        ],
+        "line": "Unhi 100 payments par doosre detector ke paanch alerts aaye. Chaar fraud, ek genuine."
+      },
+      {
+        "id": "rates",
+        "tag": "fiction",
+        "claimIds": [
+          "metrics"
+        ],
+        "stress": "dono",
+        "delivery": "Alerts aur fraud par alag zor dijiye, phir dono rates ek saath boliye.",
+        "pause": 0.5,
+        "groups": [
+          "Paanch alerts mein",
+          "chaar sahi,",
+          "paanch fraud mein",
+          "chaar pakde.",
+          "Precision, recall",
+          "dono 80%."
+        ],
+        "line": "Paanch alerts mein chaar sahi, paanch fraud mein chaar pakde. Precision, recall dono 80%."
+      },
+      {
+        "id": "check",
+        "tag": "opinion",
+        "claimIds": [
+          "metrics"
+        ],
+        "stress": "paanchon",
+        "delivery": "Paanchon par seedha camera mein dekhiye, phir matrix ki taraf ishara kijiye.",
+        "pause": 0.6,
+        "groups": [
+          "95% accuracy par",
+          "paanchon fraud chhoote.",
+          "Ship karne se pehle",
+          "confusion matrix dekhiye."
+        ],
+        "line": "95% accuracy par paanchon fraud chhoote. Ship karne se pehle confusion matrix dekhiye."
+      },
+      {
+        "id": "cta",
+        "tag": "opinion",
+        "claimIds": [],
+        "stress": "download",
+        "delivery": "Aaraam se boliye aur aakhri shabd ke baad nazar camera par rakhiye.",
+        "pause": 0.4,
+        "groups": [
+          "Play Store se",
+          "app download karo."
+        ],
+        "line": "Play Store se app download karo."
+      }
+    ]
+  },
+  "direction": {
+    "shots": [
+      {
+        "id": "hook",
+        "layout": "teaser",
+        "preview": "hook",
+        "events": [
+          {
+            "at": 0.0,
+            "action": "present"
+          },
+          {
+            "at": 0.494845,
+            "action": "reveal"
+          }
+        ],
+        "title": "",
+        "copy": {
+          "result": "Ek payment",
+          "detail": "Card ko slide karo",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "imbalance",
+        "layout": "sample",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "sort"
+          },
+          {
+            "at": 0.252747,
+            "action": "count"
+          },
+          {
+            "at": 0.5,
+            "action": "rare"
+          },
+          {
+            "at": 0.769231,
+            "action": "mark"
+          }
+        ],
+        "title": "100 mein 5 fraud",
+        "copy": {
+          "result": "Class imbalance",
+          "detail": "95 genuine, 5 fraud",
+          "label": "Example"
+        },
+        "transition": "match",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "right",
+            "emotion": "calm",
+            "action": "point"
+          }
+        ],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "pass",
+        "layout": "scan",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "start"
+          },
+          {
+            "at": 0.25,
+            "action": "pass"
+          },
+          {
+            "at": 0.5,
+            "action": "miss"
+          },
+          {
+            "at": 0.75,
+            "action": "mark"
+          }
+        ],
+        "title": "Sab genuine bataye",
+        "copy": {
+          "result": "Zero alerts",
+          "detail": "5 fraud bhi pass hue",
+          "label": "Example"
+        },
+        "transition": "match",
+        "characters": [],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "matrix",
+        "layout": "matrix",
+        "preview": "diagnosis",
+        "events": [
+          {
+            "at": 0.0,
+            "action": "axes"
+          },
+          {
+            "at": 0.271605,
+            "action": "correct"
+          },
+          {
+            "at": 0.54321,
+            "action": "missed"
+          },
+          {
+            "at": 0.820988,
+            "action": "total"
+          }
+        ],
+        "title": "5 false negatives",
+        "copy": {
+          "result": "95 sahi predictions",
+          "detail": "Fraud row mein 5 miss",
+          "label": "Example"
+        },
+        "transition": "focus",
+        "characters": [],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "zero",
+        "layout": "metrics",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "base"
+          },
+          {
+            "at": 0.25,
+            "action": "recall"
+          },
+          {
+            "at": 0.5,
+            "action": "precision"
+          },
+          {
+            "at": 0.75,
+            "action": "mark"
+          }
+        ],
+        "title": "Recall zero kyun?",
+        "copy": {
+          "result": "Recall 0/5",
+          "detail": "Precision 0/0 undefined",
+          "label": "Example"
+        },
+        "transition": "focus",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "left",
+            "emotion": "sad",
+            "action": "idle"
+          }
+        ],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "trial",
+        "layout": "triage",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "input"
+          },
+          {
+            "at": 0.287879,
+            "action": "test"
+          },
+          {
+            "at": 0.5,
+            "action": "hit"
+          },
+          {
+            "at": 0.712121,
+            "action": "cost"
+          }
+        ],
+        "title": "Doosre detector ke 5 alerts",
+        "copy": {
+          "result": "5 alerts",
+          "detail": "4 fraud, 1 genuine",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "right",
+            "emotion": "calm",
+            "action": "point"
+          }
+        ],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "rates",
+        "layout": "ratios",
+        "preview": "result",
+        "events": [
+          {
+            "at": 0.0,
+            "action": "base"
+          },
+          {
+            "at": 0.212121,
+            "action": "precision"
+          },
+          {
+            "at": 0.5,
+            "action": "recall"
+          },
+          {
+            "at": 0.712121,
+            "action": "mark"
+          }
+        ],
+        "title": "Dono 80% kaise?",
+        "copy": {
+          "result": "Dono 80%",
+          "detail": "4/5 alerts, 4/5 fraud",
+          "label": "Example"
+        },
+        "transition": "focus",
+        "characters": [],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "check",
+        "layout": "verdict",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "before"
+          },
+          {
+            "at": 0.228723,
+            "action": "after"
+          },
+          {
+            "at": 0.462766,
+            "action": "compare"
+          },
+          {
+            "at": 0.771277,
+            "action": "mark"
+          }
+        ],
+        "title": "Kitne fraud chhoote?",
+        "copy": {
+          "result": "5 vs 1",
+          "detail": "Dono ki matrix dekho",
+          "label": "Example"
+        },
+        "transition": "match",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "left",
+            "emotion": "calm",
+            "action": "idle"
+          }
+        ],
+        "camera": "locked",
+        "set": "phone"
+      },
+      {
+        "id": "cta",
+        "layout": "end",
+        "preview": null,
+        "events": [
+          {
+            "at": 0.0,
+            "action": "brand"
+          },
+          {
+            "at": 0.333333,
+            "action": "invite"
+          },
+          {
+            "at": 0.666667,
+            "action": "mark"
+          }
+        ],
+        "title": "Matrix padhna aata hai?",
+        "copy": {
+          "result": "App download karo",
+          "detail": "Play Store • 5 sec",
+          "label": "Example"
+        },
+        "transition": "cut",
+        "characters": [
+          {
+            "id": "bit",
+            "position": "right",
+            "emotion": "calm",
+            "action": "idle"
+          }
+        ],
+        "camera": "locked",
+        "set": "phone"
+      }
+    ]
+  }
+}

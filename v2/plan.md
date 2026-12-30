@@ -1,15 +1,15 @@
 # Studio v2 handoff
 
-Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a07c2d15f1a9a`. Every file lives under v2. The server, worker, dependencies, cache, private config, cookie, port and jobs are independent. Never read production runs or import v1 modules. No operations on the existing service. Use one low priority worker. The only authorized full VPS render is topic 6, after explicit approval of its three stills.
+Branch `studio-v2-phase1`, separate worktree. Base `62a9efc2f389898b4f66a203525a07c2d15f1a9a`. Every file lives under v2. The server, worker, dependencies, cache, private config, cookie, port and jobs are independent. Never read production runs or import v1 modules. No operations on the existing service. Use one low priority worker. Full VPS renders are limited to the Phase 1 Android pilot and one each for the two Phase 2 pilots. Android improvements use stills only.
 
 ## Current decisions
 
 - Roman Hinglish first. Silent vertical H.264 at 1080 × 1920, 30 fps, yuv420p and BT.709. Use a 2.3 words/s default, never above 2.5. Rewrite excess content before rendering. Hard limit 75 seconds including the final 150 frames.
 - The pilot script and the hook “Scroll atka. Kotlin ki galti ya aapki?” were approved in chat. The hook has seven words. No other text, branding or greeting in the opening. Charcoal workspace, ivory phone, amber trace. The illustrative case is a 12 ms task crossing the next refresh at 120 Hz. Distinguish a refresh interval from the scheduler's actual deadline. A retest shows the same work on a worker and the UI free sooner. Never call this a measured capture.
-- The app name and existing listing were confirmed for now. Read them only from private v2 config. No QR. Use a draft label and the approved short action while screenshots, icon and catalog are missing. Make no course promises. Keep personal credentials and config outside Git.
+- The app name and existing listing were confirmed for now. Read them only from private v2 config. No QR or app screenshots. The owner can upload a default logo, override it per unapproved script or restore the default. Each job keeps an independent snapshot. Missing logo means an explicit draft placeholder. Make no course promises. Keep personal credentials and config outside Git.
 - Codex directs supported motions and copy. Do not generate executable components during jobs. Data is schema checked twice with one validation retry. Only script approval is mandatory in normal use. This first pilot has an additional manual checkpoint for the three stills. One render and one review per job, preserve the draft and report findings. No automated recuts.
 - Search the asset library first. A drawing agent produces original SVG and motion metadata. Test safety, geometry, parts and rendered bounds. An independent agent sees the actual rendered images, never the source. Require 4/5 in recognisability, style and phone readability. Two redraws with feedback, then a visibly labelled fallback. No operator asset review. Preserve versioned copies per job even after disable or delete.
-- No paid services or heavy new dependencies without permission. No other heavy renders. Run all ten lightweight brief checks at each shared change. The other nine full video jobs wait for approval.
+- No paid services or heavy new dependencies without permission. No other heavy renders. Run all ten lightweight brief checks at each shared change. The other seven full video jobs wait for approval.
 
 ## Phases
 
@@ -63,3 +63,13 @@ In the phone comparison the feeds catch up before the question ends. Hold the vi
 ### Owner workflow planned for Phase 3
 
 Sign in as the owner from either device at /v2/. Start a video with a topic, brief, prompt and language. Save the draft on the server so it can be reopened from Jobs on the other device. Choose one of three openings, edit the script, preview the affected scene and approve the script for one render. For a completed job, start an editable revision that preserves the existing movie and pinned assets. A shared preview link must never grant owner permissions.
+
+### Phase 2 decisions, 2026-12-30
+
+The owner reviewed the Phase 1 MP4 and accepted the pilot. The original MP4 is frozen. New Android stills show the stalled phone held at the comparison, an explicit amount of parsing left, a second recording and illustrative expected and actual display events. The example treats expected and actual presentation as independent inputs.
+
+Keep the opening for the title and the focal object. Use Bit in the comparison, diagnosis, fix and takeaway. Reserve the most detailed full-screen visuals for diagrams. The director chooses expressions and gestures and the scheduler avoids repeated pointing. Give the actor a measured area above the caption rail.
+
+The owner delegated review for the two Phase 2 pilot scripts. Record the reviewer explicitly. Owner approval remains mandatory for new custom scripts. Do not let a model initiate a render, approve a script or modify an earlier film. Run preflight and fail on incomplete or overlapping samples before spending a render. Review the single resulting film. No recuts.
+
+Use the local editor for logo uploads. Only the Phase 3 owner workspace may offer that control. The public preview snapshot remains read-only. The previous full-artwork requirement is superseded. Test script, selection and brand locking, mobile and desktop form use, raster validation and preview denial. Validate all ten brief contracts after shared changes.

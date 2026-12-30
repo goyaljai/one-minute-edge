@@ -1,0 +1,51 @@
+{
+  "topicId": 3,
+  "language": "hinglish",
+  "format": "B",
+  "diagram": {
+    "kind": "decoder",
+    "prefixes": [
+      "river",
+      "savings"
+    ],
+    "token": "bank",
+    "continuations": [
+      [
+        "eroded",
+        "offers"
+      ],
+      [
+        "offers",
+        "eroded"
+      ]
+    ],
+    "weights": [
+      [
+        41,
+        3,
+        56
+      ],
+      [
+        37,
+        2,
+        61
+      ]
+    ],
+    "illustrative": true
+  },
+  "claims": [
+    {
+      "id": "token",
+      "claim": "Text becomes tokens, which can be a word or part of a word. Tokenization depends on the model and encoding.",
+      "url": "https://huggingface.co/learn/llm-course/en/chapter2/4",
+      "location": "Subword tokenization"
+    },
+    {
+      "id": "predict",
+      "claim": "In a decoder-only transformer, token embeddings and position information go through layers. Causal attention mixes information from available context. The model scores possible next tokens. Decoding selects one and continues with the new token appended.",
+      "url": "https://jalammar.github.io/illustrated-gpt2/",
+      "location": "Input Encoding, Self-Attention Recap and Model Output"
+    }
+  ],
+  "idea": "ChatGPT is the hook, illustrate the general mechanism of a decoder-only language model, not private ChatGPT internals. A fictional toy example of two token contexts 'river bank' and 'savings bank'. Same token bank, different likely continuations, e.g. eroded versus offers. Give a useful context experiment. Do not recite example probabilities. Keep it accessible."
+}

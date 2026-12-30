@@ -1,0 +1,65 @@
+from copy import deepcopy
+from pathlib import Path
+import unittest
+from types import SimpleNamespace
+from config import ROOT
+from contracts import CATALOG, DIAGRAM, validate
+from jobs import read
+from storyboard import cue_offsets, stage_notes,TOURS
+from timeline import validate_diagram
+from writer import scorecard
+
+
+class Phase2(unittest.TestCase):
+    def setUp(self):
+        self.detector=read(ROOT/'fixtures/classification.json')['diagram']
+        self.language=read(ROOT/'fixtures/language-model.json')['diagram']
+
+    def test_denominators_and_cases(self):
+        a=scorecard(self.detector['baseline'])
+        b=scorecard(self.detector['trial'])
+        self.assertEqual((a['accuracy'],a['precision'],a['recall']),(95,None,0))
+        self.assertEqual((b['accuracy'],b['precision'],b['recall']),(98,80,80))
+        validate_diagram(validate(DIAGRAM,self.detector))
+        for row in [dict(tp=3,fp=0,fn=2,tn=94),dict(tp=4,fp=2,fn=0,tn=94)]:
+            with self.assertRaises(ValueError):
+                validate_diagram(dict(self.detector,trial=row))
+
+    def test_decoder_weights_and_candidates(self):
+        validate_diagram(validate(DIAGRAM,self.language))
+        for edit in [dict(prefixes=['x','x']),dict(weights=[[43,40,48],[12,20,68]]),
+                     dict(continuations=[['x','x'],['y','x']])]:
+            with self.assertRaises(ValueError):
+                validate_diagram(dict(self.language,**edit))
+
+    def test_presentation_is_a_separate_observation(self):
+        data=read(ROOT/'fixtures/android.json')['diagram']
+        self.assertEqual(validate_diagram(data),'trace')
+        data['presentation']['after']=2
+        with self.assertRaisesRegex(ValueError,'late presentation'):
+            validate_diagram(data)
+
+    def test_story_and_cue_contracts(self):
+        for kind,tour in TOURS.items():
+            self.assertEqual([CATALOG[k]['preview'] for k in tour if 'preview' in CATALOG[k]],
+                             ['hook','diagnosis','result'])
+            for layout in tour:
+                schema=CATALOG[layout]
+                self.assertIn(schema['family'],[kind,'all','explainer'])
+                for duration in range(120,241):
+                    if layout=='teaser':break
+                    gaps=cue_offsets([{'start':20},{'start':100}],len(schema['sequence']),duration)+[duration]
+                    self.assertEqual(gaps[0],0)
+                    self.assertTrue(all(0<b-a<=90 for a,b in zip(gaps,gaps[1:])))
+
+    def test_presenter_spacing_applies_to_fresh_topics(self):
+        scenes=[dict(layout=x,title='Signal',copy={'result':''},characters=[])
+                for x in ('teaser','sample','matrix','metrics','triage','verdict')]
+        stage_notes(scenes)
+        self.assertEqual([s['characters'][0]['action'] if s['characters'] else None for s in scenes],
+                         [None,'point',None,'idle','point','idle'])
+        scenes[3].update(title='Detected 9',copy={'result':'9 changes'})
+        self.assertEqual(stage_notes(scenes)[3]['title'],'Detected 9 changes')
+        scenes[3]['title']='Detected 4'
+        with self.assertRaisesRegex(ValueError,'unit'):
+            stage_notes(scenes)

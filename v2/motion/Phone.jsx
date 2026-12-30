@@ -80,9 +80,9 @@ function Feed({distance}) {
 
 // The same path is used for both attempts. A missed update holds the feed
 // under the moving fingertip, then catches up. This is an explanatory replay.
-export function Phone({x,y,width,frame,tilt=0,stallAt=Infinity,swipeAt=0,hero=false}) {
+export function Phone({x,y,width,frame,tilt=0,stallAt=Infinity,swipeAt=0,hero=false,hold=false}) {
   const scale = width/470;
-  const {distance,target,touch,lag}=swipe(frame,swipeAt,stallAt,hero);
+  const {distance,target,touch,lag}=swipe(frame,swipeAt,stallAt,hero,hold);
   const shift = hero && Number.isFinite(stallAt) ? 6*Math.sin((frame-stallAt)*.73)*lag:0;
   return <div style={{...box(x+shift,y,width,scale*841),perspective:1650,
     transform:'rotate('+tilt+'deg)',transformOrigin:'50% 65%'}}>

@@ -10,6 +10,7 @@ from tempfile import NamedTemporaryFile
 from time import time
 
 from config import ROOT
+from branding import current_logo, logo_id, save_logo
 from contracts import WRITING, validate
 from timeline import validate_brief
 
@@ -52,28 +53,37 @@ def pilot():
     return validate_brief(brief), writing
 
 
-def create(config):
-    brief, writing = pilot()
+def create(config, *, prepared=None):
+    if config.preview:
+        raise ValueError("Preview sessions cannot create jobs")
+    brief, writing = prepared if prepared else pilot()
+    validate_brief(brief)
+    validate(WRITING, writing)
+    if brief["id"] != writing["topicId"]:
+        raise ValueError("Writing must belong to the chosen topic")
     job = config.data / "jobs" / secrets.token_hex(16)
     job.mkdir(mode=0o700)
     write(job / "brief.json", brief)
     write(job / "writing.json", writing)
+    save_logo(job, current_logo(config.data))
     status(job, "script", "Choose a hook and approve the script")
     return job
 
 
 def fingerprint(job, selection, config):
     payload = [read(job / "brief.json"), read(job / "writing.json"), selection, config.wps, config.app]
+    if logo := logo_id(job):
+        payload.append(logo)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def approve(job, selection, config):
+def approve(job, selection, config, *, reviewer="owner"):
     with lock(job / "state.lock"):
         if read(job / "state.json")["stage"] != "script":
             raise ValueError("This job is no longer awaiting approval")
         if type(selection) != int or selection not in range(3):
             raise ValueError("Select one of the three openings")
-        write(job / "approval.json", dict(hook=selection, timestamp=time(),
+        write(job / "approval.json", dict(hook=selection, timestamp=time(), reviewedBy=reviewer,
                                          digest=fingerprint(job, selection, config)))
         status(job, "queued", "Waiting for direction")
 
@@ -100,13 +110,13 @@ def render_fingerprint(job, config):
     return digest.hexdigest()
 
 
-def approve_stills(job, config, expected):
+def approve_stills(job, config, expected, *, reviewer="owner"):
     with lock(job / "state.lock"):
         if read(job / "state.json")["stage"] != "stills" or (job / "video.mp4").exists():
             raise ValueError("The job is not awaiting stills approval")
         if render_fingerprint(job, config) != expected:
             raise ValueError("The preview changed. Review the current frames before rendering.")
-        write(job / "stills-approval.json", dict(digest=expected,timestamp=time()))
+        write(job / "stills-approval.json", dict(digest=expected,timestamp=time(),reviewedBy=reviewer))
         status(job, "render_queued", "Stills approved · waiting to render once")
 
 

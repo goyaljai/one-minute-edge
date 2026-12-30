@@ -1,0 +1,28 @@
+import {at,clamp,ease,smooth} from './design.mjs';
+
+const anchors={split:'stall',ruler:'high',focus:'late',lanes:'move',replay:'compare',
+  receipts:'after',end:'invite',sample:'rare',metrics:'precision',triage:'hit',verdict:'compare',
+  contexts:'contrast',tokens:'split',attention:'mix',predict:'contrast',append:'add',experiment:'compare'};
+export function stage(scene,actor,frame) {
+  const event=anchors[scene.layout]??scene.events[1]?.action;
+  const cue=at(scene,event);
+  const split=scene.layout==='split', closing=scene.layout==='end';
+  const side=actor.position==='right';
+  const size=split?276:closing?366:320;
+  const left=split?402:side?1080-56-size:56;
+  const start=Math.max(0,cue-(actor.action==='celebrate'?0:12));
+  const elapsed=frame-start;
+  const frameCount=actor.action==='celebrate'?60:48;
+  const gesture=['point','celebrate'].includes(actor.action);
+  const acting=gesture&&elapsed>=0&&elapsed<frameCount;
+  const clip=acting?(actor.action==='point'?'directed-pointup':'celebrate'):'idle';
+  const index=acting?elapsed:Math.floor((scene.start+frame)%60);
+  const emphasis=smooth((frame-cue+5)/10)*(1-smooth((frame-cue-35)/14));
+  const arrival=ease((frame+1)/13);
+  const jump=actor.action==='run'?Math.abs(Math.sin(frame*.35))*13*(1-ease(frame/49)):0;
+  const progress=clamp(elapsed/54);
+  const fall=actor.action==='fall'?smooth(progress*2)-smooth((progress-.62)/.38):0;
+  const rotation=fall*64+(actor.action==='run'?7*(1-ease(frame/37)):0);
+  return {size,left,top:1414-size,emphasis,arrival,elapsed,rotation,
+    flip:split?false:side,clip,index,jump,fall,acting,cue};
+}

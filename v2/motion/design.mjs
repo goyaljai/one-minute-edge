@@ -19,7 +19,17 @@ export const step = (scene, key, frame, span=motion.reveal) => ease((frame-at(sc
 export const interval = hz => 1000 / hz;
 // Both devices use the same swipe. Place a simulated missed refresh near
 // maximum velocity so the feed falling behind the gesture is visible.
-export function swipe(frame, start, stall, hero) {
+export function swipe(frame, start, stall, hero, hold=false) {
+  if(hold) {
+    // A slowed comparison. Stop the late feed near the start of travel and
+    // retain the difference while the viewer reads the question.
+    const d=Math.max(14,hold-start);
+    const approach=smooth((frame-start)/d);
+    const progress=smooth((frame-hold)/Math.max(17,Math.round(d*.55)));
+    const target=56*approach+432*progress;
+    const frozen=Number.isFinite(stall);
+    return {distance:frozen?56*approach:target,target,touch:ease((frame-start)/8),lag:frozen?progress:0};
+  }
   const time=Math.max(0,frame-start);
   const lag=clamp((frame-stall+3)/5)*(1-smooth((frame-stall-22)/10));
   const travel=t=>365*(hero?ease(t/87):smooth(t/108));

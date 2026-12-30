@@ -41,7 +41,12 @@
       "Main thread",
       "Worker"
     ],
-    "illustrative": true
+    "illustrative": true,
+    "presentation": {
+      "target": 1,
+      "before": 2,
+      "after": 1
+    }
   },
   "beats": [
     {

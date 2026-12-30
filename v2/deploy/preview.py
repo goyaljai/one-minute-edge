@@ -34,7 +34,7 @@ def prepare(job):
             env.write("STUDIO_V2_ACCESS="+secrets.token_hex(32)+"\n")
     if f"STUDIO_V2_PREVIEW={ident}" not in ENV.read_text().splitlines():
         raise ValueError("Use an independent deployment for a different job")
-    for path in ("app.py","artwork.py","agent.py","config.py","contracts.py","jobs.py",
+    for path in ("app.py","artwork.py","agent.py","config.py","contracts.py","jobs.py","branding.py",
                  "timeline.py","motion/catalog.json","templates/studio.html",
                  "static/studio.css","static/progress.js","static/preview.js"):
         publish(ROOT/path,WEB/path)
@@ -52,6 +52,7 @@ def prepare(job):
             publish(meta.parent/name,root/"library"/asset["id"]/name)
     destination=root/"jobs"/ident
     state=json.loads((job/"state.json").read_text())
+    state["hasLogo"]=(job/"logo.png").is_file()
     fields=["brief.json","writing.json","previews.json","hook.png","diagnosis.png","result.png"]
     if (job/"progress.json").is_file():
         fields.append("progress.json")
