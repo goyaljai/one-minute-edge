@@ -23,7 +23,7 @@ export function prepareTeaching(spec,at){
 }
 export function teachingCues(v){return ['action','send','result','reveal'].map(k=>v[k]).filter(Number.isInteger);}
 export function matrixMetrics(v){const total=v.tp+v.fn+v.fp+v.tn;return {total,accuracy:(v.tp+v.tn)/total,recall:v.tp+v.fn?v.tp/(v.tp+v.fn):null};}
-export function pathState(v,f){return {prepared:f>=v.action,excluded:v.mode==='bypass'&&f>=v.action,sending:f>=v.send,complete:v.result!==undefined&&f>=v.result,progress:Math.max(0,Math.min(1,(f-v.send)/Math.max(1,(v.result??v.send+30)-v.send))) };}
+export function pathState(v,f){return {prepared:f>=v.action,awaiting:v.result===undefined&&f>=v.send+30,excluded:v.mode==='bypass'&&f>=v.action,sending:f>=v.send,complete:v.result!==undefined&&f>=v.result,progress:Math.max(0,Math.min(1,(f-v.send)/Math.max(1,(v.result??v.send+30)-v.send))) };}
 
 export function teachingControlState(d,f){
  const presses=d.presses??[];

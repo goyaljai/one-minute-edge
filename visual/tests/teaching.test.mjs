@@ -30,3 +30,12 @@ test('inspection gives immediate feedback before data moves',()=>{
  assert.equal(pathState({...path,mode:'via'},29).prepared,true);
  assert.equal(pathState({...path,mode:'via'},29).complete,false);
 });
+
+test('a sent packet can arrive without claiming an unobserved response',()=>{
+ const pending={...path,result:undefined};
+ assert.equal(pathState(pending,59).awaiting,false);
+ assert.equal(pathState(pending,60).awaiting,true);
+ assert.equal(pathState(pending,60).complete,false);
+ assert.equal(pathState(path,60).complete,true);
+ assert.equal(pathState(path,60).awaiting,false);
+});
