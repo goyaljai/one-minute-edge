@@ -8,6 +8,7 @@ from agent import ask
 from contracts import CATALOG, SHOT, ACTOR, obj, text, validate
 from jobs import read,write,render_fingerprint
 from timeline import compile_movie
+from storyboard import directed_script
 
 EDIT=obj(title=text(28),result=text(22),detail=text(22),
          transition=SHOT["transition"],camera=SHOT["camera"],
@@ -52,7 +53,7 @@ Keep labels short. Leave a subject still when no extra emphasis is needed.\n"""
             target["characters"][0].update(action=edit["gesture"],emotion=edit["expression"],position=edit["position"])
         if target==direction["shots"][index]:
             raise ValueError("Change at least one supported field. Try a different camera.")
-        proposed=compile_movie(brief,dict(script,shots=proposal["shots"]),selection,config.wps,config.app["name"])
+        proposed=compile_movie(brief,directed_script(script,proposal),selection,config.wps,config.app["name"])
         if any(new!=prior for i,(new,prior) in enumerate(zip(proposed["scenes"],plan["scenes"],strict=True)) if i!=index):
             raise ValueError("A different shot changed. Revert the scene revision.")
         return proposal,proposed

@@ -15,6 +15,7 @@ from companions import recording_material
 from critic import needs_attention, review_export
 from frame_audit import audit_movie
 from director import direct
+from storyboard import directed_script
 from artwork import acquire
 from jobs import (approve_stills, check_approval, check_render_approval, lock,
                   lookup, read, render_fingerprint, status, write)
@@ -62,7 +63,7 @@ def finish(job, config, selection, stage):
     check_render_approval(job, config)
     check_previews(job)
     writing = read(job/"writing.json")
-    written = dict(writing, shots=read(job/"direction.json")["shots"])
+    written = directed_script(writing,read(job/"direction.json"))
     movie = compile_movie(read(job/"brief.json"), written, selection, config.wps, config.app["name"])
     if movie != read(job/"scenes.json"):
         raise ValueError("Timeline does not match the approved writing and direction")

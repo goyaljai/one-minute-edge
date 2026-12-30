@@ -5,14 +5,14 @@ from config import ROOT
 import json
 import re
 
-from contracts import ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS
+from contracts import ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS, TABLEAU, validate
 
 POSITION = one("left","right")
 NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(32),result=text(22),detail=text(25),
            camera=SHOT["camera"],transition=SHOT["transition"],set=SHOT["set"],
            gesture=one("idle","point","celebrate","type","run","fall","facepalm"),
            expression=one("calm","smug","shocked","angry","sad"),position=POSITION)
-def note_schema(family, commissions=False):
+def note_schema(family, commissions=False, chart=None):
     layouts=eligible(family)
     fields={**NOTE["properties"],"layout":one(*layouts),"move":MOVE_BRIEF}
     if family=="story":
@@ -28,6 +28,11 @@ def note_schema(family, commissions=False):
         props["performance"]=request
         if family=="story":
             props["diagram"]=request
+            if chart is not None:
+                slot=one(*(p["slot"] for p in chart["props"]))
+                step=obj(**{**TABLEAU["properties"],"source":slot,"target":slot})
+                n=len(chart["steps"])
+                props["demonstrations"]=array(step,n,n)
     return obj(**props)
 
 
@@ -126,6 +131,23 @@ def resolve_move(move,beat,frames,phrases,layout,previous):
     return {**defaults,**move,"start":start,"duration":duration}
 
 
+def directed_script(writing,direction):
+    """Keep approved speech intact. Reconcile example visuals after any editorial corrections."""
+    chart=writing["diagram"]
+    if "demonstrations" in direction:
+        if chart.get("kind")!="story":
+            raise ValueError("An instrument cannot be changed by the director")
+        middle=writing["beats"][1:-1]
+        steps=validate(array(TABLEAU,len(middle),len(middle)),direction["demonstrations"])
+        for beat,row in zip(middle,steps,strict=True):
+            # Earlier drafts may still contain numbers the writer subsequently removed.
+            for number in re.findall(r"(?<!\w)\d+(?:[.,]\d+)*%?",row["outcome"]):
+                if number not in re.findall(r"(?<!\w)\d+(?:[.,]\d+)*%?",beat["line"]):
+                    raise ValueError(f"Outcome for {beat['id']} needs wording from the final line. Omit {number}.")
+        chart=dict(chart,steps=steps)
+    return dict(writing,shots=direction["shots"],diagram=chart)
+
+
 def compile_notes(brief,writing,selection,config,result):
     windows=schedule(writing,selection,config.wps)
     shots=[]
@@ -156,7 +178,10 @@ def compile_notes(brief,writing,selection,config,result):
             shots[-1]["move"]=resolve_move(note["move"],beat,frames,groups,layout,previous)
             shots[-1]["camera"]="locked"
     stage_notes(shots)
-    plan=compile_movie(brief,dict(writing,shots=shots),selection,config.wps,config.app["name"])
+    direction=dict(shots=shots)
+    if "demonstrations" in result:
+        direction["demonstrations"]=result["demonstrations"]
+    plan=compile_movie(brief,directed_script(writing,direction),selection,config.wps,config.app["name"])
     gallery=result.get("gallery",[])
     if len({p["slot"] for p in gallery})!=len(gallery) or len({p["subject"].casefold() for p in gallery})!=len(gallery):
         raise ValueError("Phone posts must be visually different with unique slot IDs")
@@ -187,7 +212,7 @@ def compile_notes(brief,writing,selection,config,result):
             raise ValueError("Use distinct asset IDs")
         resources.append(dict(request["art"],slot=slot,kind=kind))
         placements[key]=dict(scene=scene["id"],slot=slot)
-    return dict(shots=shots,resources=resources,placements=placements),plan
+    return dict(direction,resources=resources,placements=placements),plan
 
 
 def direct_lesson(brief,writing,selection,config,invoke,notes="",commissions=False):
@@ -199,4 +224,4 @@ def direct_lesson(brief,writing,selection,config,invoke,notes="",commissions=Fal
     request=dict(language=writing["language"],format=writing["format"],topic=brief["title"],
                  lines=lines,diagram=writing["diagram"],layouts=eligible(family),moves=PRESETS,preferences=notes)
     return invoke(config,"director",prompt+"\n"+json.dumps(request,ensure_ascii=False),
-                  note_schema(family,commissions),check=lambda result:compile_notes(brief,writing,selection,config,result))
+                  note_schema(family,commissions,writing["diagram"]),check=lambda result:compile_notes(brief,writing,selection,config,result))

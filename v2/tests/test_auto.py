@@ -9,7 +9,8 @@ from editor import submit
 from jobs import read,check_approval
 from production import prepare_script
 from script_check import review_script
-from storyboard import direct_lesson
+from storyboard import direct_lesson, directed_script
+from timeline import compile_movie
 from test_owner import mocked_chain
 from test_phase1 import Workspace
 from worker import work
@@ -42,7 +43,20 @@ class Flow(Workspace,unittest.TestCase):
                     self.assertEqual(script["language"],lang)
                     for line,note in zip(script["beats"],outputs["director"]["instructions"]):
                         note["move"]["cue"]=line["groups"][0]
-                    _,movie=direct_lesson(read(job/"brief.json"),script,check_approval(job,self.settings),self.settings,invoke)
+                    visual=outputs["director"]
+                    visual["performance"]=dict(scene="step-2",art=dict(subject="Lift a finger",style="Hold",tags=["lift","hand"]))
+                    visual["diagram"]=dict(scene="step-3",art=dict(subject="Two objects",style="Ink",tags=["draw","pairs"]))
+                    visual["demonstrations"]=deepcopy(script["diagram"]["steps"])
+                    visual["demonstrations"][1]["outcome"]="Result checked"
+                    selected=check_approval(job,self.settings)
+                    direction,movie=direct_lesson(read(job/"brief.json"),script,selected,self.settings,invoke,commissions=True)
+                    self.assertEqual(movie["scenes"][2]["diagram"]["steps"][1]["outcome"],"Result checked")
+                    self.assertEqual(script["diagram"]["steps"][1]["outcome"],"Example")
+                    self.assertEqual(movie,compile_movie(read(job/"brief.json"),directed_script(script,direction),
+                                                        selected,self.settings.wps,self.settings.app["name"]))
+                    direction["demonstrations"][1]["outcome"]="Result 18 ms"
+                    with self.assertRaisesRegex(ValueError,"final line"):
+                        directed_script(script,direction)
                     self.assertEqual(movie["topic"],brief["title"])
                     self.assertEqual(movie["scenes"][-1]["duration"],150)
                     self.assertTrue(all("move" in s for s in movie["scenes"]))
