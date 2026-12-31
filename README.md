@@ -1,4 +1,103 @@
-# One-Minute Edge
+# One-Minute Edge · Studio V2
+
+Turn a developer question into a **silent vertical video you can narrate yourself**. Studio researches the topic, writes a script in English or Roman Hinglish, animates the explanation and reviews the result. Download a captioned 1080 × 1920 MP4 at 30 fps, up to 75 seconds long, plus a timed recording guide, subtitles, sources and post copy.
+
+**Start in [`v2/`](v2/) on the `studio-v2-phase1` branch.** The root-level `provision.sh` and Python entry points belong to an earlier version. Each V2 installation uses its own Codex account, Studio access key, job queue and artwork library. A fresh clone starts with an empty workspace.
+
+## Run Studio V2 locally
+
+### 1. Check the prerequisites
+
+Use **x86-64 Linux**. The renderer expects Playwright’s Linux x64 Chromium headless shell. The clean-checkout test used Ubuntu 24.04, Python 3.12 with `venv`, Node.js 20.20.2 with npm, Git, FFmpeg and `ffprobe`. Bit’s pre-rendered animations are included, so the normal V2 build can run without installing Blender.
+
+Install a compatible Codex CLI for the user who will run the worker. The test host had Codex CLI 0.180.0. Generating a video requires a signed-in account with available quota, web search for research, and image input for visual review.
+
+### 2. Install and build
+
+Run the following as your own user. If you already checked out this branch, start from `cd one-minute-edge/v2`.
+
+```bash
+git clone --depth 1 --single-branch --branch studio-v2-phase1 https://github.com/goyaljai/one-minute-edge.git
+cd one-minute-edge/v2
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.lock
+npm ci
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.chromium" ./node_modules/.bin/playwright install --only-shell chromium
+npm run build
+```
+
+Keep the browser in `v2/.chromium` so the [renderer](v2/motion/render.mjs) can find it. If Playwright reports missing Linux libraries, run `./node_modules/.bin/playwright install-deps chromium` on your machine. This may require administrator privileges.
+
+### 3. Create private settings
+
+Run this once from `v2/`. It creates a private `.env` with two independent random values and refuses to overwrite an existing file.
+
+```bash
+umask 077
+.venv/bin/python - <<'PY'
+from pathlib import Path
+import secrets, shlex
+with Path('.env').open('x') as f:
+    print('STUDIO_V2_DATA=' + shlex.quote(str(Path('runtime').resolve())), file=f)
+    print('STUDIO_V2_PORT=8473', file=f)
+    print('STUDIO_V2_ACCESS=' + secrets.token_urlsafe(36), file=f)
+    print('STUDIO_V2_SECRET=' + secrets.token_urlsafe(36), file=f)
+PY
+```
+
+Open `v2/.env` privately. Use **`STUDIO_V2_ACCESS`** to sign in to the browser. Studio uses `STUDIO_V2_SECRET` internally to sign sessions. Keep both values, your Codex login and the `runtime/` directory private.
+
+You can set an app name and Google Play listing per video or add defaults using [`.env.example`](v2/.env.example). If you move the checkout later, update the absolute `STUDIO_V2_DATA` path.
+
+### 4. Start the web app and one worker
+
+Open two terminals in the same `one-minute-edge/v2` directory, under the same local user.
+
+**Terminal 1 — web app**
+
+```bash
+.venv/bin/python app.py
+```
+
+**Terminal 2 — Codex login and worker**
+
+```bash
+codex login
+codex login status
+.venv/bin/python worker.py
+```
+
+If already signed in, skip `codex login`. The [agent runner](v2/agent.py) defaults to `gpt-6.2-sol`. If your account needs a different compatible model, export `STUDIO_V2_MODEL` with its model ID in the worker terminal **before** starting Python. The worker reads that override from its process environment.
+
+Open [Studio on this machine](http://127.0.0.1:8473/v2/) in Chromium and sign in with your Studio access key. Keep both processes running. The web app accepts briefs and the worker processes one video at a time. For remote access, use HTTPS and your own authenticated deployment. The [operations notes](v2/deploy/README.md) describe a specific hosted installation.
+
+## Make your first video
+
+1. Open **Logo** and upload your default artwork. Under **New video**, confirm your app name and Google Play link. The name appears on the end card and the listing goes into `post.txt`.
+2. Try **“Why did search results go backwards?”** as the topic. In **Brief**, ask Studio to show two search requests returning out of order and how checking the latest request ID prevents stale results.
+3. Choose **English** or **Hinglish · Roman**. Select **Save draft** to check local storage without starting a job. Choose **Create video** for automatic production or **Edit script first** to pick a hook and revise the script. Both production paths use your own Codex allowance.
+4. Open **My videos** to track the job. Once the export is available, play it and choose **Download all five files**. Record your narration against `recording_script.md` and merge it with `video.mp4` in your editor. Captions are already visible in the MP4. You control publication.
+
+## Verify the installation
+
+Run these checks from `v2/` on a fresh installation before submitting a job. The last command checks that a single worker can initialize and exit with an empty queue. Stop any other worker for this installation first.
+
+```bash
+.venv/bin/python -m unittest discover -s tests
+npm test
+.venv/bin/python worker.py --once
+```
+
+The clean-checkout check at [`dfa445438c47`](https://github.com/goyaljai/one-minute-edge/commit/dfa445438c473bd7e7bde96c7c53e1c9d7c263e0) passed the Remotion build, 122 Python tests and 38 JavaScript tests. A full video using a second Codex account was outside that check. To verify your account, generate one video and confirm playback and download.
+
+The separate [browser smoke test](v2/tests/browser.mjs) at that revision selects both images on the Logo page. In a temporary checkout, targeting the image named **Current logo** let the test complete at both 390 px and 1366 px.
+
+---
+
+<details>
+<summary>Earlier Studio version · legacy setup and renderer documentation</summary>
+
+## One-Minute Edge (legacy)
 
 **Turn a technical question into a short explainer ready for your voice-over.** Give Studio a topic and watch the agents build a silent vertical MP4 with captions. A script critic checks the claim and the visual renderer stages the demonstration.
 
@@ -83,3 +182,5 @@ On a finished Reel, **Match the opening to this topic** applies the current port
 - The reviewer uses sampled frames and audio excerpts. Review the full video before publishing.
 
 The repository contains the studio source and selected demonstration images. Model weights, voice recordings, private runs and credentials stay local. Check the upstream model and voice terms for your intended use.
+
+</details>
