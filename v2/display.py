@@ -46,10 +46,16 @@ def check_edit(scene_id, fields, field, proposed):
         reasons.append(f"{field} is hidden or locked. Use visible patchFields {list(fields)} or a null patch")
     if field in LIMITS and len(proposed)>LIMITS[field]:
         reasons.append(f"{field} has {len(proposed)} characters, maximum {LIMITS[field]}. Rewrite it in full")
-    if not proposed.strip() or any(ord(c)<32 for c in proposed):
+    if not proposed.strip() or any(ord(c)<32 or ord(c)==127 for c in proposed):
         reasons.append("Use printable single-line text")
     if reasons:
         raise ValueError(f"{scene_id}: " + ". ".join(reasons))
+
+
+def check_visible(scene,placements):
+    fields=exposed(scene,placements)
+    for field in fields:
+        check_edit(scene['id'],fields,field,value(scene,field))
 
 
 def validate_edits(before, after, placements):

@@ -1,6 +1,6 @@
 """Non-negotiable scene constraints independent of editorial scores."""
 from calculations import check_numeric
-from display import copy_safety, exposed, check_edit, value
+from display import copy_safety, check_visible
 from contracts import CTA_FRAMES
 
 
@@ -20,9 +20,7 @@ def inspect_plan(movie, placements):
                 issues.append(f"{s['id']}: consecutive layout {last}")
             last=s["layout"]
             if placements.get("requirements"):
-                visible=exposed(s,placements)
-                for name in visible:
-                    check_edit(s["id"],visible,name,value(s,name))
+                check_visible(s,placements)
         except ValueError as exc:
             issues.append(f"{s['id']}: {exc}")
     return issues

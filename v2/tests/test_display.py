@@ -8,12 +8,21 @@ from json import dumps
 from tempfile import TemporaryDirectory
 from contracts import validate
 from critic import assess, DIMENSIONS, display_bindings
-from display import LIMITS, check_edit, validate_edits, copy_safety
+from display import LIMITS, check_edit, validate_edits, copy_safety,check_visible
 from storyboard import NOTE
 from agent import ask
 
 
 class Display(unittest.TestCase):
+    def test_printable_copy_rejects_trailing_controls_without_changing_text(self):
+        for bad in ('Will this work?\n','Will\tthis work?','Will this work?\r','Will this work?\x7f'):
+            scene=dict(id='closing',layout='end',preview=None,title=bad,
+                       diagram={},copy=dict(detail='',result=''))
+            with self.subTest(bad=repr(bad)),self.assertRaisesRegex(ValueError,'printable single-line'):
+                check_visible(scene,{})
+            self.assertEqual(scene['title'],bad)
+        scene['title']='Will this work?'
+        check_visible(scene,{})
     def setUp(self):
         self.scene=dict(id="edge",layout="detail",preview=None,title="Follow the signal",line="Find the source.",
                         copy=dict(detail="Before",result="After",label="Example"),diagram=dict(

@@ -18,6 +18,46 @@ from writer import partition,draft
 
 
 class Recovery(Workspace,unittest.TestCase):
+    def test_director_rejects_control_characters_before_accepting_the_plan(self):
+        from storyboard import direct_lesson
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/'fixtures/topics.json')[3])
+        prepare_script(job,self.settings,invoke)
+        invalid=deepcopy(answers['director'])
+        invalid['instructions'][-1]['title']='Want to learn more?\n'
+        def attempt(config,role,prompt,schema,check):
+            with self.assertRaisesRegex(ValueError,'printable single-line'):
+                check(invalid)
+            return check(answers['director'])
+        _,movie=direct_lesson(read(job/'brief.json'),read(job/'writing.json'),0,self.settings,attempt)
+        self.assertNotIn('\n',movie['scenes'][-1]['title'])
+
+    def test_release_retry_archives_invalid_plan_but_preserves_script_and_assets(self):
+        from worker import retry_failed
+        from storyboard import direct_lesson
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/'fixtures/topics.json')[3])
+        answers['script reviewer']=dict(decision='use',hook=0,topicMatch=True,reason='Clear',changes=[])
+        prepare_script(job,self.settings,invoke)
+        review_script(job,self.settings,invoke)
+        direction,movie=direct_lesson(read(job/'brief.json'),read(job/'writing.json'),0,self.settings,invoke)
+        movie['scenes'][-1]['title']='Learn more?\n'
+        write(job/'scenes.json',movie)
+        write(job/'direction.json',direction)
+        write(job/'placements.json',dict(requirements={'sentinel':{}}))
+        write(job/'stills-approval.json',dict(digest='old-checkpoint'))
+        (job/'assets').mkdir()
+        approval=read(job/'approval.json')
+        status(job,'failed','Unprintable closing heading')
+        retry_failed(job,self.settings)
+        self.assertEqual(read(job/'state.json')['stage'],'queued')
+        self.assertEqual(read(job/'approval.json'),approval)
+        self.assertTrue((job/'assets').is_dir())
+        self.assertFalse((job/'scenes.json').exists())
+        archives=list((job/'release-retries').glob('*/scenes.json'))
+        self.assertEqual(len(archives),1)
+        self.assertEqual(read(archives[0]),movie)
+
     def test_release_retry_keeps_script_approval_and_prior_recovery_budget(self):
         from worker import retry_failed
         job=self.automatic()

@@ -282,14 +282,21 @@ def retry_failed(job,config):
     """Explicit operator retry on a tested release, with the previous failure retained."""
     from hashlib import sha256
     files=('worker.py','calculations.py','topic-scope.txt','lesson-direction.txt',
-           'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs')
+           'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs',
+           'storyboard.py','quality.py','display.py')
     release=sha256(b''.join((ROOT/p).read_bytes() for p in files)).hexdigest()
     with lock(job/'execution.lock',wait=False),lock(job/'state.lock'):
         state=read(job/'state.json')
         if (state['stage'] not in {'failed','rewrite'} or
                 not read(job/'request.json').get('automatic') or
-                any((job/p).exists() for p in ('video.mp4','video.partial.mp4','stills-approval.json'))):
+                any((job/p).exists() for p in ('video.mp4','video.partial.mp4'))):
             raise ValueError('Only failed, unexported automatic jobs can retry')
+        invalid=[]
+        if (job/'scenes.json').is_file():
+            from quality import inspect_plan
+            invalid=inspect_plan(read(job/'scenes.json'),read(job/'placements.json') if (job/'placements.json').is_file() else {})
+        if (job/'stills-approval.json').exists() and not invalid:
+            raise ValueError('Verified render previews must use the export recovery path')
         history=job/'release-retries'
         history.mkdir(exist_ok=True,mode=0o700)
         record=history/(release+'.json')
@@ -302,7 +309,17 @@ def retry_failed(job,config):
             target='script_check'
         else:
             raise ValueError('No validated script checkpoint to resume')
-        write(record,dict(previous=state,resume=target,release=release))
+        write(record,dict(previous=state,resume=target,release=release,planErrors=invalid))
+        if invalid:
+            # Keep the rejected plan as evidence. Regenerate through the director,
+            # preserving the approved speech and reusable artwork.
+            from repair_history import FILES
+            archive=history/release
+            archive.mkdir(mode=0o700)
+            for name in (*FILES,'preflight','visual-review','visual-verdict.json'):
+                path=job/name
+                if path.exists():
+                    path.rename(archive/name)
         status(job,target,'Retrying saved work after a tested release fix')
 
 

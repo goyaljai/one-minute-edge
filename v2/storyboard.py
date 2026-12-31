@@ -2,7 +2,7 @@
 from contracts import CATALOG, SHOT, obj, array, text, one
 from timeline import schedule, caption_groups, compile_movie
 from config import ROOT
-from display import LIMITS,copy_safety
+from display import LIMITS,copy_safety,check_visible
 import json
 import re
 
@@ -279,6 +279,7 @@ def compile_notes(brief,writing,selection,config,result):
         placements=assigned(placements,plan,result["intent"])
     for i,s in enumerate(plan["scenes"]):
         copy_safety(s,i,placements)
+        check_visible(s,placements)
     return dict(direction,resources=resources,placements=placements),plan
 
 
