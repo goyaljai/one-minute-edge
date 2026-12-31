@@ -38,7 +38,6 @@ def running(folder):
 def collections(config,rows):
     from promotion import promoted_edition
     videos=[]
-    archive=[]
     tests=test_ids(config)
     for row in rows:
         folder=config.data/"jobs"/row["id"]
@@ -75,14 +74,13 @@ def collections(config,rows):
         if stage in ACTIVE and not row["live"]:
             row["label"]="Queued" if stage=="research_queued" else "Waiting to resume"
         if replaced:
-            row["label"]="Play earlier export" if row["playable"] else "Earlier brief"
-            archive.append(row)
+            continue
         elif row["id"] not in tests and not (folder/"request.json").is_file():
-            archive.append(row)
+            continue
         else:
             videos.append(row)
     featured=sorted(videos,key=lambda r:(not r["live"],r["bucket"]=="working" and not r["live"],-r["updated"]))[:4]
-    return dict(videos=videos,archive=archive,recent=featured,playable=sum(v["playable"] for v in videos),
+    return dict(videos=videos,recent=featured,playable=sum(v["playable"] for v in videos),
                 working=sum(v["bucket"]=="working" for v in videos))
 
 def activity(config,job,state):

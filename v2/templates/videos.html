@@ -10,7 +10,4 @@
 </div>
 <section class="video-grid" id="all-films">{% for job in shelf.videos %}{{ entry(job) }}{% endfor %}</section>
 <p id="no-match" {{ 'hidden' if shelf.videos }}>No matching videos.</p>
-{% if shelf.archive %}<details><summary>Archive · {{ shelf.archive|length }} earlier videos</summary>
-  <section class="video-grid">{% for job in shelf.archive %}{{ entry(job) }}{% endfor %}</section>
-</details>{% endif %}
 <script src="{{ url_for('studio.static',filename='videos.js') }}" defer></script>

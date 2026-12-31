@@ -10,6 +10,7 @@ from posters import preview
 class PhonePreviews(Workspace,unittest.TestCase):
     def test_small_authenticated_preview_and_cache_invalidation(self):
         job=create(self.settings)
+        write(job/"request.json",{"title":"Phone preview"})
         write(job/"previews.json",[])
         Image.new("RGB",(1080,1920),"#173D35").save(job/"hook.png")
         cached=preview(job,"hook")

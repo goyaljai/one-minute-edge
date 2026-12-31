@@ -67,7 +67,7 @@ assert client.get('/v2/owner/videos').status_code==401
         status(job,"draft","Earlier version")
         shelf=collections(self.settings,jobs_for_owner(self.settings))
         self.assertFalse(shelf["videos"])
-        self.assertTrue(shelf["archive"][0]["playable"])
+        self.assertFalse(any(row["id"]==job.name for row in shelf["videos"]))
         self.assertEqual(queue_reviewed_drafts(self.settings,set()),0)
         self.assertEqual((job/"video.mp4").read_bytes(),b"tested")
 
