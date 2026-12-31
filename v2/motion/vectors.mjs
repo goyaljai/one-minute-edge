@@ -9,3 +9,12 @@ export function vectorPose(view,progress){
   return {degrees,x:magnitude*Math.sin(a),y:magnitude*Math.cos(a),magnitude,
     left:1+.35*p,right:1-.35*p};
 }
+
+export function appliedForces(pose,span,length){
+  const angle=pose.degrees*Math.PI/180;
+  return [-1,1].map((side,i)=>{
+    const strength=i?pose.right:pose.left;
+    return {x:side*span*Math.cos(angle),y:side*span*Math.sin(angle),
+      dx:length*strength*Math.sin(angle),dy:-length*strength*Math.cos(angle)};
+  });
+}

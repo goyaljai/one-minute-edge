@@ -90,8 +90,15 @@ STORY = obj(kind=one("story"),props=array(ART_BRIEF,2,6),steps=array(TABLEAU,4,9
             illustrative={"const":True,"type":"boolean"})
 DIAGRAM = {"anyOf":[MEASUREMENT,TRACE,CLASSIFIER,CLASSIFIER_SINGLE,DECODER,STORY]}
 ILLUSTRATION = obj(subject=text(), style=text(), tags=array(text(40),2,12))
+CODE = obj(language=one("pseudocode"), lines=array(text(32),2,3),
+           resultLabel=text(22), result=array(text(32),1,2), cue=text(96),
+           claimIds=array(text(32)), illustrative={"const":True,"type":"boolean"})
+CODE_OPTION = {"anyOf":[CODE,{"type":"null"}]}
+
 def movable(fields):
-    return {"anyOf":[obj(**fields),obj(**fields,move=MOVE)]}
+    # Old saved configurations remain valid; new optional panels are data only.
+    return {"anyOf":[obj(**fields),obj(**fields,move=MOVE),
+                     obj(**fields,code=CODE),obj(**fields,move=MOVE,code=CODE)]}
 
 
 SHOTS = array(movable(dict(id=text(32), **SHOT, events=array(obj(

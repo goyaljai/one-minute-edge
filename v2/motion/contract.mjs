@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {at} from './design.mjs';
 import catalog from './catalog.json' with {type:'json'};
+import {codeSpec} from './code.mjs';
 import {assertMotion,presets} from './moves.mjs';
 
 const frames = z.number().int().nonnegative().max(2250);
@@ -52,6 +53,7 @@ export const diagram=z.union([
       d.continuations.every(row=>row.every(x=>x.trim())&&new Set(row.map(x=>x.trim())).size===2))
 ]);
 export const scene = z.object({
+  code:codeSpec.optional(),
   move:z.object({preset:z.enum(Object.keys(presets)),target:z.enum(['gesture','thread','source','destination','reading','subject','evidence']),
     reason:z.string().min(1).max(220),cue:z.string().min(1).max(96),label:z.string().max(22),
     start:frames,duration:frames,returnFrames:frames,zoom:z.number().min(1).max(1.8)}).strict().optional(),

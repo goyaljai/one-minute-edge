@@ -121,6 +121,7 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
                       camera=s["camera"],transition=s["transition"],set=s["set"],
                       gesture=actor["action"],expression=actor["emotion"],position=actor["position"],
                       move={k:move.get(k,"") for k in ("preset","target","reason","cue","label")})
+            base["code"]=s.get("code")
             if family=="story":base["performer"]=actor["id"]
             edited=response.get(s["id"])
             if edited is not None and edited["id"]!=s["id"]:
@@ -138,6 +139,10 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
         if family=="story":
             result["demonstrations"]=response["demonstrations"]
         proposal,movie=compile_notes(read(job/"brief.json"),writing,read(job/"approval.json")["hook"],config,result)
+        required=(job/"request.json").is_file() and "[code-result-required]" in read(job/"request.json").get("prompt","")
+        if required:
+            if not any(s.get("code") for s in movie["scenes"]):
+                raise ValueError("Preserve at least one valid code/result panel required by the owner")
         current=read(job/"scenes.json")
         if movie["frames"]!=current["frames"] or any(a["line"]!=b["line"] or a["start"]!=b["start"] for a,b in zip(movie["scenes"],current["scenes"],strict=True)):
             raise ValueError("The repair changed approved speech or timing")

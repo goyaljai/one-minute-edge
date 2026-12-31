@@ -17,6 +17,28 @@ from worker import work
 
 
 class Flow(Workspace,unittest.TestCase):
+    def test_force_views_require_one_subject_while_comparisons_keep_two(self):
+        from storyboard import compile_notes
+        topic=read(ROOT/"fixtures/topics.json")[3]
+        job=submit(self.settings,dict(title=topic["title"],intent="create",nonce="6"*32))
+        answers,invoke=mocked_chain(topic)
+        prepare_script(job,self.settings,invoke)
+        brief,writing=read(job/"brief.json"),read(job/"writing.json")
+        visual=answers["director"]
+        for beat,note in zip(writing["beats"],visual["instructions"]):note["move"]["cue"]=beat["groups"][0]
+        visual["demonstrations"]=[dict(step,view="auto") for step in writing["diagram"]["steps"]]
+        for view in ("balance","pivot","resolve","project","compensate"):
+            step=visual["demonstrations"][0]
+            step.update(view=view,target=writing["diagram"]["steps"][0]["target"])
+            with self.assertRaisesRegex(ValueError,"one physical subject"):
+                compile_notes(brief,writing,0,self.settings,visual)
+            step["target"]=step["source"]
+            direction,_=compile_notes(brief,writing,0,self.settings,visual)
+            self.assertEqual(direction["placements"]["views"][writing["beats"][1]["id"]],view)
+        visual["demonstrations"][0].update(view="auto",target=writing["diagram"]["steps"][0]["target"])
+        direction,_=compile_notes(brief,writing,0,self.settings,visual)
+        self.assertNotIn("views",direction["placements"])
+
     def test_visual_correction_goes_to_director_without_rewriting_speech(self):
         from director import direct
         topic=read(ROOT/"fixtures/topics.json")[0]

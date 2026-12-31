@@ -5,7 +5,7 @@ from config import ROOT
 import json
 import re
 
-from contracts import ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS, TABLEAU, validate
+from contracts import CODE_OPTION, ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS, TABLEAU, validate
 
 VIEW=one("auto","detail","compare","balance","pivot","resolve","project","compensate")
 
@@ -16,7 +16,7 @@ NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(32),result=text(22),detai
            expression=one("calm","smug","shocked","angry","sad"),position=POSITION)
 def note_schema(family, commissions=False, chart=None):
     layouts=eligible(family)
-    fields={**NOTE["properties"],"layout":one(*layouts),"move":MOVE_BRIEF}
+    fields={**NOTE["properties"],"layout":one(*layouts),"move":MOVE_BRIEF,"code":CODE_OPTION}
     if family=="story":
         fields["performer"]=one("bit","engineer","student","none")
     props=dict(instructions=array(obj(**fields),4,15),
@@ -178,6 +178,13 @@ def compile_notes(brief,writing,selection,config,result):
                                     label="Illustrative trace" if item["family"]=="trace" else "Example"),
                           transition="cut" if not shots else note["transition"],
                           characters=actors,camera=note["camera"],set=note["set"]))
+        if note.get("code") is not None:
+            from code_panel import prepare_code
+            panel=prepare_code(note["code"],beat,writing["claims"],groups,frames)
+            if panel and shots and len(shots)>1 and layout!="end":
+                shots[-1]["code"]=panel
+                # A code panel has fixed readable framing; never zoom or stamp it.
+                note={**note,"move":dict(preset="build",target="subject",reason="Read code then inspect its illustrative result",cue=beat["line"].split()[0],label="")}
         if "move" in note:
             previous=shots[-2] if len(shots)>1 else None
             shots[-1]["move"]=resolve_move(note["move"],beat,frames,groups,layout,previous)
@@ -193,6 +200,8 @@ def compile_notes(brief,writing,selection,config,result):
         for shot,step,(beat,_) in zip(shots[1:-1],result["demonstrations"],windows[1:-1],strict=True):
             confirmed.update(numbers(beat["line"]))
             view=validate(VIEW,step["view"])
+            if view in {"balance","pivot","resolve","project","compensate"} and step["source"]!=step["target"]:
+                raise ValueError(f"{view} on {shot['id']} needs one physical subject: use its same prop slot for source and target. The view draws the force arrows; do not pass separate arrow props as the subject.")
             if view=="compare":
                 left,right=shot["copy"]["detail"],shot["copy"]["result"]
                 if left.strip().casefold()==right.strip().casefold():
@@ -228,6 +237,8 @@ def compile_notes(brief,writing,selection,config,result):
             raise ValueError(f"Select a middle beat for {key}")
         if key=="performance" and not any(c["id"]=="bit" for c in scene["characters"]):
             raise ValueError("Choose the performance scene where Bit is the presenter")
+        if key=="diagram" and scene.get("code"):
+            raise ValueError("Commission the schematic on a different beat from the code/result panel")
         if key=="diagram" and CATALOG[scene["layout"]]["family"]!="story":
             raise ValueError("A new diagram belongs on a general story beat")
         slot="scene-"+kind
@@ -243,8 +254,18 @@ def direct_lesson(brief,writing,selection,config,invoke,notes="",commissions=Fal
     prompt=(ROOT/"lesson-direction.txt").read_text()
     if commissions:
         prompt+="\n"+(ROOT/"commission.txt").read_text()
-    lines=[dict(id=beat["id"],line=beat["line"],frames=frames) for beat,frames in schedule(writing,selection,config.wps)]
+    lines=[dict(id=beat["id"],line=beat["line"],frames=frames,
+                allowedOutcomeNumbers=re.findall(r"(?<!\w)\d+(?:[.,]\d+)*%?",beat["line"]))
+           for beat,frames in schedule(writing,selection,config.wps)]
     request=dict(language=writing["language"],format=writing["format"],topic=brief["title"],
                  lines=lines,diagram=writing["diagram"],layouts=eligible(family),moves=PRESETS,preferences=notes)
+    required="[code-result-required]" in notes
+    if required:
+        prompt+="\nAt least one middle beat MUST contain a short code/result panel. Use nullable code on every instruction. Preserve approved speech; choose a line that already explains the result."
+    def check(result):
+        compiled=compile_notes(brief,writing,selection,config,result)
+        if required and not any(s.get("code") for s in compiled[1]["scenes"]):
+            raise ValueError("Include at least one valid, sourced, mobile-readable pseudocode/result panel in a middle beat")
+        return compiled
     return invoke(config,"director",prompt+"\n"+json.dumps(request,ensure_ascii=False),
-                  note_schema(family,commissions,writing["diagram"]),check=lambda result:compile_notes(brief,writing,selection,config,result))
+                  note_schema(family,commissions,writing["diagram"]),check=check)

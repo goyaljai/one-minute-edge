@@ -9,6 +9,8 @@ export const art = {
   radius: {small: 14, panel: 45, phone: 68, pill: 99},
   spacing: {edge: 72, gap: 24, x: 42, safeTop: 200, top: 218, bottom: 1600, caption: 1490},
   motion: {reveal: 11, transfer: 23, emphasis: 7, transition: 14},
+  depth: {edge:'#253039',shadow:'#080c10',key:'#fff0d0',floorLight:'#4b5355',
+    floorDark:'#202d34',floorEdge:'#111c23',rim:'#677074'},
 };
 export const {palette: c, type, radius, spacing, motion} = art;
 export const clamp = n => Math.max(0, Math.min(1, n));

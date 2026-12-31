@@ -53,7 +53,7 @@ for(const slot of slots){
   const layers=vector.match(/<g id="[^"]+">[\s\S]*?<\/g>/g)??[];
   if(layers.length!==animation.length||/<(script|image|foreignObject)|\bon\w+\s*=|href=|url\s*\(/i.test(vector))
     throw Error('Unexpected artwork structure');
-  assets[slot]={parts:animation.map((part,i)=>{
+  assets[slot]={kind:asset.kind,parts:animation.map((part,i)=>{
     if(!layers[i].startsWith('<g id="'+part.name+'">'))throw Error('Invalid named part');
     const data='<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1344" viewBox="0 0 410 336">'+layers[i]+'</svg>';
     return {...part,image:'data:image/svg+xml;base64,'+Buffer.from(data).toString('base64')};

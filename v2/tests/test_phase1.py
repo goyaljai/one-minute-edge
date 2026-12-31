@@ -106,7 +106,7 @@ class Isolated(Workspace, unittest.TestCase):
         job=create(self.settings)
         brief,script=pilot()
         shots=read(ROOT/"fixtures/sample-direction.json")["shots"]
-        instructions=[dict(id=s["id"],layout=s["layout"],camera=s["camera"],transition=s["transition"],
+        instructions=[dict(code=None,id=s["id"],layout=s["layout"],camera=s["camera"],transition=s["transition"],
             set=s["set"],title=s["title"] if 0<len(s["title"])<=24 else "Trace detail",result="Result",detail="Detail",
             gesture="point",expression="calm",position="left") for s in shots]
         for note,beat in zip(instructions,script["beats"],strict=True):

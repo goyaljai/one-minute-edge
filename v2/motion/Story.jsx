@@ -2,8 +2,10 @@ import React,{createContext,useContext} from 'react';
 import {objectLens,stageBounds,comparisonShot,comparisonTile,quotedPair} from './moves.mjs';
 import {Img} from 'remotion';
 import {layerOpacity} from './kinetics.mjs';
-import {vectorPose,vectors} from './vectors.mjs';
+import {appliedForces,vectorPose,vectors} from './vectors.mjs';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
+import {objectPlane,propMaterial,subjectGeometry} from './depth.mjs';
+import {DepthSurface,GroundShadow} from './DepthSurface';
 
 export const StudioAssets=createContext({});
 
@@ -38,18 +40,19 @@ export function EventSymbol({row,phase,target=false}){
 }
 
 // The asset registry chooses the object. Only the timing functions live here.
-export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false,row,target=false}){
+export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false,row,target=false,flat=false}){
   const asset=useContext(StudioAssets)[slot];
   const h=width*336/410;
   const first=ease((frame+1)/16);
   const p=phase??smooth(frame/42);
   const scale=width/410;
   const scaleIn=hero?.9+.1*first:1;
-  const transform='perspective(1600px) rotateY('+(angle+(1-first)*9)+'deg) scale('+scaleIn+')';
+  const material=propMaterial(width,asset?.kind,{hero,shadow});
+  const plane=objectPlane(asset?.kind,hero,flat);
+  const transform='perspective(1600px) rotateX('+plane.x+'deg) rotateY('+(plane.y+angle+(1-first)*9)+'deg) scale('+scaleIn+')';
   return <div data-box={hero?'hero-art':undefined} style={{...box(x,y,width,h),transform,opacity:muted?.55:1,overflow:hero?'hidden':'visible'}}>
-    {shadow&&<div style={{...box('5%','77%','90%','19%'),borderRadius:'50%',
-      background:'radial-gradient(ellipse,#0f0906c9,transparent 68%)'}}/>}
-    <div style={{...box(0,0,width,h),overflow:'hidden',filter:shadow?'drop-shadow(8px 18px 16px #100a083d)':'none'}}>
+    {shadow&&<GroundShadow x={width*.08} y={h*.84} width={width*.84} phase={p}/>}
+    <div style={{...box(0,0,width,h),overflow:'hidden',filter:material.filter}}>
       {asset?.parts?.map(part=><Img key={part.name} src={part.image}
         style={{...box(part.dx*p*scale,part.dy*p*scale,width,h),opacity:layerOpacity(part,p)}}/>)}
       {!asset?.parts&&<EventSymbol row={row} phase={p} target={target}/>}
@@ -109,8 +112,7 @@ function SingleSubject({scene,frame,row,height,view}){
   const result=step(scene,'result',frame,12);
   const physical=vectors.has(view);
   const pose=physical?vectorPose(view,t):null;
-  const cy=height===611?304:410;
-  const size=height===611?333:391;
+  const {cy,size,labelWidth,labelLeft,labelRight}=subjectGeometry(height);
   const length=height===611?177:238;
   const pivot=view==='pivot';
   const lens=objectLens(scene,frame);
@@ -118,19 +120,20 @@ function SingleSubject({scene,frame,row,height,view}){
   const color=c.mint;
   const labels=[row.sourceLabel,row.targetLabel];
   return <>
+    <GroundShadow x={470-size*.53} y={cy+size*.4} width={size*1.06} phase={result}/>
     <div style={{...box(470-size/2,cy-size*.41,size,size*.82),
         transform:'rotate('+(pose?.degrees??0)+'deg) scale('+(1+.06*(lens?.phase??0))+')'}}>
-      <StageProp slot={row.source} row={row} x={0} y={0} width={size} frame={frame} phase={t} shadow={false}/>
+      <StageProp slot={row.source} row={row} x={0} y={0} width={size} frame={frame} phase={physical?0:t} shadow={false} flat={physical}/>
     </div>
     {physical?<svg viewBox={'0 0 940 '+height} style={box(0,0,940,height)}>
       <g transform={'translate(470 '+cy+')'}>
-        {pivot?[-1,1].map((side,i)=><Vector key={i} x={side*size*.28} y={side*size*.09*t}
-          dy={-length*.7*(i?pose.right:pose.left)} ink={i?color:ink}/>):<>
+        {pivot?appliedForces(pose,size*.28,length*.7).map((force,i)=><Vector key={i} {...force} ink={i?color:ink}/>):<>
           {view!=='resolve'&&<Vector dy={length} ink={color}/>}
           <Vector dx={pose.x*length} dy={-pose.y*length} ink={ink}/>
           {pose.x>.01&&<g opacity={.55+.45*result}>
             <path d={'M0 '+(-pose.y*length)+'H'+pose.x*length+'V0'} stroke={c.ivory} fill="none" strokeWidth="4" strokeDasharray="8 7"/>
-            {view==='resolve'?<Vector dx={pose.x*length} ink={color}/>:<Vector dy={-pose.y*length} ink={c.ivory}/>}
+            <Vector dy={-pose.y*length} ink={c.ivory}/>
+            {view==='resolve'&&<Vector dx={pose.x*length} ink={color}/>}
           </g>}
           <circle r="10" fill={c.ivory} stroke={c.ink} strokeWidth="4"/>
         </>}
@@ -138,7 +141,7 @@ function SingleSubject({scene,frame,row,height,view}){
     </svg>:<div style={{...box(290+165*t,cy-105,190,190),border:'6px solid '+ink,
        borderRadius:100,opacity:step(scene,'act',frame)}}/>}
     {labels.map((label,i)=><div data-check="prop-label" key={i} style={{
-      ...box(i?681:15,cy-49,244,116),display:'grid',alignItems:'center',textAlign:'center',textWrap:'balance',
+      ...box(i?labelRight:labelLeft,cy-49,labelWidth,116),display:'grid',alignItems:'center',textAlign:'center',textWrap:'balance',
       overflowWrap:'anywhere',opacity:i?.32+.68*t:1,...text(Math.min(42,Math.max(25,356/label.length)),i?color:ink)}}>{label}</div>)}
   </>;
 }
@@ -146,6 +149,7 @@ function SingleSubject({scene,frame,row,height,view}){
 function Comparison({row,scene,frame,view,lens,action,result}){
   const assets=useContext(StudioAssets);
   const actor=!!scene.characters.length;
+  const objects=[row.source,row.target].every(slot=>assets[slot]?.kind==='prop');
   const paired=view==='compare';
   const quotes=!paired&&(!assets[row.source]?.parts||!assets[row.target]?.parts)&&quotedPair(scene.line);
   return [row.source,row.target].map((slot,i)=>{
@@ -170,9 +174,9 @@ function Comparison({row,scene,frame,view,lens,action,result}){
       </div>;
     }
     return <React.Fragment key={i}>
-      <div style={{...box(p.mid-210,top,420,base-top),borderRadius:32,opacity:arrive,
+      {!objects&&<div style={{...box(p.mid-210,top,420,base-top),borderRadius:32,opacity:arrive,
         background:i?'linear-gradient(135deg,#604e3b,#392e27)':'linear-gradient(135deg,#414b52,#27333b)',
-        boxShadow:'inset 0 2px #ffefce32,0 9px #101b21,0 14px 18px #1012185e'}}/>
+        boxShadow:'inset 0 2px #ffefce32,0 9px #101b21,0 14px 18px #1012185e'}}/>}
       <div style={{opacity:arrive}}>
         <StageProp slot={slot} row={row} target={!!i} x={p.x} y={p.y} width={p.width} frame={frame}
           phase={i?result:0} angle={(i?-5:5)*(1-arrive)}/>
@@ -202,12 +206,11 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
   const lens=objectLens(scene,frame);
   const fade=lens&&lens.target!==-1?1-smooth(lens.phase*4):1;
   return <>
-    <div data-box="stage" style={{...box(70,440,940,h),borderRadius:46,
-      background:'radial-gradient(ellipse at 22% 10%,#58483390,transparent 82%),linear-gradient(165deg,#2d353a,#182128)',
-      boxShadow:'inset 0 3px #988d777a,0 12px #100d0c,0 32px 29px #0b070653'}}>
+    <div data-box="stage" style={{...box(70,440,940,h)}}>
+      <DepthSurface height={h}/>
       <div style={{...box(0,33,940,48),textAlign:'center',...cap(29,c.amber)}}>{row.verb}</div>
       {paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result}}/>:
-        schematic?.parts?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
+        schematic?.parts&&!(vectors.has(view)&&row.source===row.target)?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
         row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view}/>:<>
       {[[row.source,row.sourceLabel],[row.target,row.targetLabel]].map(([id,label],i)=>{
         const pos=stageBounds(layout,!lonely,i,lens);

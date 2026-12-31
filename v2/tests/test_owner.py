@@ -56,7 +56,7 @@ def mocked_chain(topic):
                 tag="fact" if i==2 else "fiction",claimIds=["example"] if i==2 else [],delivery="Pause"))
     instructions=[]
     for i,layout in enumerate(["teaser","bench","probe","solve","lesson","end"]):
-        instructions.append(dict(id="step-"+str(i),layout=layout,title="Check the result" if i<5 else "Ready to check?",
+        instructions.append(dict(code=None,id="step-"+str(i),layout=layout,title="Check the result" if i<5 else "Ready to check?",
             result="Result",detail="Detail",camera="locked",transition="cut",set="office",gesture="point",
             expression="calm",position="right",performer="engineer" if i==1 else "bit",
             move=dict(preset="build",target="subject",reason="Add evidence",cue=lines[i][0],label="")))

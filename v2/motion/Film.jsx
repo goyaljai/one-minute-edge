@@ -1,3 +1,5 @@
+import {CodeResult} from './CodeResult.jsx';
+import {usableCode} from './code.mjs';
 import React, {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {measure,reportPrefix} from './layout.mjs';
 import {AbsoluteFill, Img, Sequence, staticFile, useCurrentFrame, useDelayRender} from 'remotion';
@@ -55,7 +57,7 @@ function Headline({scene,frame}) {
 function Poster({scene,frame,cover}){
   const lift=1-ease(frame/14);
   const settle=scene.move?smooth((frame-(scene.duration-20))/19):0;
-  return <>{scene.layout==='teaser'?<StageProp slot={cover} row={scene.diagram.steps?.[0]} x={134} y={663} width={804} frame={frame} hero/>:
+  return <>{scene.layout==='teaser'?<StageProp slot={cover} row={scene.diagram.steps?.[0]} x={94} y={633} width={892} frame={frame} hero/>:
      <Phone x={282+39*settle} y={631+lift*20-51*settle} width={510-72*settle} frame={frame} hero tilt={-12+2*lift}
       stallAt={at(scene,'stall')}/>}
   </>;
@@ -129,8 +131,9 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
   },[scene,frame]);
   const instrument=(scene.layout==='scope'&&scene.move?.preset==='morph')||
                    (scene.layout==='focus'&&scene.move?.preset==='count_up');
-  const Visual=instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
-  const Prior=previous&&(components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
+  const code=scene.preview!=='hook'&&scene.layout!=='end'&&usableCode(scene);
+  const Visual=code?CodeResult:instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
+  const Prior=previous&&(usableCode(previous)?CodeResult:components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
   const cover=coverSlot(scene.diagram,placements.cover,assets);
   const example=placements.gallery?.[1];
   const shown=scene.layout==='replay'&&scene.diagram.presentation;
@@ -155,7 +158,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
       <Visual scene={scene} frame={frame} name={appName} logo={logo}
         stepIndex={index-1} cover={cover} view={placements.views?.[scene.id]} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
       </Direction>
-      {!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
+      {!code&&!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>
         <div style={{...text(37,c.paper,800),marginTop:12}}>{ticks?'Refresh intervals':scene.copy.detail}</div>
       </Outcome>}
