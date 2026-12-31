@@ -119,6 +119,9 @@ class Isolated(Workspace, unittest.TestCase):
         def structured_response(config,role,prompt,schema,check):
             self.assertEqual(role,"director")
             self.assertIn(script["hooks"][0],prompt)
+            self.assertIn('"claims":',prompt)
+            self.assertIn(script["claims"][0]["id"],prompt)
+            self.assertIn('"codeCues":',prompt)
             return check(validate(schema,proposal))
         with patch("director.ask",structured_response):
             direction,movie=direct(job,brief,script,0,self.settings)

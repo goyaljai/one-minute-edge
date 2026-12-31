@@ -66,7 +66,7 @@
   <a href="{{ url_for('studio.job_page',ident=ident) if ident else url_for('studio.home') }}">Open latest version →</a>
 {% elif page == 'brand' %}
   <p class="label">{{ 'This video' if ident else 'Studio default' }}</p>
-  <h1>App logo</h1>
+  <h1>{{ 'App logo' if ident else 'Brand studio' }}</h1>
   <div class="branding"><div class="logo-card">
     {% if logo %}<img src="{{ url_for('studio.show_logo',ident=ident,v=logo) }}" alt="Current logo">
     {% else %}<span class="pending">Draft · Logo pending</span>{% endif %}
@@ -85,6 +85,25 @@
       {{ form(url_for('studio.brand',ident=ident)) }}
       <input type="hidden" name="version" value="{{ logo or '' }}">
       <button class="plain" name="operation" value="{{ 'reset' if ident else 'remove' }}">{{ 'Restore Studio default' if ident else 'Clear default' }}</button></form>
+    {% endif %}
+    {% if not ident %}
+    <section class="brand-kit" aria-labelledby="brand-kit-title">
+      <p class="label">One folder. Ready to reuse.</p><h2 id="brand-kit-title">Your brand kit</h2>
+      <p>Logo files, a Play Store icon and feature graphic, social profile artwork, and a short usage guide.</p>
+      {% if logo %}<a class="download" href="{{ url_for('studio.brand_kit',v=logo) }}">Download brand kit ZIP</a>
+      <small>The ZIP follows your current default logo. Existing videos keep their own copy.</small>
+      {% else %}<p>Save a default logo to prepare your download.</p>{% endif %}
+      <p class="muted">Actual app screenshots and listing details still need your review.</p>
+    </section>
+    {% if not designed_logo %}
+    <section class="brand-refresh" aria-labelledby="brand-refresh-title">
+      <p class="label">Refreshed identity</p><h2 id="brand-refresh-title">LevelUp with Jai</h2>
+      <img src="{{ url_for('studio.designed_logo') }}" alt="LevelUp with Jai, with the tagline Level up your career with Jai">
+      <p>An original stepped-J mark, editable SVG masters and matching Play Store, Android and social exports.</p>
+      {{ form(url_for('studio.brand')) }}<input type="hidden" name="version" value="{{ logo or '' }}">
+      <button name="operation" value="designed">Use refreshed identity</button></form>
+    </section>
+    {% else %}<p class="brand-selected">✓ Refreshed identity selected · editable source files included</p>{% endif %}
     {% endif %}
     <p><a href="{{ url_for('studio.job_page',ident=ident) if ident else url_for('studio.home') }}">← {{ 'Back to script' if ident else 'Back to Studio' }}</a></p>
   </div></div>
@@ -205,13 +224,13 @@
       <p>{{ assessment.limits }}</p>
     </details>
     {% if state.stage in ['draft','ready'] and not private_preview and not corrected %}
-    <details><summary>Your assessment</summary>
+    <details><summary>Your assessment and publication approval</summary>
       {{ form(url_for('studio.score',ident=state.id)) }}
       <input type="hidden" name="version" value="{{ edit_version }}">
-      <p>Score each category from 1 to 5. Anything below 4 keeps this video in draft.</p>
+      <p>Score each category from 1 to 5. Approving requires at least 4 in every category and passing technical checks. You can download the video before approval. Studio never posts it for you.</p>
       <div class="compose tiles">{% for key in dimensions %}<label>{{ {'mutedClarity':'Clarity on mute','cta':'Honest invitation'}.get(key,key|capitalize) }}
         <select name="{{ key }}" required><option value="">Choose</option>{% for n in range(1,6) %}<option {{ 'selected' if rating and rating.scores[key]==n }}>{{ n }}</option>{% endfor %}</select>
-      </label>{% endfor %}</div><button>Save scores</button></form>
+      </label>{% endfor %}</div><button>Save scores and approve if checks pass</button></form>
     </details>
     {% endif %}
   {% endif %}

@@ -41,9 +41,13 @@ def run_renderer(job, config, mode):
         root=edition_settings(config).data
     env.update(STUDIO_V2_DATA=str(root), TMPDIR=str(config.data / "tmp"),
                XDG_CACHE_HOME=str(config.data / "tmp"), XDG_CONFIG_HOME=str(config.data / "tmp"))
+    if mode in {"preflight","scene"}:
+        from evidence import events
+        frames=[n for shot in read(job/"scenes.json")["scenes"] for n in events(shot)]
+        write(job/"review-frames.json",frames)
     result = subprocess.run(["node", "motion/render.mjs", str(job), mode], env=env,
                             cwd=ROOT, capture_output=True, text=True,
-                            timeout=3600 if mode=="video" else 360)
+                            timeout=3600 if mode in {"video","proof"} else 360)
     if result.returncode:
         (job / f"{mode}-error.txt").write_text(result.stderr[-5000:])
         raise RuntimeError(f"Could not produce {mode}. Check the job's local {mode} log.")
@@ -126,20 +130,24 @@ def finish(job, config, selection, stage):
     verification["decoded"] = audit_movie(job)
     verification["recording"] = recording_material(job,config)
     write(job / "verification.json",verification)
+    from publication import audit
+    gate=audit(job,config)
     status(job,"reviewing","Reviewing the frames decoded from this export")
     review = review_export(job,config)
     preview=read(job/"visual-verdict.json") if (job/"visual-verdict.json").is_file() else None
     unapproved=any(read(p).get("fallback") for p in (job/"assets").glob("*/asset.json"))
     app=job_app(job,config)
-    if needs_attention(review) or (preview and not preview["passed"]):
+    if gate["issues"]:
+        status(job,"draft","Publication blocked · "+gate["issues"][0])
+    elif needs_attention(review) or (preview and not preview["passed"]):
         status(job,"draft","Draft · reviewer flagged issues. Check the findings before sharing.")
     elif unapproved:
         status(job,"draft","Draft · replacement artwork needs review.")
     elif not current_logo(job) or not app["name"] or not app["storeUrl"]:
         status(job,"draft","Draft · upload your app logo or complete the app details.")
     else:
-        status(job,"ready","Complete · silent video and recording guide are ready")
-    if job.parent==config.data/"corrections"/"jobs":
+        status(job,"draft","Download available · waiting for your publication review")
+    if job.parent==config.data/"corrections"/"jobs" and not gate["ownerRequired"]:
         if read(job/"state.json")["stage"]=="draft":
             status(job,"complete","Final · correction finished. Review notes remain visible before publishing.")
         try:
@@ -168,6 +176,9 @@ def accept_preflight(job, config):
     for role in ("hook","diagnosis","result"):
         shutil.copyfile(folder/(role+".png"),job/(role+".png"))
     write(job/"previews.json",previews)
+    if (folder/"evidence.json").exists():
+        from jobs import sample_manifest
+        write(job/"evidence-index.json",sample_manifest(job))
     check_previews(job)
     if read(job/"approval.json").get("previewFirst"):
         gallery=read(folder/"scenes.json")

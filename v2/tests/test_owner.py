@@ -60,7 +60,7 @@ def mocked_chain(topic):
             result="Result",detail="Detail",camera="locked",transition="cut",set="office",gesture="point",
             expression="calm",position="right",performer="engineer" if i==1 else "bit",
             move=dict(preset="build",target="subject",reason="Add evidence",cue=lines[i][0],label="")))
-    direction=dict(instructions=instructions,scenery=dict(subject="Study",style="Wood",tags=["wood","ink"]))
+    direction=dict(lead=None,instructions=instructions,scenery=dict(subject="Study",style="Wood",tags=["wood","ink"]))
     reading=dict(hooks=[dict(subject=topic["title"],question=h) for h in copydata["hooks"]],
                  example=topic["required"][0],takeaway=topic["title"])
     results={"researcher":research,"story editor":plan,"writer":copydata,"director":direction,
@@ -171,7 +171,8 @@ class Owner(Workspace,unittest.TestCase):
         self.assertEqual(self.post(url+"/scenes",dict(version=version(j),scene=1,notes="Closer",
                 intent="regenerate")).status_code,303)
         def direct(c,role,prompt,schema,images,check):
-            return check(dict(title="New emphasis",result="Test",detail="Detail",transition="focus",
+            return check(dict(title="New emphasis",result=movie["scenes"][1]["copy"]["result"],
+                              detail=movie["scenes"][1]["copy"]["detail"],transition="focus",
                               camera="push",gesture="type",expression="smug",position="right"))
         def render(job,c,mode):
             self.assertEqual(mode,"scene")

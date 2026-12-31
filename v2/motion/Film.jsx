@@ -1,3 +1,7 @@
+import {instruments} from './registry';
+import {Wall} from './StudioSurface';
+import {validatePlan} from './demonstration.mjs';
+import {readout} from './display.mjs';
 import {CodeResult} from './CodeResult.jsx';
 import {usableCode} from './code.mjs';
 import React, {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -9,6 +13,7 @@ import '@fontsource/nunito/latin-1000.css';
 import {at,box,c,cap,ease,motion,radius,shadow,smooth,spacing,step,text,type} from './design.mjs';
 import {Phone, Artwork} from './Phone';
 import {Presenter} from './Presenter';
+import {nameLayout} from './brand.mjs';
 import {Lesson} from './Lesson';
 import {StudioAssets, Story, StageProp} from './Story';
 import {Trace, Ruler, Result, Evidence, Outcome} from './Instruments';
@@ -39,7 +44,7 @@ function Workbench({scene,frame,scenery}) {
 
 function Headline({scene,frame}) {
   const lines=scene.captions.map(g=>g.words.join(' '));
-  const size=Math.min(type.poster,Math.floor(1530/Math.max(...lines.map(s=>s.length))));
+  const size=Math.min(type.poster,Math.floor(1710/Math.max(...lines.map(s=>s.length))));
   const lift=1-ease(frame/14);
   return <>
     <div data-box="hook" style={{...box(82,spacing.top,925,'auto'),...text(size,c.ivory,1000),
@@ -80,10 +85,14 @@ function Devices({scene,frame}) {
 }
 
 function EndCard({scene,frame,name,logo}) {
-  const reveal=step(scene,'invite',frame);
+  const reveal=.9+.1*step(scene,'invite',frame);
   const mark=step(scene,'mark',frame,16);
   const brand=step(scene,'brand',frame+1,14);
-  const size=Math.min(77,Math.floor(1260/Math.max(1,name.length)));
+  const {size,lines}=React.useMemo(()=>{
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.font=type.heavy+' 72px '+type.family;
+    return nameLayout(name,s=>ctx.measureText(s).width);
+  },[name]);
   return <div data-box="brand" style={{...box(90,441,900,574),borderRadius:radius.panel,
     background:'linear-gradient(130deg,#fffaf0,#ffeac9)',padding:38,
     boxShadow:'inset 2px 3px #ffffffba,0 9px #b99b73,0 16px #6a4b33,'+shadow,textAlign:'center',
@@ -93,9 +102,11 @@ function EndCard({scene,frame,name,logo}) {
         transform:'scale('+(.86+.14*brand)+')'}}/>:<div style={{...cap(32,'#963816'),
         padding:26,border:'3px dashed #c1885f',borderRadius:24}}>Draft · Logo pending</div>}
     </div>
-    <div data-check="brand-name" style={{...text(size,c.ink,type.heavy),marginTop:20,height:96,
-      display:'grid',alignItems:'center',overflowWrap:'anywhere'}}>{name}</div>
-    <div data-check="brand-action" style={{...text(46,c.paper),marginTop:25,padding:'25px 22px',
+    <div data-check="brand-name" style={{...text(size,c.ink,type.heavy),marginTop:12,height:116,
+      lineHeight:lines.length>1?'58px':'116px',whiteSpace:'nowrap'}}>
+      {lines.map((part,i)=><div key={i}>{part}</div>)}
+    </div>
+    <div data-check="brand-action" style={{...text(46,c.paper),textWrap:'balance',marginTop:13,padding:'25px 22px',
       background:c.ink,borderRadius:24,opacity:reveal,transform:'translateY('+(1-reveal)*18+'px)'}}>{scene.line}</div>
     <div style={{width:370,height:10,borderRadius:8,margin:'26px auto',background:c.orange,
       transform:'scaleX('+mark+')',transformOrigin:'left'}}/>
@@ -106,8 +117,7 @@ function Captions({scene,frame}) {
   const group=scene.captions.find(g=>frame>=g.start&&frame<g.start+g.duration);
   if(!group)return null;
   // The silent rehearsal cue follows the phrase clock. There is no TTS alignment.
-  const active=scene.move?Math.min(group.words.length-1,
-      Math.floor((frame-group.start)*group.words.length/group.duration)):group.highlight;
+  const active=group.highlight;
   const size=Math.min(type.caption,Math.floor(1390/group.words.join(' ').length));
   return <div style={{...box(0,spacing.caption,1080,0),display:'flex',justifyContent:'center',alignItems:'center'}}>
     <div data-box="caption" style={{padding:'15px 21px',background:c.ivory,display:'flex',gap:9,
@@ -121,8 +131,10 @@ function Captions({scene,frame}) {
 const components={hero:Poster,split:Devices,ruler:Ruler,scope:Trace,focus:Trace,
   lanes:Trace,replay:Result,receipts:Evidence,end:EndCard,teaser:Poster};
 
-function Scene({scene,appName,logo,index,placements,previous,retest}) {
+function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
   const frame=useCurrentFrame();
+  scene=readout(scene,placements,!!placements.requirements);
+  previous=previous&&readout(previous,placements,!!placements.requirements);
   const assets=useContext(StudioAssets);
   const assignment=(key,s)=>s&&placements[key]?.scene===s.id?assets[placements[key].slot]:null;
   const container=useRef(null);
@@ -132,8 +144,13 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
   const instrument=(scene.layout==='scope'&&scene.move?.preset==='morph')||
                    (scene.layout==='focus'&&scene.move?.preset==='count_up');
   const code=scene.preview!=='hook'&&scene.layout!=='end'&&usableCode(scene);
-  const Visual=code?CodeResult:instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
-  const Prior=previous&&(usableCode(previous)?CodeResult:components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
+  const rig=placements.instruments?.[scene.id];
+  const oldRig=placements.instruments?.[previous?.id];
+  const family=rig?.kind||Object.values(placements.instruments??{})[0]?.kind;
+  validatePlan(scene,rig);
+  if(rig)scene={...scene,language};
+  const Visual=rig?instruments[rig.kind]:code?CodeResult:instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
+  const Prior=previous&&(oldRig?instruments[oldRig.kind]:usableCode(previous)?CodeResult:components[previous.layout]??(previous.diagram.kind==='story'?Story:Lesson));
   const cover=coverSlot(scene.diagram,placements.cover,assets);
   const example=placements.gallery?.[1];
   const shown=scene.layout==='replay'&&scene.diagram.presentation;
@@ -144,7 +161,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
   const title=scene.move?.preset==='map_dive'&&panelCamera(scene,frame)?.landed&&scene.move.label||scene.title;
   const titleSize=Math.min(type.title,scene.title.length>21?65:scene.title.length>15?76:85);
   return <AbsoluteFill ref={container} style={{fontFamily:type.family,background:c.night,overflow:'hidden',fontVariantNumeric:'tabular-nums'}}>
-    <Workbench scene={scene} frame={frame} scenery={placements.scenery}/>
+    {family?<Wall family={family} frame={frame} scene={scene}/>:<Workbench scene={scene} frame={frame} scenery={placements.scenery}/>}
     {scene.preview==='hook'&&<Headline scene={scene} frame={frame}/>}
     {scene.preview!=='hook'&&<div data-box="title" style={{...box(spacing.edge,spacing.top,936,'auto'),
       ...text(titleSize,c.ivory,1000),textWrap:'balance',maxHeight:196,paddingBottom:18,
@@ -152,13 +169,13 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
       {title}
     </div>}
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
-      <Direction scene={scene} frame={frame} customMorph={instrument}
-        previous={Prior&&<Prior scene={previous} frame={previous.duration-1} name={appName} logo={logo}
+      <Direction scene={scene} frame={frame} customMorph={instrument||!!rig}
+        previous={Prior&&<Prior scene={{...previous,language}} rig={oldRig} requirement={placements.requirements?.[previous?.id]} frame={previous.duration-1} name={appName} logo={logo}
           stepIndex={index-2} cover={cover} view={placements.views?.[previous.id]} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
-      <Visual scene={scene} frame={frame} name={appName} logo={logo}
+      <Visual scene={scene} frame={frame} name={appName} logo={logo} rig={rig} requirement={placements.requirements?.[scene.id]}
         stepIndex={index-1} cover={cover} view={placements.views?.[scene.id]} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
       </Direction>
-      {!code&&!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
+      {!rig&&!code&&!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>
         <div style={{...text(37,c.paper,800),marginTop:12}}>{ticks?'Refresh intervals':scene.copy.detail}</div>
       </Outcome>}
@@ -171,7 +188,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest}) {
   </AbsoluteFill>;
 }
 
-export function Film({scenes,appName,artwork,logo,assets={},placements={}}) {
+export function Film({scenes,appName,artwork,logo,language="english",assets={},placements={}}) {
   const {delayRender,continueRender,cancelRender}=useDelayRender();
   const [ready,setReady]=useState(false);
   const [handle]=useState(()=>delayRender('Loading the local Nunito family'));
@@ -186,7 +203,7 @@ export function Film({scenes,appName,artwork,logo,assets={},placements={}}) {
   const retest=scenes.find(s=>s.layout==='replay')?.start;
   return <Artwork.Provider value={artwork}><StudioAssets.Provider value={assets}><AbsoluteFill style={{background:c.night}}>
     {scenes.map((s,i)=><Sequence key={s.id} from={s.start} durationInFrames={s.duration}>
-      <Scene scene={s} appName={appName} logo={logo} placements={placements} index={i} previous={scenes[i-1]} retest={retest}/>
+      <Scene scene={s} language={language} appName={appName} logo={logo} placements={placements} index={i} previous={scenes[i-1]} retest={retest}/>
     </Sequence>)}
   </AbsoluteFill></StudioAssets.Provider></Artwork.Provider>;
 }

@@ -1,0 +1,20 @@
+{
+  "fields": {
+    "title":       {"maxLength":32,"savedMax":44},
+    "copy.detail": {"maxLength":25,"savedMax":38},
+    "copy.result": {"maxLength":22,"savedMax":38}
+  },
+  "rules": [
+    {"when":{"hook":true},"show":[]},
+    {"when":{"code":true},"show":["title"]},
+    {"when":{"instrument":true},"show":["title"]},
+    {"when":{"story":true,"view":"compare"},"show":["title","copy.detail","copy.result"]},
+    {"when":{"story":true},"show":["title"]},
+    {"when":{"layout":"replay","ticks":true},"show":["title","copy.result"]},
+    {"when":{"layout":["split","lanes","ruler","focus","replay","receipts"]},"show":["title","copy.detail","copy.result"]},
+    {"when":{"layout":"scope","motion":"morph"},"show":["title","copy.detail","copy.result"]},
+    {"when":{"layout":"scope"},"show":["title","copy.result"]},
+    {"when":{"layout":"contexts","actor":true},"show":["title","copy.detail"]},
+    {"when":{},"show":["title"]}
+  ]
+}

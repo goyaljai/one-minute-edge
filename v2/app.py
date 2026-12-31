@@ -1,6 +1,7 @@
 """The private Studio v2 portal. All routes and cookies live under /v2."""
 from contextlib import nullcontext
 from datetime import timedelta
+from hashlib import sha256
 import hmac
 import re
 import secrets
@@ -12,6 +13,7 @@ from flask import (Blueprint, Flask, abort, jsonify, redirect, render_template,
 from itsdangerous import URLSafeTimedSerializer, BadData
 
 from artwork import change_asset
+from brand_kit import build as build_brand_kit, preset_logo
 from branding import MAX_BYTES, current_logo, logo_id, logo_path, normalize_logo, save_logo
 from config import Settings
 from jobs import approve_stills, lock, lookup, read, render_fingerprint
@@ -219,7 +221,8 @@ def create_app(config=None):
         def page(error=None):
             return render_template("studio.html",page="brand",ident=ident,
                                    logo=logo_id(folder),default=logo_id(config.data),
-                                   app_name=job_app(folder,config)["name"] if ident else config.app["name"],error=error), 422 if error else 200
+                                   app_name=job_app(folder,config)["name"] if ident else config.app["name"],error=error,
+                                   designed_logo=not ident and logo_id(folder)==sha256(preset_logo()).hexdigest()), 422 if error else 200
         with lock(folder/("state.lock" if ident else "logo.lock")):
             if ident and read(folder/"state.json")["stage"] not in {"brief","script"}:
                 abort(409,description="Only unapproved scripts can change their logo.")
@@ -236,6 +239,8 @@ def create_app(config=None):
                     content=normalize_logo(file.stream)
                 except ValueError as exc:
                     return page(str(exc))
+            elif action=="designed" and not ident:
+                content=preset_logo()
             elif action=="reset" and ident:
                 content=current_logo(config.data)
             elif action=="remove" and not ident:
@@ -244,6 +249,20 @@ def create_app(config=None):
                 abort(400)
             save_logo(folder,content)
         return redirect(url_for("studio.brand",ident=ident,saved=1),303)
+
+    @web.get("/brand/kit.zip")
+    def brand_kit():
+        with lock(config.data/"logo.lock"):
+            try:
+                path,name=build_brand_kit(config.data,config.app["name"])
+            except (ValueError,FileNotFoundError) as exc:
+                abort(409,description=str(exc))
+        return send_file(path,mimetype="application/zip",as_attachment=True,download_name=name,conditional=True)
+
+    @web.get("/brand/designed.png")
+    def designed_logo():
+        from io import BytesIO
+        return send_file(BytesIO(preset_logo()),mimetype="image/png")
 
     @web.get("/brand/logo.png", defaults={"ident":None})
     @web.get("/jobs/<ident>/brand/logo.png")

@@ -87,6 +87,19 @@ def check_approval(job, config):
     return approval["hook"]
 
 
+def sample_manifest(job):
+    """Seal the exact approved event evidence. Safe to retain when PNGs are pruned."""
+    folder=job/"preflight"
+    allowed={r["frame"]:folder/(r["role"]+".png") for r in read(folder/"previews.json")}
+    result={}
+    for n in read(folder/"evidence.json"):
+        path=allowed.get(n,folder/f"{n}.png")
+        if path.parent!=folder or path.resolve()!=path or not path.is_file():
+            raise ValueError(f"Missing or unsafe sampled frame {n}")
+        result[str(n)]=hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
+
+
 def render_fingerprint(job, config):
     """Bind the one render to the script, stills, scene plan and pinned art."""
     selection = check_approval(job, config)
@@ -96,6 +109,11 @@ def render_fingerprint(job, config):
     files.extend(sorted((job / "assets").glob("*/*")))
     if (job/"placements.json").exists():
         files.append(job/"placements.json")
+    manifest=job/"evidence-index.json"
+    if manifest.exists():
+        if (job/"preflight").is_dir() and sample_manifest(job)!=read(manifest):
+            raise ValueError("Approved event previews changed. Measure and approve the candidate again")
+        files.append(manifest)
     if read(job/"approval.json").get("previewFirst"):
         files.extend(sorted((job/"preflight").glob("*")))
     for path in files:

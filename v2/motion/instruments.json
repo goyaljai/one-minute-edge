@@ -1,0 +1,30 @@
+{
+  "rotating": {
+    "role": "Mechanical platform with four opposing rotary actuators. Use only for a physical system with two pairs that actually bank the assembly. Illustrated motion, never measured RPM.",
+    "periodic":{"assembly":"body"},
+    "parts": {"a1":"rotate","a2":"rotate","b1":"rotate","b2":"rotate"},
+    "modes": {
+      "saturation":{"opening":true,"guide":true,"tags":[],"bank":true,"action":"At the ceiling, one pair must back off for the assembly to bank."},
+      "demand":{"tags":["stick or input","target tilt"],"bank":true,"action":"A control moves left and a desired bank appears, then the body follows."},
+      "common":{"tags":["lower power","full power"],"action":"Both sides rise together to an equal ceiling while remaining level."},
+      "error":{"tags":["actual angle","target angle","rate request"],"bank":true,"action":"Compare an angular position with a dashed target. The remaining arc leads to a requested rate."},
+      "feedback":{"tags":["requested rate","measured rate","control output"],"bank":true,"action":"Compare the requested and actual rate over time. Show their shrinking difference and the direction of one corrective command. Individual actuator levels belong in a separate view."},
+      "distribute":{"tags":["input 1","input 2","input 3","input 4","mixer"],"bank":true,"action":"Four named commands converge at an allocator, then fan out to four driven hubs."},
+      "headroom":{"guide":true,"tags":["reduced side","capped side","limit"],"bank":true,"action":"Cap one side. Reduce the other. Bank toward the reduced side."},
+      "contrast":{"guide":true,"tags":["matched outputs","different outputs"],"bank":true,"action":"Hold the level reference beside the new unequal state."}
+    }
+  },
+  "capacity": {
+    "role": "A constrained resource on a handheld device. Illustrative, dimensionless blocks, never benchmark numbers.",
+    "parts": {},
+    "modes": {
+      "breach":{"opening":true,"tags":[],"parts":{"peak":"scale"},"action":"An initially small stack crosses a hard limit and the overflow lights up."},
+      "resident":{"tags":["stored input","live resource","extra space"],"parts":{"extra":"translate"},"action":"A stored package unfolds into an occupied allocation plus other live consumers."},
+      "pairs":{"tags":["pair member one","pair member two","unit step"],"parts":{"pair":"translate"},"action":"A new pair enters a growing paired history. Earlier rows remain available."},
+      "temporary":{"tags":["persistent portion","temporary portion","peak"],"parts":{"burst":"scale"},"action":"An operation reserves temporary capacity, records a peak, then frees it."},
+      "sample":{"tags":["true peak","late sample"],"parts":{"sample":"translate"},"action":"A high-water event resolves before a point sample. Show both on one trace."},
+      "compact":{"tags":["higher precision","lower precision","same quantity"],"parts":{"compressed":"scale"},"action":"The same count of elements occupies less space at lower precision."},
+      "threshold":{"tags":["available budget","measured peak","comparison conclusion"],"parts":{"load":"translate"},"action":"Illustrative peak crosses a capacity line on one scale. Highlight the shortfall."}
+    }
+  }
+}

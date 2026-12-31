@@ -192,7 +192,10 @@ def rating(job,form,config):
             problems.append("app details or logo missing")
         if any(read(p).get("fallback") for p in (job/"assets").glob("*/asset.json")):
             problems.append("unapproved artwork")
-        if needs_attention(read(job/"review.json")["assessment"]):
+        from publication import controlled, blockers
+        if controlled(job):
+            problems.extend(blockers(job))
+        elif needs_attention(read(job/"review.json")["assessment"]):
             problems.append("critic findings")
         if min(scores.values())<4:
             problems.append("a human score below four")

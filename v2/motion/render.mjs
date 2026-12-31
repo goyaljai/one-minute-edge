@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync,existsSync,realpathSync,readdirSync,mkdirSync,renameSync} from 'node:fs';
 import {resolve,dirname,basename} from 'node:path';
-import {openBrowser,renderStill,renderMedia,selectComposition} from '@remotion/renderer';
+import {openBrowser,renderStill,renderMedia,renderFrames,selectComposition} from '@remotion/renderer';
 import {movie,scene,chooseFrames,encoding} from './contract.mjs';
 import {assertMotion} from './moves.mjs';
 import {withinFrame} from './kinetics.mjs';
@@ -11,7 +11,7 @@ const job=realpathSync(process.argv[2]);
 if(!process.env.STUDIO_V2_DATA||dirname(job)!==resolve(process.env.STUDIO_V2_DATA,'jobs')
     ||!/^[a-f0-9]{32}$/.test(basename(job)))throw Error('Expected a private Studio v2 job');
 const mode=process.argv[3];
-if(!['stills','preflight','scene','video','measure','exercise','exercise-check'].includes(mode))throw Error('Unknown render stage');
+if(!['stills','preflight','scene','video','proof','measure','exercise','exercise-check'].includes(mode))throw Error('Unknown render stage');
 
 const read=path=>JSON.parse(readFileSync(resolve(job,path),'utf8'));
 const study=mode==='exercise'||mode==='exercise-check';
@@ -97,6 +97,16 @@ try {
     }
     record('check.json',[...reports.values()]);
     if([...reports.values()].some(r=>r.issues.length||!r.count))throw Error('Study layout needs review');
+  }else if(mode==='proof'){
+    // Inspect every pose and fade on a phone scale without creating a movie.
+    const dir=resolve(job,'proof');
+    mkdirSync(dir,{recursive:true});
+    await renderFrames({...options,composition,scale:1/3,concurrency:1,outputDir:null,
+      imageFormat:'jpeg',jpegQuality:94,muted:true,onStart:()=>{},
+      onFrameBuffer:(bytes,n)=>{writeFileSync(resolve(dir,n+'.jpg'),bytes);},
+      onFrameUpdate:count=>{if(count%60===0)record('proof/progress.json',{count,total:plan.frames});}});
+    record('proof/layout.json',[...reports.values()].sort((a,b)=>a.frame-b.frame));
+    if(reports.size!==plan.frames)throw Error('Incomplete phone motion proof');
   }else if(mode==='video'||mode==='exercise'){
     if(study&&(!read('check.json').length||read('check.json').some(s=>s.issues.length||!s.count)))throw Error('Study needs preflight');
     let last=-1;
@@ -145,6 +155,13 @@ try {
           }
         }
       }
+    }
+    if(checking && existsSync(resolve(job,'review-frames.json'))){
+      const required=read('review-frames.json');
+      if(!Array.isArray(required)||required.length>plan.scenes.length*9||
+        required.some(f=>!Number.isInteger(f)||f<0||f>=plan.frames))throw Error('Invalid review event index');
+      for(const frame of required)if(!samples.some(p=>p.frame===frame))samples.push({frame,role:String(frame)});
+      record('preflight/evidence.json',required);
     }
     const target=mode==='scene'?plan.scenes[read('scene-request.json').index]:null;
     if(mode==='scene'&&!target)throw Error('Missing target scene');

@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
-import {objectPlane,platform,propMaterial,subjectGeometry} from '../motion/depth.mjs';
+import {objectPlane,platform,propMaterial,subjectGeometry,schematicGeometry} from '../motion/depth.mjs';
 
 test('larger subjects keep their full rotation between labels and below the verb',()=>{
   for(const height of [611,843]){
@@ -35,4 +35,14 @@ test('material depth is deterministic and applies only to transparent object ass
   assert.deepEqual(objectPlane('prop',true,true),{x:0,y:0});
   assert.deepEqual(objectPlane('diagram',true,false),{x:0,y:0});
   assert(objectPlane('prop',true,false).x>0);
+});
+
+test('shared subjects remain visible below explanatory schematics',()=>{
+  for(const height of [611,843]){
+    const g=schematicGeometry(height,true);
+    assert(g.subjectWidth>=240);
+    assert(91+g.drawingHeight<g.subjectY);
+    assert(g.subjectY+g.subjectWidth*336/410<height-103);
+    assert.equal(schematicGeometry(height,false).drawingHeight,height-212);
+  }
 });

@@ -15,6 +15,8 @@ const browser=await chromium.launch({executablePath,headless:true});
 const code='from pairing import ticket;from config import Settings;print(ticket(Settings.load()))';
 const job=process.argv[2];
 assert.match(job,/^[a-f0-9]{32}$/);
+const artifactDir=execFileSync('.venv/bin/python',['-B','-c',
+ 'import sys;from config import Settings;from promotion import promoted_edition;from jobs import lookup;c=Settings.load();print(promoted_edition(c,sys.argv[1]) or lookup(c,sys.argv[1]))',job],{encoding:'utf8'}).trim();
 const secret=()=>execFileSync('.venv/bin/python',['-B','-c',code],{encoding:'utf8'}).trim();
 let value='';
 try{
@@ -81,7 +83,7 @@ try{
    assert(time>0&&time<=75);
    const part=await context.request.get(url+'jobs/'+job+'/video.mp4',{headers:{Range:'bytes=37-1125'}});
    assert.equal(part.status(),206);
-   const film=readFileSync('runtime/jobs/'+job+'/video.mp4');
+   const film=readFileSync(resolve(artifactDir,'video.mp4'));
    assert.equal(part.headers()['content-range'],'bytes 37-1125/'+film.length);
    assert((await part.body()).equals(film.subarray(37,1126)));
    console.log(width,'px, session scope, owner entry, allowance privacy and byte-range playback passed');
@@ -92,7 +94,7 @@ try{
      assert.equal(response.status(),200);
      assert.match(response.headers()['content-disposition'],/attachment/);
      const sum=x=>createHash('sha256').update(x).digest('hex');
-     assert.equal(sum(await response.body()),sum(readFileSync('runtime/jobs/'+job+'/'+name)));
+     assert.equal(sum(await response.body()),sum(readFileSync(resolve(artifactDir,name))));
    }
    await page.getByRole('link',{name:'Artwork'}).click();
    await page.waitForSelector('article img');

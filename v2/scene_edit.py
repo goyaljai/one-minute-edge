@@ -10,7 +10,9 @@ from jobs import read,write,render_fingerprint
 from timeline import compile_movie
 from storyboard import directed_script
 
-EDIT=obj(title=text(28),result=text(22),detail=text(22),
+from display import LIMITS,display_bindings,validate_edits
+
+EDIT=obj(title=text(LIMITS["title"]),result=text(LIMITS["copy.result"]),detail=text(LIMITS["copy.detail"]),
          transition=SHOT["transition"],camera=SHOT["camera"],
          gesture=ACTOR["properties"]["action"],expression=ACTOR["properties"]["emotion"],
          position=ACTOR["properties"]["position"])
@@ -38,7 +40,7 @@ script and timeline unchanged. Honor the owner's visual notes within the current
 Use a fresh visual emphasis, change the title, camera or the presenter's acting when appropriate.
 Never change the spoken opening, the CTA or the example. Never introduce offers or deadlines.
 Keep labels short. Leave a subject still when no extra emphasis is needed.\n"""
-    data=dict(current=old,layout=CATALOG[old["layout"]],notes=request["notes"],language=plan["language"])
+    data=dict(current=old,**display_bindings(old,index,direction.get("placements",{})),layout=CATALOG[old["layout"]],notes=request["notes"],language=plan["language"])
     def check(edit):
         validate(EDIT,edit)
         proposal=deepcopy(direction)
@@ -56,6 +58,7 @@ Keep labels short. Leave a subject still when no extra emphasis is needed.\n"""
         proposed=compile_movie(brief,directed_script(script,proposal),selection,config.wps,config.app["name"])
         if any(new!=prior for i,(new,prior) in enumerate(zip(proposed["scenes"],plan["scenes"],strict=True)) if i!=index):
             raise ValueError("A different shot changed. Revert the scene revision.")
+        validate_edits(plan,proposed,direction.get("placements",{}))
         return proposal,proposed
     revised,movie=invoke(config,"scene director",prompt+json.dumps(data,ensure_ascii=False),
                          EDIT,images=[still],check=check)
@@ -63,6 +66,7 @@ Keep labels short. Leave a subject still when no extra emphasis is needed.\n"""
     with TemporaryDirectory(dir=config.data/"tmp") as temp:
         backup=Path(temp)
         files=["direction.json","scenes.json","previews.json","hook.png","diagnosis.png","result.png","scene-check.json"]
+        files.extend(name for name in ("review-frames.json","evidence-index.json") if (job/name).exists())
         for path in files:
             shutil.copyfile(job/path,backup/path)
         shutil.copytree(job/"preflight",backup/"preflight")

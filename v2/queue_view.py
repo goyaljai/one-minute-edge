@@ -42,6 +42,7 @@ def collections(config,rows):
     tests=test_ids(config)
     for row in rows:
         folder=config.data/"jobs"/row["id"]
+        replaced=(folder/"superseded.json").is_file()
         try:
             promoted=promoted_edition(config,row["id"])
         except (ValueError,OSError,KeyError):
@@ -58,6 +59,8 @@ def collections(config,rows):
             row["label"]=row["message"]
         if row.get("promoted"):
             row["label"]="Play final · review notes" if stage=="complete" else "Play accepted correction"
+        elif stage=="draft" and (folder/"release-gate.json").is_file():
+            row["label"]="Play and review"
         elif stage=="draft":
             correction=config.data/"corrections"/"jobs"/row["id"]
             if (correction/"state.json").is_file() and correction.resolve()==correction:
@@ -71,7 +74,10 @@ def collections(config,rows):
             row["label"]="Rendering "+str(read(folder/"progress.json")["percent"])+"%"
         if stage in ACTIVE and not row["live"]:
             row["label"]="Queued" if stage=="research_queued" else "Waiting to resume"
-        if row["id"] not in tests and not (folder/"request.json").is_file():
+        if replaced:
+            row["label"]="Play earlier export" if row["playable"] else "Earlier brief"
+            archive.append(row)
+        elif row["id"] not in tests and not (folder/"request.json").is_file():
             archive.append(row)
         else:
             videos.append(row)

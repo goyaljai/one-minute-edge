@@ -1,0 +1,11 @@
+{
+  "symmetry": 2,
+  "fps": 30,
+  "minimumStep": 10,
+  "stepRange": 24,
+  "minimumGap": 10,
+  "markerRadius": 134,
+  "channels": 2,
+  "angularTolerance": 0.15,
+  "bankLimit": 25
+}

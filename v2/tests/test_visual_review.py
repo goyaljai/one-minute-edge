@@ -36,6 +36,7 @@ class VisualReview(Workspace,unittest.TestCase):
             folder.mkdir(parents=True,exist_ok=True)
             (folder/"old.png").write_bytes(b"obsolete frames")
         expected=len(b"obsolete frames")*3+sum(p.stat().st_size for p in (self.job/"preflight").rglob("*") if p.is_file())
+        expected+=sum(p.stat().st_size for d in (self.job/"visual-review").glob("evidence-*") for p in d.rglob("*") if p.is_file())
         self.assertEqual(prune_job(self.job),expected)
         self.assertEqual(prune_job(self.job,apply=True),expected)
         self.assertTrue((self.job/"video.mp4").is_file())
@@ -81,6 +82,8 @@ class VisualReview(Workspace,unittest.TestCase):
         self.bad["scores"]["mutedClarity"]=2
         self.bad["findings"]=[dict(sceneId=self.index[1]["sceneId"],frame=self.index[1]["frames"][1],
             severity="major",observation="Result not visible",suggestion="Show both readings",patch=None)]
+        self.screened=deepcopy(self.bad)
+        self.screened["findings"][0]["category"]="missing_change"
 
     def test_preview_indices_match_real_files_and_reject_bad_layout(self):
         stale=self.movie["scenes"][1]["start"]+self.movie["scenes"][1]["duration"]-2
@@ -98,6 +101,7 @@ class VisualReview(Workspace,unittest.TestCase):
         script=read(self.job/"writing.json")
         response={s["id"]:None for s in self.movie["scenes"][1:-1]}
         response["artwork"]=[]
+        response["lead"]=None
         response["demonstrations"]=[dict(row,view="auto") for row in script["diagram"]["steps"]]
         note=deepcopy(self.notes["instructions"][1])
         note["title"]="Inspect this result"
@@ -109,6 +113,58 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertEqual([s["line"] for s in movie["scenes"]],[s["line"] for s in self.movie["scenes"]])
         response["demonstrations"][-1]["outcome"]="Unrelated change"
         with self.assertRaisesRegex(ValueError,"unflagged"):
+            repair(self.job,self.settings,self.bad,[],judge)
+
+    def test_story_review_cannot_patch_copy_that_the_renderer_does_not_show(self):
+        from critic import assess,display_bindings,samples
+        scene=self.movie["scenes"][1]
+        bound=display_bindings(scene,1,{})
+        self.assertEqual(bound["patchFields"],["title"])
+        self.assertEqual(bound["displayText"]["demonstration.outcome"],scene["diagram"]["steps"][0]["outcome"])
+        review=deepcopy(self.bad)
+        review["findings"][0]["patch"]=dict(field="copy.result",value="Unused result")
+        with self.assertRaisesRegex(ValueError,"visible patchFields"):
+            assess(review,self.index)
+        # Previous reviews stay readable, including their historical proposals.
+        assess(review,self.index,strict_fields=False)
+        review["findings"][0]["patch"]=None
+        assess(review,self.index)
+        compare=display_bindings(scene,1,dict(views={scene["id"]:"compare"}))
+        self.assertEqual(compare["patchFields"],["title","copy.detail","copy.result"])
+        self.assertEqual(compare["displayText"]["copy.result"],scene["copy"]["result"])
+        movie=deepcopy(self.movie)
+        movie["scenes"][1]["code"]={"lines":["example = true","..."],"result":["Example result"]}
+        rows=samples(movie,dict(views={scene["id"]:"compare"}))
+        self.assertEqual(rows[1]["patchFields"],["title"])
+        self.assertIn("code",rows[1]["displayText"])
+        self.assertNotIn("demonstration.outcome",rows[1]["displayText"])
+
+    def test_repair_director_receives_actual_story_text_bindings(self):
+        import json
+        script=read(self.job/"writing.json")
+        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
+        response.update(lead=None,artwork=[],demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        note=deepcopy(self.notes["instructions"][1]);note["title"]="Inspect this result";response[note["id"]]=note
+        def judge(c,r,p,s,images,check):
+            data=json.loads(p.splitlines()[-1])
+            fields=data["displayBindings"][note["id"]]
+            self.assertEqual(fields["patchFields"],["title"])
+            self.assertIn("demonstration.sourceLabel",fields["displayText"])
+            return check(deepcopy(response))
+        repair(self.job,self.settings,self.bad,[],judge)
+
+    def test_repair_can_change_hook_art_without_changing_approved_words(self):
+        script=read(self.job/"writing.json")
+        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
+        response.update(artwork=[],lead=script["diagram"]["props"][1]["slot"],
+            demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        review=deepcopy(self.bad)
+        review["findings"][0].update(sceneId=self.movie["scenes"][0]["id"],frame=15)
+        judge=lambda c,r,p,s,images,check:check(deepcopy(response))
+        direction,movie=repair(self.job,self.settings,review,[],judge)
+        self.assertEqual(direction["placements"]["cover"],response["lead"])
+        self.assertEqual(movie,self.movie)
+        with self.assertRaisesRegex(ValueError,"only when the opening was flagged"):
             repair(self.job,self.settings,self.bad,[],judge)
 
     def test_rejected_replacement_art_restores_old_assets_and_direction(self):
@@ -126,7 +182,7 @@ class VisualReview(Workspace,unittest.TestCase):
             self.assertIn("approved-original",kwargs["excluded"])
             folder.mkdir()
             write(folder/"asset.json",dict(fallback=True))
-        judge=lambda c,r,p,s,images,check:check(self.bad)
+        judge=lambda c,r,p,s,images,check:check(self.screened)
         with patch("visual_review.repair",side_effect=fix) as repairs,patch("visual_review.acquire",side_effect=rejected):
             review_before_encode(self.job,self.settings,lambda *a:self.fail("Do not render rejected art"),None,judge)
         self.assertEqual(repairs.call_count,2)
@@ -153,7 +209,7 @@ class VisualReview(Workspace,unittest.TestCase):
         calls=[]
         def judge(c,role,prompt,schema,images,check):
             calls.append(role)
-            return check(self.bad)
+            return check(self.screened)
         def fix(*args):
             direction=read(self.job/"direction.json")
             movie=read(self.job/"scenes.json")
@@ -162,18 +218,20 @@ class VisualReview(Workspace,unittest.TestCase):
         with patch("visual_review.repair",side_effect=fix) as repairing:
             review_before_encode(self.job,self.settings,lambda *a:None,lambda *a:None,judge)
         self.assertEqual(repairing.call_count,2)
-        self.assertEqual(len(calls),3)
+        # The mock renderer left every pixel identical. No duplicate critic call.
+        self.assertEqual(len(calls),1)
         self.assertFalse(read(self.job/"visual-verdict.json")["passed"])
         self.assertFalse((self.job/"video.mp4").exists())
 
-    def test_codex_timeout_does_not_spend_visual_repair_round(self):
-        judge=lambda c,r,p,s,images,check:check(self.bad)
+    def test_codex_timeout_counts_but_does_not_buy_another_critic_call(self):
+        judge=lambda c,r,p,s,images,check:check(self.screened)
         with patch("visual_review.repair",side_effect=TimeoutError("artwork service unavailable")) as repairing:
             with self.assertRaises(TimeoutError):
                 review_before_encode(self.job,self.settings,None,None,judge)
             with self.assertRaises(TimeoutError):
                 review_before_encode(self.job,self.settings,None,None,judge)
         self.assertEqual(repairing.call_count,2)
+        self.assertEqual(len(list((self.job/"visual-review").glob("attempt-*.json"))),2)
         self.assertTrue((self.job/"visual-review/round-0.json").is_file())
         self.assertFalse((self.job/"visual-review/round-1.json").exists())
         self.assertFalse((self.job/"visual-verdict.json").exists())
@@ -205,7 +263,7 @@ class VisualReview(Workspace,unittest.TestCase):
             direction=read(self.job/"direction.json")
             direction["resources"][0]["subject"]="Revised state"
             return direction,read(self.job/"scenes.json")
-        judge=lambda c,r,p,s,images,check:check(self.bad)
+        judge=lambda c,r,p,s,images,check:check(self.screened)
         with patch("visual_review.repair",side_effect=fix),patch("visual_review.acquire",side_effect=TimeoutError("service unavailable")):
             with self.assertRaises(TimeoutError):
                 review_before_encode(self.job,self.settings,None,None,judge)
@@ -221,7 +279,7 @@ class VisualReview(Workspace,unittest.TestCase):
             movie["scenes"][1]["title"]="Changed"
             return read(self.job/"direction.json"),movie
         def reject(*args):raise ValueError("overflow")
-        judge=lambda c,r,p,s,images,check:check(self.bad)
+        judge=lambda c,r,p,s,images,check:check(self.screened)
         with patch("visual_review.repair",side_effect=fix):
             review_before_encode(self.job,self.settings,reject,None,judge)
         self.assertEqual((self.job/"scenes.json").read_bytes(),initial)
@@ -290,6 +348,96 @@ class VisualReview(Workspace,unittest.TestCase):
         (self.job/"video.mp4").write_bytes(b"CHANGED")
         with self.assertRaisesRegex(ValueError,"has changed"):
             verify_source(self.settings,corrected)
+
+    def test_correction_retains_latest_reviewed_prop_instead_of_old_cache(self):
+        from director import retain_props
+        from artwork import acquire
+        slot=read(self.job/"writing.json")["diagram"]["props"][0]["slot"]
+        meta=dict(id="a"*20+"-2",kind="prop",fallback=False,enabled=True,hash="revised-hash",
+                  subject="Revised object",requestSubject="Reviewed before and after states",
+                  style="Warm solid",tags=["object","states"])
+        art=self.job/"assets"/slot;art.mkdir()
+        write(art/"asset.json",meta);write(art/"animation.json",[])
+        (art/"art.svg").write_text("reviewed vector")
+        lib=self.settings.data/"library"/meta["id"];lib.mkdir(parents=True)
+        write(lib/"asset.json",meta)
+        (self.job/"video.mp4").write_bytes(b"ORIGINAL")
+        write(self.job/"verification.json",{})
+        write(self.job/"review.json",dict(videoHash=sha256(b"ORIGINAL").hexdigest(),assessment=self.bad))
+        status(self.job,"draft","Check before sharing")
+        corrected=queue_correction(self.settings,self.job.name)
+        self.assertEqual((corrected/"assets"/slot/"art.svg").read_bytes(),(art/"art.svg").read_bytes())
+        direction=dict(resources=[dict(slot=slot,kind="prop",subject="Original static object",style="Old",tags=["old","object"])])
+        resource=retain_props(corrected,direction)["resources"][0]
+        self.assertEqual(resource["subject"],meta["requestSubject"])
+        request={k:v for k,v in resource.items() if k!="kind"}
+        with patch("artwork.search",side_effect=AssertionError("must retain pinned revision")):
+            actual=acquire(self.settings,corrected,request,kind="prop")
+        self.assertEqual(actual["hash"],meta["hash"])
+        verify_source(self.settings,corrected)
+
+    def test_minor_hook_polish_cannot_replace_the_valid_main_subject(self):
+        script=read(self.job/"writing.json")
+        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
+        response.update(artwork=[],lead=script["diagram"]["props"][1]["slot"],
+            demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        review=deepcopy(self.bad);review["findings"][0].update(sceneId=self.movie["scenes"][0]["id"],frame=15,severity="minor")
+        judge=lambda c,r,p,s,images,check:check(deepcopy(response))
+        with self.assertRaisesRegex(ValueError,"major or critical"):
+            repair(self.job,self.settings,review,[],judge)
+        response["lead"]=None;response["demonstrations"][0]["view"]="balance"
+        with self.assertRaisesRegex(ValueError,"demonstration family"):
+            repair(self.job,self.settings,review,[],judge)
+
+    def test_scene_repair_preserves_reviewed_art_briefs_unless_redraw_is_explicit(self):
+        old=read(self.job/"direction.json");prop=next(r for r in old["resources"] if r["kind"]=="prop")
+        prop["subject"]="Latest reviewed before and after object";write(self.job/"direction.json",old)
+        script=read(self.job/"writing.json")
+        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
+        response.update(lead=None,artwork=[],demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        note=deepcopy(self.notes["instructions"][1]);note["title"]="Inspect this result";response[note["id"]]=note
+        def judge(c,r,p,s,images,check):
+            self.assertIn("language=pseudocode",p)
+            self.assertIn('"assetCapabilities"',p)
+            return check(deepcopy(response))
+        direction,_=repair(self.job,self.settings,self.bad,[],judge)
+        saved=next(r for r in direction["resources"] if r["slot"]==prop["slot"])
+        self.assertEqual(saved,prop)
+        response["artwork"]=[dict(slot=prop["slot"],subject="Explicitly revised shape",style=prop["style"],tags=prop["tags"])]
+        direction,_=repair(self.job,self.settings,self.bad,[],judge)
+        saved=next(r for r in direction["resources"] if r["slot"]==prop["slot"])
+        self.assertEqual(saved["subject"],"Explicitly revised shape")
+
+    def test_end_card_heading_is_repairable_without_changing_download_sentence(self):
+        from critic import assess
+        script=read(self.job/"writing.json");end=self.movie["scenes"][-1]
+        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
+        response.update(lead=None,artwork=[],demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        note=deepcopy(self.notes["instructions"][-1]);note["title"]="Learn the next skill";response[end["id"]]=note
+        review=deepcopy(self.bad);review["findings"][0].update(sceneId=end["id"],frame=self.index[-1]["frames"][0],
+            patch=dict(field="title",value=note["title"]))
+        assess(review,self.index)
+        judge=lambda c,r,p,s,images,check:check(deepcopy(response))
+        _,movie=repair(self.job,self.settings,review,[],judge)
+        self.assertEqual(movie["scenes"][-1]["title"],note["title"])
+        self.assertEqual(movie["scenes"][-1]["line"],end["line"])
+
+    def test_film_critic_receives_configured_app_and_exported_link(self):
+        from critic import review_export
+        params=read(self.job/"request.json");params["app"]=dict(name="Owner app",storeUrl="https://play.google.com/store/apps/details?id=org.example.app")
+        write(self.job/"request.json",params)
+        write(self.job/"sources.json",dict(claims=read(self.job/"writing.json")["claims"]))
+        write(self.job/"frames.json",{})
+        (self.job/"post.txt").write_text(params["app"]["storeUrl"])
+        (self.job/"video.mp4").write_bytes(b"encoded fixture")
+        def judge(c,r,p,s,images,check):
+            import json
+            data=json.loads(p.splitlines()[-1])
+            self.assertEqual(data["approvedApp"],params["app"])
+            self.assertTrue(data["storeLinkInPost"])
+            self.assertNotIn("secret",data)
+            return check(deepcopy(self.good))
+        with patch("critic.contact_sheets",return_value=[]):review_export(self.job,self.settings,judge)
 
     def test_future_correction_uses_default_logo_without_changing_original(self):
         image=BytesIO()

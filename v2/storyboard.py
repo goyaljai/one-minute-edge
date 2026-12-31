@@ -2,6 +2,7 @@
 from contracts import CATALOG, SHOT, obj, array, text, one
 from timeline import schedule, caption_groups, compile_movie
 from config import ROOT
+from display import LIMITS,copy_safety
 import json
 import re
 
@@ -10,17 +11,23 @@ from contracts import CODE_OPTION, ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS,
 VIEW=one("auto","detail","compare","balance","pivot","resolve","project","compensate")
 
 POSITION = one("left","right")
-NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(32),result=text(22),detail=text(25),
+NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(LIMITS["title"]),result=text(LIMITS["copy.result"]),detail=text(LIMITS["copy.detail"]),
            camera=SHOT["camera"],transition=SHOT["transition"],set=SHOT["set"],
            gesture=one("idle","point","celebrate","type","run","fall","facepalm"),
            expression=one("calm","smug","shocked","angry","sad"),position=POSITION)
 def note_schema(family, commissions=False, chart=None):
     layouts=eligible(family)
-    fields={**NOTE["properties"],"layout":one(*layouts),"move":MOVE_BRIEF,"code":CODE_OPTION}
+    code=CODE_OPTION
+    if commissions:
+        from code_panel import QUANTITY
+        code={"anyOf":[*CODE_OPTION["anyOf"],QUANTITY]}
+    fields={**NOTE["properties"],"layout":one(*layouts),"move":MOVE_BRIEF,"code":code}
     if family=="story":
         fields["performer"]=one("bit","engineer","student","none")
     props=dict(instructions=array(obj(**fields),4,15),
                scenery=ILLUSTRATION)
+    if family=="story":
+        props["lead"]={"anyOf":[{"type":"string","pattern":"^[a-z][a-z0-9-]{0,31}$"},{"type":"null"}]}
     if family=="trace":
         props["gallery"]=array(ART_BRIEF,2,2)
     elif family!="story":
@@ -35,6 +42,7 @@ def note_schema(family, commissions=False, chart=None):
                 step=obj(**{**TABLEAU["properties"],"source":slot,"target":slot},view=VIEW)
                 n=len(chart["steps"])
                 props["demonstrations"]=array(step,n,n)
+                props["lead"]={"anyOf":[slot,{"type":"null"}]}
     return obj(**props)
 
 
@@ -149,7 +157,8 @@ def directed_script(writing,direction):
             for number in re.findall(r"(?<!\w)\d+(?:[.,]\d+)*%?",row["outcome"]):
                 if number not in re.findall(r"(?<!\w)\d+(?:[.,]\d+)*%?",beat["line"]):
                     raise ValueError(f"Outcome for {beat['id']} needs wording from the final line. Omit {number}.")
-        chart=dict(chart,steps=steps)
+        used={step[key] for step in steps for key in ("source","target")}
+        chart=dict(chart,steps=steps,props=[p for p in chart["props"] if p["slot"] in used])
     return dict(writing,shots=direction["shots"],diagram=chart)
 
 
@@ -185,6 +194,12 @@ def compile_notes(brief,writing,selection,config,result):
                 shots[-1]["code"]=panel
                 # A code panel has fixed readable framing; never zoom or stamp it.
                 note={**note,"move":dict(preset="build",target="subject",reason="Read code then inspect its illustrative result",cue=beat["line"].split()[0],label="")}
+        if result.get("intent",{}).get(beat["id"],{}).get("view","native")!="native":
+            # The component owns its camera, cues and result hold. A second
+            # diagram camera would crop or stamp over the demonstration.
+            note={**note,"move":dict(preset="build",target="subject",
+                  reason="Keep the demonstration and its reference visible together",
+                  cue=beat["line"].split()[0],label="")}
         if "move" in note:
             previous=shots[-2] if len(shots)>1 else None
             shots[-1]["move"]=resolve_move(note["move"],beat,frames,groups,layout,previous)
@@ -201,7 +216,13 @@ def compile_notes(brief,writing,selection,config,result):
             confirmed.update(numbers(beat["line"]))
             view=validate(VIEW,step["view"])
             if view in {"balance","pivot","resolve","project","compensate"} and step["source"]!=step["target"]:
-                raise ValueError(f"{view} on {shot['id']} needs one physical subject: use its same prop slot for source and target. The view draws the force arrows; do not pass separate arrow props as the subject.")
+                # In a force view arrows are generated annotations on one body.
+                # An explicit main object resolves older arrow-endpoint drafts
+                # without keyword guessing or a topic-specific prop selection.
+                body=result.get("lead")
+                if body not in {p["slot"] for p in writing["diagram"].get("props",[])}:
+                    raise ValueError(f"{view} on {shot['id']} needs one physical subject: declare lead or use the same prop slot for source and target. The view draws the force arrows.")
+                step=dict(step,source=body,target=body)
             if view=="compare":
                 left,right=shot["copy"]["detail"],shot["copy"]["result"]
                 if left.strip().casefold()==right.strip().casefold():
@@ -215,7 +236,9 @@ def compile_notes(brief,writing,selection,config,result):
     gallery=result.get("gallery",[])
     if len({p["slot"] for p in gallery})!=len(gallery) or len({p["subject"].casefold() for p in gallery})!=len(gallery):
         raise ValueError("Phone posts must be visually different with unique slot IDs")
-    resources=[dict(p,kind="prop") for p in writing["diagram"].get("props",[])]
+    needed={p["slot"] for p in plan["scenes"][0]["diagram"].get("props",[])}
+    if result.get("lead"):needed.add(result["lead"])
+    resources=[dict(p,kind="prop") for p in writing["diagram"].get("props",[]) if p["slot"] in needed]
     resources.extend(dict(p,kind="image") for p in gallery)
     for name,kind in [("cover","prop"),("scenery","scenery")]:
         if result.get(name):
@@ -223,6 +246,11 @@ def compile_notes(brief,writing,selection,config,result):
     if len({r["slot"] for r in resources})!=len(resources):
         raise ValueError("Each resource requires its own slot")
     placements={"gallery":[p["slot"] for p in gallery],"scenery":"scene-scenery"}
+    lead=result.get("lead")
+    if lead is not None:
+        if lead not in {p["slot"] for p in writing["diagram"].get("props",[])}:
+            raise ValueError("Choose the opening subject from the existing prop slots")
+        placements["cover"]=lead
     if views:
         placements["views"]=views
     if "cover" in result:
@@ -246,6 +274,11 @@ def compile_notes(brief,writing,selection,config,result):
             raise ValueError("Use distinct asset IDs")
         resources.append(dict(request["art"],slot=slot,kind=kind))
         placements[key]=dict(scene=scene["id"],slot=slot)
+    if "intent" in result:
+        from action_plan import assigned
+        placements=assigned(placements,plan,result["intent"])
+    for i,s in enumerate(plan["scenes"]):
+        copy_safety(s,i,placements)
     return dict(direction,resources=resources,placements=placements),plan
 
 
@@ -254,18 +287,25 @@ def direct_lesson(brief,writing,selection,config,invoke,notes="",commissions=Fal
     prompt=(ROOT/"lesson-direction.txt").read_text()
     if commissions:
         prompt+="\n"+(ROOT/"commission.txt").read_text()
-    lines=[dict(id=beat["id"],line=beat["line"],frames=frames,
+    lines=[dict(id=beat["id"],line=beat["line"],delivery=beat["delivery"],frames=frames,claimIds=beat["claimIds"],
+                codeCues=[" ".join(g["words"]) for g in caption_groups(beat["groups"],beat["stress"],frames) if frames-g["start"]>=36],
                 allowedOutcomeNumbers=re.findall(r"(?<!\w)\d+(?:[.,]\d+)*%?",beat["line"]))
            for beat,frames in schedule(writing,selection,config.wps)]
     request=dict(language=writing["language"],format=writing["format"],topic=brief["title"],
-                 lines=lines,diagram=writing["diagram"],layouts=eligible(family),moves=PRESETS,preferences=notes)
+                 lines=lines,claims=writing["claims"],diagram=writing["diagram"],layouts=eligible(family),moves=PRESETS,preferences=notes)
     required="[code-result-required]" in notes
     if required:
-        prompt+="\nAt least one middle beat MUST contain a short code/result panel. Use nullable code on every instruction. Preserve approved speech; choose a line that already explains the result."
+        prompt+="\nAt least one middle beat MUST contain a short code/result panel. Use nullable code on every instruction. Preserve approved speech; choose a line that already explains the result. Use the supplied claimIds and a phrase from codeCues, which leave room to read the result."
+    contract=note_schema(family,commissions,writing["diagram"])
+    if commissions:
+        from action_plan import LIBRARY, GUIDANCE, schema_for
+        contract=obj(**contract["properties"],intent=schema_for(writing["beats"]))
+        request["supportedActions"]=LIBRARY
+        prompt+="\n"+GUIDANCE
     def check(result):
         compiled=compile_notes(brief,writing,selection,config,result)
         if required and not any(s.get("code") for s in compiled[1]["scenes"]):
             raise ValueError("Include at least one valid, sourced, mobile-readable pseudocode/result panel in a middle beat")
         return compiled
     return invoke(config,"director",prompt+"\n"+json.dumps(request,ensure_ascii=False),
-                  note_schema(family,commissions,writing["diagram"]),check=check)
+                  contract,check=check)

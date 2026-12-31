@@ -72,6 +72,9 @@ def queue_correction(config,ident,*,all_drafts=False):
     """Only for confirmed defects in a verified original. No automatic chain of exports."""
     settings=edition_settings(config)
     job=lookup(config,ident)
+    from publication import controlled
+    if controlled(job) or (job/"superseded.json").is_file():
+        raise ValueError("This export is held for owner review. No automatic replacement")
     target=settings.data/"jobs"/ident
     with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
         if target.exists() or target.is_symlink():
@@ -96,6 +99,18 @@ def queue_correction(config,ident,*,all_drafts=False):
                     raise ValueError("Unexpected link in the source job")
                 if src.is_file():
                     shutil.copyfile(src,folder/file)
+            # Keep the exact reviewed prop revisions, including repaired states.
+            # Regenerating the plan must not select an older matching cache entry.
+            from artwork import pin
+            for meta in (job/"assets").glob("*/asset.json"):
+                saved=read(meta)
+                asset_ident=saved.get("id","")
+                current=config.data/"library"/asset_ident/"asset.json"
+                usable=(asset_ident and current.resolve()==current and current.is_file() and read(current).get("enabled",False))
+                if saved.get("kind")=="prop" and not saved.get("fallback") and usable:
+                    if meta.parent.resolve()!=meta.parent or meta.resolve()!=meta:
+                        raise ValueError("Unexpected link in the source artwork")
+                    pin(meta.parent,folder/"assets"/meta.parent.name)
             request=read(job/"request.json") if (job/"request.json").exists() else dict(
                 title=read(job/"brief.json")["title"],language=read(job/"writing.json")["language"],prompt="")
             write(folder/"request.json",dict(request,automatic=True))
@@ -117,7 +132,8 @@ def queue_reviewed_drafts(config,owned):
     for path in sorted((config.data/"jobs").glob("*/state.json")):
         row=read(path)
         ident=row["id"]
-        if (row["stage"]!="draft" or not (path.parent/"verification.json").is_file()
+        from publication import controlled
+        if (controlled(path.parent) or (path.parent/"superseded.json").is_file() or row["stage"]!="draft" or not (path.parent/"verification.json").is_file()
                 or not (path.parent/"review.json").is_file() or not (path.parent/"video.mp4").is_file()
                 or not (ident in owned or (path.parent/"request.json").is_file())
                 or (edition_settings(config).data/"jobs"/ident).exists()):

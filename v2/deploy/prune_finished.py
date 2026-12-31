@@ -14,6 +14,7 @@ from jobs import lock,read
 def candidates(job):
     paths=[job/name for name in ("resume-layout","layout-correction")]
     paths.extend((job/"visual-review").glob("before-[0-9]*"))
+    paths.extend((job/"visual-review").glob("evidence-*"))
     # Owner-requested scene previews remain reviewable. Automatic jobs have
     # already passed their preflight and never serve those frames after export.
     if not read(job/"approval.json").get("previewFirst"):

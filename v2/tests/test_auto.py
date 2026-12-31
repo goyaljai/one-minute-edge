@@ -38,6 +38,17 @@ class Flow(Workspace,unittest.TestCase):
         visual["demonstrations"][0].update(view="auto",target=writing["diagram"]["steps"][0]["target"])
         direction,_=compile_notes(brief,writing,0,self.settings,visual)
         self.assertNotIn("views",direction["placements"])
+        # A repaired relationship may no longer need auxiliary symbol artwork.
+        subject=writing["diagram"]["props"][0]["slot"]
+        for step in visual["demonstrations"]:step.update(source=subject,target=subject,view="balance")
+        direction,movie=compile_notes(brief,writing,0,self.settings,visual)
+        self.assertEqual([p["slot"] for p in movie["scenes"][0]["diagram"]["props"]],[subject])
+        self.assertEqual({p["slot"] for p in direction["resources"] if p["kind"]=="prop"},{subject})
+        visual["lead"]=subject
+        for step in visual["demonstrations"]:step["target"]=writing["diagram"]["props"][1]["slot"]
+        direction,normalized=compile_notes(brief,writing,0,self.settings,visual)
+        self.assertEqual([s["line"] for s in normalized["scenes"]],[s["line"] for s in movie["scenes"]])
+        self.assertTrue(all(r["source"]==r["target"]==subject for r in normalized["scenes"][0]["diagram"]["steps"]))
 
     def test_visual_correction_goes_to_director_without_rewriting_speech(self):
         from director import direct
@@ -122,6 +133,9 @@ class Flow(Workspace,unittest.TestCase):
                     for line,note in zip(script["beats"],outputs["director"]["instructions"]):
                         note["move"]["cue"]=line["groups"][0]
                     visual=outputs["director"]
+                    visual["intent"]={s["id"]:dict(subject="mechanism",concept=s["id"],initial="initial reading",
+                        action="move a part",result="show the new reading",evidence="changed reading",
+                        holdFrames=18,view="native",direction="none",tags=[]) for s in script["beats"]}
                     visual["performance"]=dict(scene="step-2",art=dict(subject="Lift a finger",style="Hold",tags=["lift","hand"]))
                     visual["diagram"]=dict(scene="step-3",art=dict(subject="Two objects",style="Ink",tags=["draw","pairs"]))
                     visual["demonstrations"]=[dict(step,view="auto") for step in script["diagram"]["steps"]]

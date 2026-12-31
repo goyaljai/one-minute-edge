@@ -9,7 +9,7 @@ from json import dumps
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from config import Settings
-from deploy.preview import publish
+from deploy.preview import WEB_CODE, publish
 
 def stage(cfg):
     if cfg.preview or cfg.data!=ROOT/"runtime":
@@ -17,9 +17,10 @@ def stage(cfg):
     web=ROOT/".work/owner-web"
     (web/"data").mkdir(exist_ok=True,parents=True)
     (web/"deps").mkdir(exist_ok=True)
-    for path in ("app.py","editor.py","critic.py","companions.py","artwork.py","agent.py","config.py","contracts.py",
-                 "jobs.py","branding.py","pairing.py","queue_view.py","corrections.py","promotion.py","posters.py","allowance.py","timeline.py","motion/catalog.json","motion/moves.json"):
+    for path in WEB_CODE:
         publish(ROOT/path,web/path)
+    for path in (ROOT/"branding_assets/identity-v2").rglob("*"):
+        if path.is_file():publish(path,web/path.relative_to(ROOT))
     for pattern in ("templates/*.html","static/*.css","static/*.js"):
         for path in ROOT.glob(pattern):
             publish(path,web/path.relative_to(ROOT))

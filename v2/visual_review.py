@@ -8,20 +8,24 @@ from PIL import Image
 from agent import ask
 from config import ROOT
 from contracts import obj,array,text,validate,one
-from critic import REVIEW,assess,needs_attention
-from jobs import read,write,status,render_fingerprint,check_render_approval
+from critic import REVIEW,assess,needs_attention,display_bindings
+from jobs import job_app,read,write,status,render_fingerprint,check_render_approval
 from storyboard import note_schema,compile_notes,eligible
 from contracts import PRESETS
 from timeline import compile_movie
 from storyboard import directed_script
 from artwork import acquire
+from display import validate_edits, check_edit, LIMITS
 
-REPAIR_FILES=("direction.json","scenes.json","placements.json","previews.json",
-              "stills-approval.json","hook.png","diagnosis.png","result.png")
-
+from repair_history import FILES as REPAIR_FILES, recover, restore
+from evidence import events, sheets
+from repair_loop import run
 
 def recover_interrupted_repair(job,config):
     """Restore the last approved preflight if a repair stopped during file replacement."""
+    if recover(job):
+        check_render_approval(job,config)
+        return True
     archives=sorted((job/"visual-review").glob("before-*"),key=lambda p:int(p.name.split("-")[-1]))
     if not archives:
         return False
@@ -30,12 +34,7 @@ def recover_interrupted_repair(job,config):
         return True
     except (ValueError,KeyError,FileNotFoundError):
         archive=archives[-1]
-        for name in REPAIR_FILES:
-            if (archive/name).is_file():
-                shutil.copyfile(archive/name,job/name)
-        for name in ("preflight","assets"):
-            if (job/name).exists():shutil.rmtree(job/name)
-            shutil.copytree(archive/name,job/name)
+        restore(job,archive)
         check_render_approval(job,config)
         return True
 
@@ -54,28 +53,25 @@ def preview_sheets(job):
     folder=job/"visual-review"
     folder.mkdir(exist_ok=True,mode=0o700)
     index=[]
-    chosen=[]
+    placements=read(job/"placements.json") if (job/"placements.json").is_file() else {}
     for s in movie["scenes"]:
         available=sorted(n for n in files if s["start"]<=n<s["start"]+s["duration"])
         if len(available)<3:
             raise ValueError("Need three preview moments per scene")
-        targets=[s["start"]+15,s["start"]+s["duration"]/2,s["start"]+s["duration"]-1]
-        frames=[]
-        for target in targets:
-            pick=min((n for n in available if n not in frames),key=lambda n:abs(n-target))
-            frames.append(pick)
-        frames.sort()
-        index.append(dict(sceneId=s["id"],frames=frames,line=s["line"],tag=s["tag"],layout=s["layout"],claimIds=s["claimIds"]))
-        chosen.extend(files[n] for n in frames)
-    pages=[]
-    for first in range(0,len(chosen),9):
-        page=Image.new("RGB",(1080,1920),"#332d29")
-        for j,path in enumerate(chosen[first:first+9]):
-            with Image.open(path) as im:
-                page.paste(im.convert("RGB").resize((360,640)),(360*(j%3),640*(j//3)))
-        dest=folder/f"preview-{first//9+1}.jpg"
-        page.save(dest,quality=90)
-        pages.append(dest)
+        requested=events(s)
+        if (job/"preflight/evidence.json").exists() and not set(requested)<=set(available):
+            raise ValueError(f"{s['id']}: mandatory event still missing")
+        frames=sorted({min(available,key=lambda n:abs(n-goal)) for goal in requested})
+        if len(frames)<3:
+            frames=available
+        index.append(dict(sceneId=s["id"],frames=frames,line=s["line"],tag=s["tag"],layout=s["layout"],claimIds=s["claimIds"],
+                          **display_bindings(s,len(index),placements)))
+    # Never overwrite the incumbent's sheets while considering a challenger.
+    stamp=sha256()
+    for row in index:
+        for frame in row["frames"]:
+            stamp.update(sha256(files[frame].read_bytes()).digest())
+    pages,_=sheets(index,files,folder/("evidence-"+stamp.hexdigest()))
     write(folder/"index.json",index)
     return index,pages
 
@@ -89,24 +85,52 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
     note["properties"]["move"]["properties"]["target"]=one(*(
         ("subject","evidence","reading","source","destination") if family=="story" else
         ("subject","evidence","reading","thread","gesture") if family=="trace" else ("subject","evidence","reading")))
-    fields={s["id"]:{"anyOf":[note,{"type":"null"}]} for s in old["shots"][1:-1]}
+    editable=old["shots"][1:-1]
+    if any(f["sceneId"]==old["shots"][-1]["id"] for f in review["findings"]):
+        editable=[*editable,old["shots"][-1]]
+    fields={s["id"]:{"anyOf":[note,{"type":"null"}]} for s in editable}
     resources={r["slot"]:r for r in old.get("resources",[])}
     fields["artwork"]=array(obj(slot=one(*resources),subject=text(),style=text(180),
                               tags=array(text(32),2,8)),0,2)
     if "demonstrations" in schema["properties"]:
         fields["demonstrations"]=schema["properties"]["demonstrations"]
+        fields["lead"]=schema["properties"]["lead"]
+    existing_intent=old.get("placements",{}).get("intent")
+    if existing_intent:
+        from action_plan import INTENT
+        fields["intent"]=obj(**{k:{"anyOf":[INTENT,{"type":"null"}]} for k in existing_intent})
     contract=obj(**fields)
     payload=dict(script=writing,scenePlan=read(job/"scenes.json"),findings=review["findings"],
                  layouts=eligible(family),moves=PRESETS,placements=old.get("placements",{}))
     if feedback:
         payload["previousRepairFailure"]=feedback
     payload["resources"]=list(resources.values())
+    payload["displayBindings"]={s["id"]:display_bindings(s,i,old.get("placements",{}))
+                                for i,s in enumerate(read(job/"scenes.json")["scenes"])}
+    payload["assetCapabilities"]=[dict(slot=p.parent.name,animation=read(p))
+        for p in (job/"assets").glob("*/animation.json") if p.parent.name in resources]
     prompt=(ROOT/"lesson-direction.txt").read_text()+"\n"+(ROOT/"visual-repair.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
     placements=old.get("placements",{})
+    if existing_intent:
+        from action_plan import GUIDANCE,LIBRARY
+        prompt+="\n"+GUIDANCE+"\nRepair only the flagged actions. Send null for other intents. Replacing a hidden prop cannot repair an active instrument.\n"+json.dumps(LIBRARY)
     def check(response):
         validate(contract,response)
+        for key in payload["displayBindings"]:
+            edit=response.get(key)
+            if not edit:
+                continue
+            original=next(s for s in old["shots"] if s["id"]==key)
+            for field in LIMITS:
+                sub=field.rsplit(".",1)[-1]
+                current=original["copy"][sub] if "." in field else original[sub]
+                if edit[sub]!=current:
+                    check_edit(key,payload["displayBindings"][key]["patchFields"],field,edit[sub])
         flagged={f["sceneId"] for f in review["findings"]}
         if family=="story":
+            force_views={"balance","pivot","resolve","project","compensate"}
+            if not force_views.intersection(placements.get("views",{}).values()) and any(r["view"] in force_views for r in response["demonstrations"]):
+                raise ValueError("Preserve the demonstration family. Do not introduce force diagrams to repair a state or data comparison; use auto, detail or compare.")
             oldsteps=old.get("demonstrations",writing["diagram"]["steps"])
             for shot,before,after in zip(old["shots"][1:-1],oldsteps,response["demonstrations"],strict=True):
                 if shot["id"] not in flagged and (before!={k:v for k,v in after.items() if k!="view"}
@@ -138,12 +162,23 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
                 result[key]=dict(scene=at["scene"],art={k:resources[at["slot"]][k] for k in ("subject","style","tags")})
         if family=="story":
             result["demonstrations"]=response["demonstrations"]
+            lead=response.get("lead")
+            may_replace_lead=any(f["sceneId"]==old["shots"][0]["id"] and f["severity"] in {"major","critical"} for f in review["findings"])
+            if lead and lead!=placements.get("cover") and not may_replace_lead:
+                raise ValueError("Change the opening artwork only when the opening was flagged with a major or critical finding")
+            result["lead"]=lead or placements.get("cover")
+        if existing_intent:
+            edits=response["intent"]
+            if any(k not in flagged and v is not None for k,v in edits.items()):
+                raise ValueError("Only flagged actions can change")
+            result["intent"]={k:edits[k] or value for k,value in existing_intent.items()}
         proposal,movie=compile_notes(read(job/"brief.json"),writing,read(job/"approval.json")["hook"],config,result)
         required=(job/"request.json").is_file() and "[code-result-required]" in read(job/"request.json").get("prompt","")
         if required:
             if not any(s.get("code") for s in movie["scenes"]):
                 raise ValueError("Preserve at least one valid code/result panel required by the owner")
         current=read(job/"scenes.json")
+        validate_edits(current,movie,proposal["placements"])
         if movie["frames"]!=current["frames"] or any(a["line"]!=b["line"] or a["start"]!=b["start"] for a,b in zip(movie["scenes"],current["scenes"],strict=True)):
             raise ValueError("The repair changed approved speech or timing")
         # Changing a story data row propagates the shared diagram to each scene.
@@ -155,82 +190,14 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
             raise ValueError("Revise each artwork slot once")
         if movie==current and proposal.get("placements")==placements and not updates:
             raise ValueError("No visible correction was supplied")
-        proposal["resources"]=[dict(r,**{k:v for k,v in updates[r["slot"]].items() if k!="slot"})
-                               if r["slot"] in updates else r for r in proposal["resources"]]
+        # Recompiling a scene must not restore the writer's original art brief
+        # over a reviewed revision. Only explicit redraw requests change it.
+        proposal["resources"]=[dict(resources.get(r["slot"],r),
+            **{k:v for k,v in updates.get(r["slot"],{}).items() if k!="slot"})
+            for r in proposal["resources"]]
         return proposal,movie
     return invoke(config,"visual repair director",prompt,contract,images=pages,check=check)
 
 
 def review_before_encode(job,config,render,inspect,invoke=ask):
-    """Review, repair twice at most, then export with an honest status."""
-    folder=job/"visual-review"
-    folder.mkdir(exist_ok=True,mode=0o700)
-    failure=""
-    for attempt in range(3):
-        digest=render_fingerprint(job,config)
-        saved=folder/f"round-{attempt}.json"
-        if saved.exists():
-            previous=read(saved)
-            if previous["digest"]!=digest:
-                continue
-        status(job,"visual_review","Reviewing the visual explanation before export")
-        index,pages=preview_sheets(job)
-        payload=dict(topic=read(job/"brief.json"),rows=index,claims=read(job/"writing.json")["claims"],
-                     plan=read(job/"scenes.json"),logoPresent=(job/"logo.png").is_file())
-        prompt=(ROOT/"visual-review.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
-        result=(assess(previous["assessment"],index) if saved.exists()
-                else invoke(config,"independent preview critic",prompt,REVIEW,images=pages,check=lambda r:assess(r,index)))
-        if not saved.exists():write(saved,dict(digest=digest,assessment=result))
-        if not needs_attention(result) or attempt==2:
-            write(job/"visual-verdict.json",dict(digest=digest,passed=not needs_attention(result),rounds=attempt+1,assessment=result,**({"error":failure} if failure else {})))
-            return result
-        status(job,"visual_review","Correcting the rejected scenes before export")
-        try:
-            proposal,movie=repair(job,config,result,pages,invoke,failure)
-        except TimeoutError:
-            raise
-        except (ValueError,RuntimeError,subprocess.SubprocessError) as exc:
-            failure=str(exc)[:300]
-            continue
-        archive=folder/f"before-{attempt}"
-        archive.mkdir(exist_ok=True)
-        names=REPAIR_FILES
-        for name in names:
-            if (job/name).is_file():shutil.copyfile(job/name,archive/name)
-        shutil.copytree(job/"preflight",archive/"preflight",dirs_exist_ok=True)
-        shutil.copytree(job/"assets",archive/"assets",dirs_exist_ok=True)
-        try:
-            previous_resources={r["slot"]:r for r in read(job/"direction.json").get("resources",[])}
-            for resource in proposal.get("resources",[]):
-                if resource==previous_resources.get(resource["slot"]):
-                    continue
-                pinned=job/"assets"/resource["slot"]
-                excluded=[]
-                if (pinned/"asset.json").exists():
-                    excluded=[read(pinned/"asset.json").get("hash")]
-                    shutil.rmtree(pinned)
-                history=job/("asset-review-"+resource["slot"]+".json")
-                if history.exists():history.rename(archive/history.name)
-                acquire(config,job,{k:v for k,v in resource.items() if k!="kind"},kind=resource["kind"],excluded=excluded)
-                if read(pinned/"asset.json").get("fallback"):
-                    raise ValueError("Replacement artwork did not pass independent review")
-            write(job/"direction.json",proposal)
-            write(job/"scenes.json",movie)
-            write(job/"placements.json",proposal["placements"])
-            status(job,"previewing","Checking the corrected scene previews")
-            render(job,config,"preflight")
-            inspect(job,config)
-            failure=""
-        except (ValueError,RuntimeError,TimeoutError,subprocess.SubprocessError) as exc:
-            for name in names:
-                if (archive/name).is_file():shutil.copyfile(archive/name,job/name)
-            shutil.rmtree(job/"preflight")
-            shutil.copytree(archive/"preflight",job/"preflight")
-            shutil.rmtree(job/"assets")
-            shutil.copytree(archive/"assets",job/"assets")
-            if isinstance(exc,TimeoutError):
-                status(job,"visual_review","Waiting for the artwork service before retrying this repair")
-                raise
-            failure=str(exc)[:300]
-            continue
-    raise ValueError("Preview review does not match the saved direction")
+    return run(job,config,render,inspect,invoke,pack=preview_sheets,repair=repair,acquire=acquire)

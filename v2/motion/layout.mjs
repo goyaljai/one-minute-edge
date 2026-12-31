@@ -1,5 +1,6 @@
 import {spacing} from './design.mjs';
 import {stableText} from './moves.mjs';
+import {annotations} from './annotations.mjs';
 
 export const reportPrefix='studio-v2-layout ';
 
@@ -23,12 +24,16 @@ export function measure(root,scene,frame) {
   const origin=root.getBoundingClientRect();
   const scale=1080/origin.width;
   const boxes=[];
+  const presented=[];
   const issues=[];
   const rect=(r,name)=>({name,left:(r.left-origin.left)*scale,
     right:(r.right-origin.left)*scale, top:(r.top-origin.top)*scale,
     bottom:(r.bottom-origin.top)*scale});
   for (const element of root.querySelectorAll('[data-box]')){
-    if(element.closest('[data-outgoing]')||+getComputedStyle(element).opacity<.01)continue;
+    if(!painted(element,root))continue;
+    // Exiting layers have their own parent clipping rules. Their text is measured
+    // with the incoming presenter below, even for fractional opacity.
+    if(element.closest('[data-outgoing]'))continue;
     const name=element.dataset.box;
     const r=element.getBoundingClientRect();
     if(['hook','title','caption'].includes(name)){
@@ -36,6 +41,7 @@ export function measure(root,scene,frame) {
       catch(e){issues.push(e.message+' · '+name);}
     }
     const visible=rect(r,name);
+    if(name==="presenter")presented.push(rect(r,name));
     // During a comparison slide the entering layer is intentionally clipped.
     // Check the unshifted destination too, so a bad final placement still fails.
     const slide=element.closest('[data-slide]');
@@ -77,5 +83,89 @@ export function measure(root,scene,frame) {
   if(scene.preview!=='hook' && scene.layout!=='end' && !boxes.some(b=>b.name==='caption'))
     issues.push('missing caption');
   issues.push(...auditBoxes(boxes));
-  return {frame:scene.start+frame,count:boxes.length,issues};
+  const detail=measureActions(root,rect,presented,issues);
+  const annotation=annotations(root);
+  issues.push(...annotation.issues);
+  if(annotation.stats.labels)detail.annotations=annotation.stats;
+  return {frame:scene.start+frame,count:boxes.length,issues:[...new Set(issues)],...detail};
+}
+
+function painted(node,root){
+  let alpha=1;
+  for(let p=node;p&&p!==root;p=p.parentElement){
+    const style=getComputedStyle(p);
+    if(style.visibility==='hidden'||style.display==='none')return false;
+    alpha*=Number(style.opacity);
+    if(alpha<.003)return false;
+  }
+  return true;
+}
+const rounded=x=>Number(x.toFixed(4));
+function matrixValues(m){
+  return [m.a,m.b,m.c,m.d,m.e,m.f].map(rounded);
+}
+export function relativeTransform(parent,part){
+  return matrixValues(parent.inverse().multiply(part));
+}
+export function collides(a,b){
+  return Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5&&
+         Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5;
+}
+export function measureActions(root,rect,presenters,issues){
+  const result={};
+  if(presenters.length){
+    const visitor=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    for(let node=visitor.nextNode();node;node=visitor.nextNode()){
+      const el=node.parentElement;
+      if(!node.textContent.trim()||el.closest('style,script,defs,[data-box="presenter"]')||!painted(el,root))continue;
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      for(const r of range.getClientRects()){
+        const visible=rect(r,'glyphs');
+        if(presenters.some(b=>collides(b,visible)))issues.push('presenter over text: '+node.textContent);
+      }
+    }
+    result.presenter=presenters.map(b=>[b.left,b.top,b.right,b.bottom].map(rounded));
+  }
+  const active=[...root.querySelectorAll('[data-subject]')].find(g=>!g.closest('[data-outgoing]'));
+  if(!active)return result;
+  result.subject={action:active.dataset.subject,states:JSON.parse(active.dataset.states)};
+  const labels=[];
+  for(const el of active.querySelectorAll('[data-public]')){
+    if(!painted(el,root))continue;
+    const b=rect(el.getBoundingClientRect(),el.textContent);
+    if(el.getComputedTextLength()>Number(el.dataset.limit)+1)issues.push('action label exceeds slot: '+el.textContent);
+    const parent=active.parentElement.getBoundingClientRect(),bounds=rect(parent,'surface');
+    if(b.left<bounds.left||b.right>bounds.right||b.top<bounds.top||b.bottom>bounds.bottom)
+       issues.push('action label clipped: '+el.textContent);
+    if(labels.some(other=>collides(b,other)))issues.push('action labels overlap: '+el.textContent);
+    if(presenters.some(other=>collides(b,other)))issues.push('presenter over label: '+el.textContent);
+    labels.push(b);
+  }
+  const frameBasis=new DOMMatrix().translate(root.getBoundingClientRect().left,root.getBoundingClientRect().top)
+                .scale(root.getBoundingClientRect().width/1080);
+  const parts=[];
+  for(const el of active.querySelectorAll('[data-part]')){
+    const parent=el.parentElement.getScreenCTM();
+    const self=el.getScreenCTM();
+    const obj={name:el.dataset.part,visible:painted(el,root),matrix:relativeTransform(parent,self)};
+    if(el.dataset.output){
+      obj.output=JSON.parse(el.dataset.output);
+      const guide=[...active.querySelectorAll('[data-reference]')].find(g=>g.dataset.reference===el.dataset.part);
+      if(guide&&painted(guide,root)){
+        obj.guide=relativeTransform(frameBasis,guide.getScreenCTM());
+        obj.pose=relativeTransform(guide.getScreenCTM(),self);
+      }
+    }
+    if(el.dataset.travel){
+      obj.driver=el.dataset.actuator;
+      obj.channel=Number(el.dataset.channel);
+      obj.direction=Number(el.dataset.direction);
+      obj.phase=Number(el.dataset.phase);
+      obj.base=relativeTransform(frameBasis,parent);
+    }
+    parts.push(obj);
+  }
+  result.parts=parts;
+  return result;
 }

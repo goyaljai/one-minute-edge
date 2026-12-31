@@ -57,6 +57,9 @@ def promote_ready(config,corrected):
     expected=config.data/"corrections"/"jobs"/ident
     if corrected!=expected or corrected.is_symlink() or corrected.resolve()!=corrected:
         raise ValueError("Unexpected corrected edition")
+    from publication import controlled
+    if controlled(corrected) or controlled(original):
+        return False
     stage=read(corrected/"state.json")["stage"]
     if stage not in {"ready","complete"}:
         return False
@@ -89,7 +92,8 @@ def reconcile(config):
     root=config.data/"corrections"/"jobs"
     for path in root.glob("*/state.json"):
         corrected=path.parent
-        if corrected.is_symlink() or read(path)["stage"] not in {"ready","complete","draft"}:
+        from publication import controlled
+        if controlled(corrected) or corrected.is_symlink() or read(path)["stage"] not in {"ready","complete","draft"}:
             continue
         try:
             if read(path)["stage"]=="draft":

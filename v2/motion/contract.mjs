@@ -1,3 +1,4 @@
+import {displayFields} from './display.mjs';
 import {z} from 'zod';
 import {at} from './design.mjs';
 import catalog from './catalog.json' with {type:'json'};
@@ -19,7 +20,7 @@ const tableau=z.object({source:slot,target:slot,sourceLabel:z.string().min(1).ma
   change:z.enum(['transfer','reject','inspect','recover','contrast','overload']),
   outcome:z.string().min(1).max(26)}).strict();
 export const diagram=z.union([
-  z.object({kind:z.literal('story'),props:z.array(prop).min(2).max(6),steps:z.array(tableau).min(4).max(9),
+  z.object({kind:z.literal('story'),props:z.array(prop).min(1).max(6),steps:z.array(tableau).min(4).max(9),
     illustrative:z.literal(true)}).strict().refine(d=>{
       const names=new Set(d.props.map(p=>p.slot));
       const used=new Set(d.steps.flatMap(s=>[s.source,s.target]));
@@ -59,8 +60,9 @@ export const scene = z.object({
     start:frames,duration:frames,returnFrames:frames,zoom:z.number().min(1).max(1.8)}).strict().optional(),
   id:z.string(),format:z.enum(['A','B']),line:z.string(),tag:z.enum(['fiction','opinion','fact']),
   claimIds:z.array(z.string()),stress:z.string(),delivery:z.string(),
-  title:z.string(),preview:z.enum(['hook','diagnosis','result']).nullable(),
-  copy:z.object({label:z.string(),result:z.string(),detail:z.string()}).strict(),
+  title:z.string().refine(s=>[...s].length<=displayFields.title.savedMax),preview:z.enum(['hook','diagnosis','result']).nullable(),
+  copy:z.object({label:z.string(),result:z.string().refine(s=>[...s].length<=displayFields['copy.result'].savedMax),
+    detail:z.string().refine(s=>[...s].length<=displayFields['copy.detail'].savedMax)}).strict(),
   layout:z.enum(Object.keys(catalog)), set:z.enum(['phone','office','terminal','classroom','street','server']),
   camera:z.enum(['locked','push']), transition:z.enum(['cut','match','focus','wipe']),
   start:frames,duration:frames, captions:z.array(group),

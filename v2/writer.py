@@ -5,7 +5,7 @@ from copy import deepcopy
 from agent import ask
 from config import ROOT
 from contracts import BEAT, array, obj, text, validate, bounded, one
-from timeline import NeedsRewrite,schedule,token
+from timeline import NeedsRewrite,schedule,token,reflow,significant
 
 PHRASES = obj(**{key:item for key,item in BEAT["properties"].items() if key!="groups"})
 PHRASES["properties"]["pause"] = bounded(0.25,0.65)
@@ -43,7 +43,10 @@ def normalize(proposal,cta):
         line=" ".join(line.split())
         if not line:
             raise ValueError(f"Write a complete sentence for {b['id']}")
-        b["groups"]=partition(line.split())
+        groups=partition(line.split())
+        if 0<i<len(beats)-1 and any(not any(map(significant,g.split())) for g in groups):
+            groups=reflow(groups)
+        b["groups"]=groups
         b["line"]=line
         if token(b["stress"]) not in map(token,line.split()):
             b["stress"]=max(line.split(),key=len)

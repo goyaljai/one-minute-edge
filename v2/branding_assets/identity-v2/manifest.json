@@ -1,0 +1,220 @@
+{
+  "version": 2,
+  "displayBrand": "LevelUp with Jai",
+  "tagline": "Level up your career with Jai",
+  "configuredAppName": "Level up with Jai",
+  "colors": {
+    "forest": "#173D35",
+    "orange": "#E66B35",
+    "cream": "#FFFDF7",
+    "muted": "#63746C"
+  },
+  "typography": "Nunito 900 and 1000; SIL Open Font License included",
+  "productionSource": "Original authored SVG paths and typeset layouts. Image-generation ribbon exploration informed direction but is not used as production artwork.",
+  "sources": [
+    {
+      "title": "Google Play preview assets",
+      "url": "https://support.google.com/googleplay/android-developer/answer/9866151?hl=en"
+    },
+    {
+      "title": "Google Play icon design specifications",
+      "url": "https://developer.android.com/distribute/google-play/resources/icon-design-specifications"
+    }
+  ],
+  "checked": "2026-12-31",
+  "files": [
+    {
+      "path": "design/tokens.json",
+      "purpose": "Reusable design tokens",
+      "sha256": "4cfbafef6d7c08c612362697686b1c3f3c1475deb5fef4e056eff6037c7ef933"
+    },
+    {
+      "path": "source/design-notes.md",
+      "purpose": "Creative provenance and source explanation",
+      "sha256": "8413fc1ce93c60935c88517aedfcb32d276731db9ba465eb289f472575552031"
+    },
+    {
+      "path": "source/mark.svg",
+      "purpose": "Original editable vector brand mark",
+      "sha256": "6ec0853ce68c86286f0e9cc3a18cc49a262f33dd3a01ef63d429526a4c0259ce"
+    },
+    {
+      "path": "source/mark-forest.svg",
+      "purpose": "Single-colour editable mark",
+      "sha256": "d25f8764d2fcbe004ff017a34003d228bcb0b456896d335317600a855d1c0320"
+    },
+    {
+      "path": "source/mark-ivory.svg",
+      "purpose": "Single-colour editable inverse mark",
+      "sha256": "80d88492094a100d80aaf928d3494f718b4a9cc0ca821ae29d94541a3c2ecf08"
+    },
+    {
+      "path": "source/wordmark.svg",
+      "purpose": "Editable typeset vector wordmark with embedded licensed Nunito",
+      "sha256": "56e141321b220417932df8dff53e2c679b4c1cb71693c76c8d1600d197db3c62"
+    },
+    {
+      "path": "source/wordmark-dark.svg",
+      "purpose": "Editable dark-background vector wordmark with embedded Nunito",
+      "sha256": "83caaf5f6454826382a25ad271785a9b22e32a21a304d6daa4243c359e0ef921"
+    },
+    {
+      "path": "fonts/Nunito-OFL.txt",
+      "purpose": "Nunito font licence",
+      "sha256": "ee9491ad3ea5d390878695bd6cce49beb3cacd5c4312f8ab574b541e9f7afa21"
+    },
+    {
+      "path": "fonts/Nunito-900.woff2",
+      "purpose": "Locally bundled font used by wordmark",
+      "sha256": "0b8fd77cb2bc644e19678818e1160f8fa9de1852b795c754e0d20a966a0eae5d"
+    },
+    {
+      "path": "fonts/Nunito-1000.woff2",
+      "purpose": "Locally bundled font used by wordmark",
+      "sha256": "c83e949a64a59c814e8d16a4adf3a8a36e91ee4030ed834e86d451c3d8475870"
+    },
+    {
+      "path": "logo/mark-transparent-2048.png",
+      "purpose": "Transparent high-resolution mark",
+      "width": 2048,
+      "height": 2048,
+      "alpha": true,
+      "sha256": "4e25eb68c12d4fa0715ecef7a2cac14d11f88641cf06162a8b9ad285f4259f6b"
+    },
+    {
+      "path": "logo/mark-forest-1024.png",
+      "purpose": "One-colour forest mark",
+      "width": 1024,
+      "height": 1024,
+      "alpha": true,
+      "sha256": "c1bf422f77a12e086be1286cc8176d5e86160d0f6096cb92a68d75cb93f1d305"
+    },
+    {
+      "path": "logo/mark-ivory-1024.png",
+      "purpose": "One-colour ivory mark",
+      "width": 1024,
+      "height": 1024,
+      "alpha": true,
+      "sha256": "fb563b1f524b9710f67b8c3501bf919ef406800d1a37b69b399fea2dda2f28ee"
+    },
+    {
+      "path": "play-store/app-icon-512.png",
+      "purpose": "Google Play listing icon; full square, no baked mask/shadow",
+      "width": 512,
+      "height": 512,
+      "alpha": true,
+      "sha256": "2f002f68073ccc0bf0230d5b034073f01e474fd84e5cf70231454fe4d9f8e859"
+    },
+    {
+      "path": "social/profile-1080.png",
+      "purpose": "Instagram or social avatar; preview in a circular crop",
+      "width": 1080,
+      "height": 1080,
+      "alpha": false,
+      "sha256": "585303da99b03550bb10882af27860ea6f41618fd491eeb737e9268ad4c97390"
+    },
+    {
+      "path": "android/res/mipmap-mdpi/ic_launcher.png",
+      "purpose": "Legacy Android launcher icon",
+      "width": 48,
+      "height": 48,
+      "alpha": true,
+      "sha256": "5a08ad84da6edc1e1b3a48fe9773947b4a5d2f8a24c3907574bc01fd14a43cdc"
+    },
+    {
+      "path": "android/res/mipmap-hdpi/ic_launcher.png",
+      "purpose": "Legacy Android launcher icon",
+      "width": 72,
+      "height": 72,
+      "alpha": true,
+      "sha256": "7ca034709d0eb734bf1cf1304a80bb77f33b559033f812357e238500bbeb30ec"
+    },
+    {
+      "path": "android/res/mipmap-xhdpi/ic_launcher.png",
+      "purpose": "Legacy Android launcher icon",
+      "width": 96,
+      "height": 96,
+      "alpha": true,
+      "sha256": "8347a1638a63de58309deeafbc4306487607672c63071f577db12ab97fe65a4b"
+    },
+    {
+      "path": "android/res/mipmap-xxhdpi/ic_launcher.png",
+      "purpose": "Legacy Android launcher icon",
+      "width": 144,
+      "height": 144,
+      "alpha": true,
+      "sha256": "9bc070a0a24fb92f6f75b662f861609beeda74c7f6b697658b9169e04670835d"
+    },
+    {
+      "path": "android/res/mipmap-xxxhdpi/ic_launcher.png",
+      "purpose": "Legacy Android launcher icon",
+      "width": 192,
+      "height": 192,
+      "alpha": true,
+      "sha256": "91b1f3678ae2ab15e2f9dfe6297ad35de6beba843e425cec38a0a81b5f9a908b"
+    },
+    {
+      "path": "android/res/drawable-nodpi/ic_launcher_foreground.png",
+      "purpose": "Adaptive launcher foreground; transparent safe zone",
+      "width": 432,
+      "height": 432,
+      "alpha": true,
+      "sha256": "b2a72d5469b9b7cb2bb597141bca7172815a58289f4e573aac6e486d28ea1567"
+    },
+    {
+      "path": "android/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "purpose": "Android adaptive icon wiring",
+      "sha256": "661a4251a94c4905f062f9df8ec90e15cd4c6ebd07fb369df31f97e52d702d8b"
+    },
+    {
+      "path": "android/res/values/brand_colors.xml",
+      "purpose": "Android launcher background",
+      "sha256": "cc058cac4a9b62771bb12c7b739e3975e33ec4ac516e82e1ae006761219b7683"
+    },
+    {
+      "path": "logo/wordmark-light-2000.png",
+      "purpose": "Transparent primary horizontal logo",
+      "width": 2000,
+      "height": 640,
+      "alpha": true,
+      "sha256": "18fd2ffbf7bf80cc01dba228323397a791e08a71c89eda515740bb4b566e933c"
+    },
+    {
+      "path": "logo/wordmark-dark-2000.png",
+      "purpose": "Horizontal logo on forest background",
+      "width": 2000,
+      "height": 640,
+      "alpha": false,
+      "sha256": "2cf8d76f174cf76ccf5eee70c6c0faa3bb177d530929fac5e471c6185ed00b21"
+    },
+    {
+      "path": "source/feature-graphic.svg",
+      "purpose": "Editable feature graphic; branding, no fabricated app UI",
+      "sha256": "5a0bcfa61514bbc951b14ffd732cdbd4c8fd0b4a0f427a3898fd59c63beccdc3"
+    },
+    {
+      "path": "play-store/feature-graphic-1024x500.png",
+      "purpose": "Google Play feature graphic, RGB without alpha",
+      "width": 1024,
+      "height": 500,
+      "alpha": false,
+      "sha256": "3ee50cc1d6a29bc4345251ea2a6c3781d2b3b4d63ad69b03408c7a0938eadd22"
+    },
+    {
+      "path": "social/brand-post-1080.png",
+      "purpose": "Square social brand introduction",
+      "width": 1080,
+      "height": 1080,
+      "alpha": false,
+      "sha256": "3edcf706fc4737e0b868796305906421213ea32e0c8490fede9bf7ef930400a9"
+    },
+    {
+      "path": "social/story-1080x1920.png",
+      "purpose": "Portrait social brand card with safe central placement",
+      "width": 1080,
+      "height": 1920,
+      "alpha": false,
+      "sha256": "92f591adc62f7ba4faeaef1d13fc6e1aed6d8da62cd0091388c14a6a5c306ad8"
+    }
+  ]
+}

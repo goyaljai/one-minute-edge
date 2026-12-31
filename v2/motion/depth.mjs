@@ -30,3 +30,10 @@ export function subjectGeometry(height){
   const compact=height===611;
   return {cy:compact?326:410,size:compact?372:376,labelWidth:198,labelLeft:15,labelRight:727};
 }
+
+// An explanatory schematic can accompany a shared subject, never erase it.
+export function schematicGeometry(height,shared){
+  const drawingHeight=shared?Math.min(300,Math.round(height*.3)):height-212;
+  const subjectWidth=height===611?240:310;
+  return {drawingHeight,subjectWidth,subjectY:height-130-subjectWidth*336/410};
+}

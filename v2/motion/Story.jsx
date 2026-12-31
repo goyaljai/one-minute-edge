@@ -4,7 +4,7 @@ import {Img} from 'remotion';
 import {layerOpacity} from './kinetics.mjs';
 import {appliedForces,vectorPose,vectors} from './vectors.mjs';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
-import {objectPlane,propMaterial,subjectGeometry} from './depth.mjs';
+import {objectPlane,propMaterial,subjectGeometry,schematicGeometry} from './depth.mjs';
 import {DepthSurface,GroundShadow} from './DepthSurface';
 
 export const StudioAssets=createContext({});
@@ -208,7 +208,7 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
   return <>
     <div data-box="stage" style={{...box(70,440,940,h)}}>
       <DepthSurface height={h}/>
-      <div style={{...box(0,33,940,48),textAlign:'center',...cap(29,c.amber)}}>{row.verb}</div>
+      {/* The action verb is a private direction. Only public labels are typeset. */}
       {paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result}}/>:
         schematic?.parts&&!(vectors.has(view)&&row.source===row.target)?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
         row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view}/>:<>
@@ -242,7 +242,9 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
 
 function Schematic({scene,frame,art,row,height}){
   const lens=objectLens(scene,frame);
-  const h=(height-212)*(lens?.phase===undefined?1:.75+.25*lens.phase),w=Math.round(h*410/336);
+  const shared=row.source===row.target;
+  const geometry=schematicGeometry(height,shared);
+  const h=geometry.drawingHeight*(lens?.phase===undefined?1:.75+.25*lens.phase),w=Math.round(h*410/336);
   const elapsed=frame-at(scene,'act');
   const travel=at(scene,'result')-at(scene,'act');
   return <>
@@ -250,9 +252,11 @@ function Schematic({scene,frame,art,row,height}){
       const enter=i===0?0:at(scene,'act')+travel*(i-1)/Math.max(1,art.parts.length-2);
       const p=smooth((frame-enter+1)/12);
       const t=smooth(elapsed/Math.max(1,travel));
-      return <Img key={part.name} src={part.image} style={{...box((940-w)/2+part.dx*t*w/410,91+(height-212-h)/2+part.dy*t*h/336,w,h),
+      return <Img key={part.name} src={part.image} style={{...box((940-w)/2+part.dx*t*w/410,91+(geometry.drawingHeight-h)/2+part.dy*t*h/336,w,h),
         opacity:p,transform:'translateY('+((1-p)*15)+'px)',filter:'drop-shadow(0px 6px 7px #0004)'}}/>;
     })}
+    {shared&&<StageProp slot={row.source} row={row} x={470-geometry.subjectWidth/2}
+      y={geometry.subjectY} width={geometry.subjectWidth} frame={frame} phase={step(scene,'result',frame)} flat/>}
     {[row.sourceLabel,row.targetLabel].map((label,i)=><div key={i} style={{
        ...box(40+i*455,height-103,405,56),textAlign:'center',opacity:i?step(scene,'result',frame):1,
        ...text(Math.min(40,635/label.length),i?c.amber:c.ivory)}}>{label}</div>)}

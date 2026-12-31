@@ -2,6 +2,7 @@
 import math
 import re
 
+from calculations import check_numeric
 from contracts import CATALOG, CTA_FRAMES, FPS, LINE, MAX_FRAMES, MOVIE, SCRIPT, TOPIC, validate
 
 
@@ -11,6 +12,52 @@ class NeedsRewrite(ValueError):
 
 def token(word):
     return word.casefold().strip(".,?!…:;()[]'‘’“”\"")
+
+
+# These connective words may stay in dialogue but should never receive a cue.
+CONNECTORS=frozenset("""the a an at it i to is of on if for from as and its with before when of in our
+they this was during will can can't cannot you we your my all do does while then than that these those do
+have has had he she or so only again about how which what where why there here enough your it's their our
+into who one’s who’s also still are did along by most without up after ya pe ko thi ke hai hi aur bhi par
+kya ho ki ke hai nahi se ka kya hain karein aap hum ko jab unke usse kar jaise liye mein toh kyun
+tay karta karte karti karna kiya kiye banata banati banate rahi raha padta rakhe rakhna chahiye karo kijiye
+karegi milega milegi milta milti banaiye karke milkar lekin us par tak se har kab ek
+get gets takes take tell happens happen alone question need needs share about very really typical
+some just every an is your only still should could make need and represent represents what how can create""".split())
+
+
+def significant(word):
+    w=token(word).replace("’","'")
+    return bool(w and w not in CONNECTORS and any(c.isalnum() for c in w))
+
+
+def reflow(groups):
+    """Repair a dangling glue-word group without changing text, order or reading duration."""
+    words=" ".join(groups).split()
+    boundaries=set()
+    n=0
+    for g in groups:
+        n+=len(g.split())
+        boundaries.add(n)
+    best={0:(0,[])}
+    for j in range(1,n+1):
+        choices=[]
+        for i in range(max(0,j-4),j):
+            if i not in best or not any(map(significant,words[i:j])):
+                continue
+            cost,parts=best[i]
+            phrase=" ".join(words[i:j])
+            penalty=(j not in boundaries)*4+sum(i<k<j for k in boundaries)*4
+            if len(phrase)>25 and j-i>1:
+                continue
+            penalty+=max(0,len(phrase)-24)**2+(j-i==1)*5
+            penalty+=int(not significant(words[j-1]))
+            choices.append((cost+penalty,[*parts,phrase]))
+        if choices:
+            best[j]=min(choices)
+    if n not in best:
+        raise NeedsRewrite("This phrase needs a concrete term for emphasis")
+    return best[n][1]
 
 
 def caption_groups(groups, emphasis, duration):
@@ -25,9 +72,10 @@ def caption_groups(groups, emphasis, duration):
         count += len(words)
         end = round(duration * count / total)
         # One editorial accent per phrase. It is not a measured word onset.
-        highlight = next((i for i, w in enumerate(words) if token(w) == token(emphasis)),
-                         max(range(len(words)), key=lambda i: (any(c.isdigit() for c in words[i]),
-                                                               len(token(words[i])))))
+        candidates=[i for i,w in enumerate(words) if significant(w)]
+        highlight=max(candidates or range(len(words)),key=lambda i:(
+            token(words[i])==token(emphasis), any(c.isdigit() for c in words[i]),
+            words[i].isupper(), len(token(words[i]))))
         captions.append(dict(words=words, highlight=highlight, start=previous, duration=end - previous))
         previous = end
     return captions
@@ -170,6 +218,8 @@ def compile_movie(brief, script, selection, wps, app_name):
     for i, ((beat,frames),shot) in enumerate(zip(windows,script["shots"],strict=True)):
         if beat["id"] != shot["id"] or any(s["id"] == beat["id"] for s in scenes):
             raise ValueError("Scene IDs must be unique and match their lines")
+        if shot.get("code"):
+            check_numeric(shot["code"])
         layout = CATALOG[shot["layout"]]
         if (layout["family"] not in {"all",family} and
             not (family=="classifier_single" and layout["family"]=="classifier" and shot["layout"] not in {"triage","verdict"}) and

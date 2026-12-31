@@ -1,5 +1,6 @@
 """Closed contracts for pilot inputs and frame-based scene documents."""
 import json
+from display import FIELDS
 from pathlib import Path
 from jsonschema import Draft202012Validator
 
@@ -39,6 +40,19 @@ def bounded(start, stop):
 def validate(schema, data):
     error = next(Draft202012Validator(schema).iter_errors(data), None)
     if error:
+        # An optional object otherwise reports "not valid under any of the given
+        # schemas" even when the only mistake is one over-length string.
+        def precise(e):
+            if e.validator=="maxLength":
+                return e
+            for child in e.context:
+                found=precise(child)
+                if found is not None:
+                    return found
+        limit=precise(error)
+        if limit is not None:
+            path=".".join(str(k) for k in limit.absolute_path) or "document"
+            raise ValueError(f"{path} has {len(limit.instance)} characters, maximum {limit.validator_value}. Rewrite it in full")
         field = ".".join(str(k) for k in error.absolute_path) or "document"
         raise ValueError(f"{field}: {error.message}")
     return data
@@ -62,12 +76,12 @@ SHORT = {"type": "string", "maxLength": 38}
 MOVE_BRIEF = obj(preset=one(*PRESETS),target=one("gesture","thread","source","destination","reading","subject","evidence"),
                  reason=text(220),cue=text(96),label={"type":"string","maxLength":22})
 MOVE=obj(**MOVE_BRIEF["properties"],start=integer(),duration=integer(1),returnFrames=integer(),zoom=bounded(1,1.8))
-SHOT = dict(copy=obj(label=SHORT, result=SHORT, detail=SHORT),
+SHOT = dict(copy=obj(label=SHORT, result=dict(SHORT,maxLength=FIELDS["copy.result"]["savedMax"]), detail=dict(SHORT,maxLength=FIELDS["copy.detail"]["savedMax"])),
             preview={"anyOf": [one("hook","diagnosis","result"), {"type": "null"}]},
             layout=one(*CATALOG),
             set=one("phone","office","terminal","classroom","street","server"), camera=one("push", "locked"),
             transition=one("cut", "focus", "match", "wipe"),
-            title={"type": "string", "maxLength": 44}, characters=array(ACTOR, 0, 1))
+            title={"type": "string", "maxLength": FIELDS["title"]["savedMax"]}, characters=array(ACTOR, 0, 1))
 MEASUREMENT = obj(rates=array(integer(24, 480), 2, 2), workMs=bounded(.1, 100), uiMs=bounded(.1, 100),
                   task=text(18), lanes=array(text(16), 2, 2), illustrative={"const": True, "type": "boolean"})
 TRACE = obj(**MEASUREMENT["properties"], presentation=obj(target=integer(1,10),
@@ -86,7 +100,7 @@ ART_BRIEF = obj(slot=SLOT, subject=text(160),style=text(180),tags=array(text(32)
 TABLEAU = obj(source=SLOT,target=SLOT,sourceLabel=text(16),targetLabel=text(16),
               verb=text(18),change=one("transfer","reject","inspect","recover","contrast","overload"),
               outcome=text(26))
-STORY = obj(kind=one("story"),props=array(ART_BRIEF,2,6),steps=array(TABLEAU,4,9),
+STORY = obj(kind=one("story"),props=array(ART_BRIEF,1,6),steps=array(TABLEAU,4,9),
             illustrative={"const":True,"type":"boolean"})
 DIAGRAM = {"anyOf":[MEASUREMENT,TRACE,CLASSIFIER,CLASSIFIER_SINGLE,DECODER,STORY]}
 ILLUSTRATION = obj(subject=text(), style=text(), tags=array(text(40),2,12))
