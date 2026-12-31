@@ -18,12 +18,12 @@ This is the release checklist for the production Studio at `/v2/`. Ship only the
   no automatic publication, language selection and a fresh brand snapshot.
 - [x] Run the Python and JS tests, build Remotion, inspect the diff and public
   history, and confirm there are no owner inputs, tokens or generated media.
-- [ ] Commit and fast-forward the production branch. Verify the remote commit.
-- [ ] Stage and smoke-test the site and worker. Drain safely, keep a rollback
+- [x] Commit and fast-forward the production branch. Verify the remote commit.
+- [x] Stage and smoke-test the site and worker. Drain safely, keep a rollback
   point, install, then check private access, real playback and downloads.
-- [ ] Archive the old series manifest and replace the queue once, preserving
+- [x] Archive the old series manifest and replace the queue once, preserving
   prior videos. Verify the job count, ordering, settings and running worker.
-- [ ] Remove the disposable pilot workspace and only clean, merged testing
+- [x] Remove the disposable pilot workspace and only clean, merged testing
   worktrees. Preserve the production checkout and private review files.
 
 ## Operating rules
@@ -49,7 +49,23 @@ now describe the component that actually appears. The independent critic remains
 advisory. It missed local motion on its own in three calibration trials. Keep
 the independent motion and repeated-action checks mandatory.
 
-Release tests passed for 121 Python cases and 38 JavaScript cases. A direct
+Release tests passed for 122 Python cases and 38 JavaScript cases. A direct
 render of both localized closing cards exposed an overflow with a shorter
 brand name. The renderer now measures loaded glyphs before layout. Both
 closing cards passed the repeat test and a 360-pixel visual inspection.
+
+## Rollout evidence
+
+The mobile and desktop browser checks passed at viewport widths 390 and 1366.
+The authenticated tests verified the configured app name and store link,
+the logo on a new submission, the brand ZIP, unique queue entries, the
+active job, playback and seeking, and all five download hashes. Anonymous
+requests could not fetch the media. The previous exports are under Archive.
+
+The first restarted request exposed a text-based error dispatch left over
+from an older agent response. The script recovered in place. Roles are now
+typed for live validation errors and old checkpoints still parse. A regression
+test exercises the real validation and retry boundary with a simulated CLI.
+
+Release complete means the service runs the new code and accepted the queue.
+Each individual video still needs its own final checks and owner decision.

@@ -8,6 +8,24 @@ from tempfile import TemporaryDirectory
 from contracts import validate
 
 
+class AgentRejected(ValueError):
+    """Route recovery by agent role, independent of error wording."""
+
+    def __init__(self, role, attempts, error):
+        self.role=role
+        self.attempts=attempts
+        noun="attempt" if attempts==1 else "attempts"
+        super().__init__(f"{role} rejected after {attempts} {noun}: {error}")
+
+
+def rejected_by(error, role):
+    if isinstance(error, AgentRejected):
+        return error.role==role
+    # Earlier checkpoints keep only the original error text.
+    return str(error).startswith((f"{role} rejected twice:", f"{role} rejected after 2 attempt(s):",
+                                  f"{role} rejected after 2 attempts:"))
+
+
 def ask(config, role, prompt, schema, images=(), check=None):
     env = {k: os.environ[k] for k in ("PATH", "CODEX_HOME", "HOME", "LANG", "SSL_CERT_FILE") if k in os.environ}
     env["TMPDIR"] = str(config.data / "tmp")
@@ -43,7 +61,7 @@ def ask(config, role, prompt, schema, images=(), check=None):
                 return check(response) if check else response
             except ValueError as error:
                 if attempt+1==attempts:
-                    raise ValueError(f"{role} rejected after {attempts} attempt(s): {error}") from error
+                    raise AgentRejected(role,attempts,error) from error
                 feedback = "\n" + json.dumps({"prior":response,
                     "repair_required": str(error),
                     "instruction":"Fix the specific issue. Preserve the valid evidence and return the complete corrected object."})

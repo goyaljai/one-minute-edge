@@ -18,6 +18,32 @@ from writer import partition,draft
 
 
 class Recovery(Workspace,unittest.TestCase):
+    def test_live_agent_validation_routes_overlong_line_to_editor_once(self):
+        from agent import ask, AgentRejected, rejected_by
+        from pathlib import Path
+        from types import SimpleNamespace
+        import json
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        before=read(job/"writing.json")
+        too_long=deepcopy(answers["writer"])
+        too_long["beats"][2]["line"]=" ".join(["Long"]*20)
+        correction=dict(hooks=before["hooks"],lines=[b["line"] for b in before["beats"][1:-1]])
+        outputs=iter([too_long,too_long,correction])
+        def reply(args,**options):
+            Path(args[args.index("--output-last-message")+1]).write_text(json.dumps(next(outputs)))
+            return SimpleNamespace(returncode=0)
+        context={k:before[k] for k in ("topicId","format","language","claims","diagram")}
+        with patch("agent.subprocess.run",side_effect=reply) as cli:
+            fixed=draft(self.settings,read(job/"brief.json"),context,["hook",*(["Example"]*4),"CTA"],ask)
+        self.assertEqual(cli.call_count,3)
+        self.assertEqual(fixed["beats"],before["beats"])
+        self.assertEqual(fixed["claims"],before["claims"])
+        self.assertTrue(rejected_by("writer rejected after 2 attempt(s): timing","writer"))
+        self.assertFalse(rejected_by(AgentRejected("director",2,"invalid"),"writer"))
+        self.assertFalse(rejected_by("writer unavailable","writer"))
+
     def test_overlong_writer_gets_one_focused_edit_with_evidence_preserved(self):
         job=self.automatic()
         answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])

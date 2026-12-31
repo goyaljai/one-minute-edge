@@ -11,6 +11,7 @@ from threading import Thread
 from allowance import refresh
 
 from config import ROOT, Settings
+from agent import rejected_by
 from companions import recording_material
 from critic import DIMENSIONS, needs_attention, review_export
 from frame_audit import audit_movie
@@ -221,7 +222,7 @@ def recover(job,reason):
             return True
         if (not (job/"approval.json").exists() and (job/"writing.json").is_file()
                 and (job/"brief.json").is_file() and not (job/"editorial-original.json").exists()
-                and str(reason).startswith("writer rejected twice:")
+                and rejected_by(reason,"writer")
                 and not (job/"copy-repair.json").exists()):
             write(job/"copy-repair.json",dict(reason=str(reason)[:500]))
             status(job,"script_check","Keeping the checked opening and correcting the remaining lines")

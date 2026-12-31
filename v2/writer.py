@@ -2,7 +2,7 @@
 import json
 from math import floor
 from copy import deepcopy
-from agent import ask
+from agent import ask, rejected_by
 from config import ROOT
 from contracts import BEAT, array, obj, text, validate, bounded, one
 from timeline import NeedsRewrite,schedule,token,reflow,significant
@@ -94,7 +94,7 @@ def draft(config, brief, research, purposes, invoke=ask):
     try:
         return invoke(config,"writer",prompt+"\n"+json.dumps(params,ensure_ascii=False),schema,check=check)
     except ValueError as error:
-        if candidate is None or not (isinstance(error,NeedsRewrite) or str(error).startswith("writer rejected twice:")):
+        if candidate is None or not (isinstance(error,NeedsRewrite) or rejected_by(error,"writer")):
             raise
         # One narrow editing stage after the writer's bounded schema retry.
         # Preserve identity, factual tags, evidence, pauses and visual inputs.
