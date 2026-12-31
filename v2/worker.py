@@ -18,6 +18,7 @@ from frame_audit import audit_movie
 from director import direct
 from storyboard import directed_script
 from artwork import acquire
+from asset_requests import reconcile_assets
 from branding import current_logo
 from jobs import (approve_stills, check_approval, check_render_approval, lock,
                   lookup, read, render_fingerprint, status, write)
@@ -283,7 +284,7 @@ def retry_failed(job,config):
     from hashlib import sha256
     files=('worker.py','calculations.py','topic-scope.txt','lesson-direction.txt',
            'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs',
-           'storyboard.py','quality.py','display.py')
+           'storyboard.py','quality.py','display.py','asset_requests.py')
     release=sha256(b''.join((ROOT/p).read_bytes() for p in files)).hexdigest()
     with lock(job/'execution.lock',wait=False),lock(job/'state.lock'):
         state=read(job/'state.json')
@@ -399,6 +400,7 @@ def process(job, config):
         status(job, "artwork", "Checking reusable artwork and reviewing new illustrations")
         direction=read(job / "direction.json")
         if "resources" in direction:
+            reconcile_assets(job,direction['resources'])
             for spec in direction["resources"]:
                 acquire(config, job, {k:v for k,v in spec.items() if k!="kind"},kind=spec["kind"])
             write(job/"placements.json",direction["placements"])
