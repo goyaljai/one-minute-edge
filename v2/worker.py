@@ -284,7 +284,8 @@ def retry_failed(job,config):
     from hashlib import sha256
     files=('worker.py','calculations.py','topic-scope.txt','lesson-direction.txt',
            'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs',
-           'storyboard.py','quality.py','display.py','asset_requests.py')
+           'storyboard.py','quality.py','display.py','asset_requests.py',
+           'writer.py','script_check.py','final-editor.txt')
     release=sha256(b''.join((ROOT/p).read_bytes() for p in files)).hexdigest()
     with lock(job/'execution.lock',wait=False),lock(job/'state.lock'):
         state=read(job/'state.json')

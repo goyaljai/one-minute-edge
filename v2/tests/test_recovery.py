@@ -18,6 +18,53 @@ from writer import partition,draft
 
 
 class Recovery(Workspace,unittest.TestCase):
+    def test_final_topic_repair_is_checked_again_before_script_approval(self):
+        for passes in (True,False):
+            with self.subTest(passes=passes):
+                job=submit(self.settings,dict(title='Can a queue recover?',intent='create',nonce=('a' if passes else 'b')*32))
+                answers,invoke=mocked_chain(read(ROOT/'fixtures/topics.json')[3])
+                prepare_script(job,self.settings,invoke)
+                original=read(job/'writing.json')
+                write(job/'editorial-before-polish.json',original)
+                answers['script reviewer']=dict(decision='repair',hook=0,topicMatch=False,
+                    reason='The ending moved to the next lesson',changes=['Restore the current takeaway'])
+                answers['final editor']=dict(decision='approve',reason='Restore the current question',direction='Keep the example',
+                    edits=[dict(id=original['beats'][-2]['id'],line='Verify the saved result before retrying.',stress='Verify')])
+                failed=dict(matches=[False]*3,reasons=['Unanswered']*3)
+                after=dict(matches=[passes]*3,reasons=['Checked the final takeaway']*3)
+                with patch('script_check.compare_scope',side_effect=[failed,after]) as scope:
+                    if passes:
+                        review_script(job,self.settings,invoke)
+                        check_approval(job,self.settings)
+                        self.assertEqual(read(job/'writing.json')['beats'][-2]['line'],'Verify the saved result before retrying.')
+                    else:
+                        with self.assertRaisesRegex(ValueError,'Final editorial repair'):
+                            review_script(job,self.settings,invoke)
+                        self.assertFalse((job/'approval.json').exists())
+                        self.assertEqual(read(job/'writing.json'),original)
+                self.assertEqual(scope.call_count,2)
+
+    def test_timing_editor_rejects_over_budget_copy_at_the_agent_boundary(self):
+        from contracts import validate
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/'fixtures/topics.json')[3])
+        prepare_script(job,self.settings,invoke)
+        original=read(job/'writing.json');proposal=deepcopy(answers['writer'])
+        proposal['beats'][2]['line']=' '.join(['Long']*25)
+        def editor(c,role,prompt,schema,check):
+            if role=='writer':
+                try:check(proposal)
+                except ValueError as exc:raise ValueError('writer rejected twice: '+str(exc)) from exc
+            self.assertEqual(role,'timing copy editor')
+            self.assertIn('ownerBrief',prompt)
+            response=dict(hooks=original['hooks'],lines=[b['line'] for b in original['beats'][1:-1]])
+            invalid=deepcopy(response);invalid['lines'][0]=' '.join(['Long']*18)
+            with self.assertRaises(ValueError):validate(schema,invalid)
+            return check(response)
+        context={k:original[k] for k in ('topicId','format','language','claims','diagram')}
+        fixed=draft(self.settings,read(job/'brief.json'),context,['hook',*(['Example']*4),'CTA'],editor)
+        self.assertEqual(fixed['claims'],original['claims'])
+
     def test_director_rejects_control_characters_before_accepting_the_plan(self):
         from storyboard import direct_lesson
         job=self.automatic()
