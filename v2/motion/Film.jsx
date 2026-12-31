@@ -18,7 +18,7 @@ import {Lesson} from './Lesson';
 import {StudioAssets, Story, StageProp} from './Story';
 import {Trace, Ruler, Result, Evidence, Outcome} from './Instruments';
 import {Direction} from './Direction';
-import {panelCamera,coverSlot} from './moves.mjs';
+import {panelCamera,coverSlot,handoffEnd} from './moves.mjs';
 import {FoldingScope} from './FoldingScope';
 
 function Workbench({scene,frame,scenery}) {
@@ -145,6 +145,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
                    (scene.layout==='focus'&&scene.move?.preset==='count_up');
   const code=scene.preview!=='hook'&&scene.layout!=='end'&&usableCode(scene);
   const rig=placements.instruments?.[scene.id];
+  const handoff=handoffEnd(scene,rig);
   const oldRig=placements.instruments?.[previous?.id];
   const family=rig?.kind||Object.values(placements.instruments??{})[0]?.kind;
   validatePlan(scene,rig);
@@ -169,7 +170,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
       {title}
     </div>}
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
-      <Direction scene={scene} frame={frame} customMorph={instrument||!!rig}
+      <Direction scene={scene} frame={frame} handoff={handoff}
         previous={Prior&&<Prior scene={{...previous,language}} rig={oldRig} requirement={placements.requirements?.[previous?.id]} frame={previous.duration-1} name={appName} logo={logo}
           stepIndex={index-2} cover={cover} view={placements.views?.[previous.id]} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
       <Visual scene={scene} frame={frame} name={appName} logo={logo} rig={rig} requirement={placements.requirements?.[scene.id]}
@@ -181,6 +182,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
       </Outcome>}
     </AbsoluteFill>
     {scene.characters.map(actor=><Presenter actor={actor} key={actor.id} scene={scene} frame={frame}
+        enterAt={handoff} compact={placements.compactPresenters?.includes(scene.id)}
         program={assignment('performance',scene)?.program}/>)}
     {scene.preview!=='hook'&&scene.layout!=='end'&&<Captions scene={scene} frame={frame}/>}
     {wipe&&frame<motion.transition&&<AbsoluteFill style={{background:'linear-gradient(90deg,#a44b22,#ffbd59 97%,#ffdf96 97%)',opacity:.92,

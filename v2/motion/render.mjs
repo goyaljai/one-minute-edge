@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,existsSync,realpathSync,readdirSync,mkdirSync
 import {resolve,dirname,basename} from 'node:path';
 import {openBrowser,renderStill,renderMedia,renderFrames,selectComposition} from '@remotion/renderer';
 import {movie,scene,chooseFrames,encoding} from './contract.mjs';
-import {assertMotion} from './moves.mjs';
+import {assertMotion,entranceSamples} from './moves.mjs';
 import {withinFrame} from './kinetics.mjs';
 import {stage} from './presenter.mjs';
 import {reportPrefix} from './layout.mjs';
@@ -139,6 +139,9 @@ try {
     const samples=[...previews];
     if(checking)for(const s of plan.scenes){
       samples.push({frame:s.start,role:String(s.start)});
+      for(const frame of entranceSamples(s,placements.instruments?.[s.id])){
+        if(!samples.some(p=>p.frame===frame))samples.push({frame,role:String(frame)});
+      }
       for(const e of s.events){
         const frame=s.start+Math.min(s.duration-1,e.offset+14);
         if(samples.some(p=>Math.abs(p.frame-frame)<=4))continue;

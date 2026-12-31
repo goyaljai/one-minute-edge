@@ -13,7 +13,7 @@ from production import prepare_script
 from queue_view import activity
 from test_owner import mocked_chain
 from test_phase1 import Workspace
-from worker import recover,resume_export
+from worker import recover,resume_export,process,PreviewLayoutError
 from writer import partition,draft
 
 
@@ -304,6 +304,56 @@ class Recovery(Workspace,unittest.TestCase):
             (job/"video.mp4").write_bytes(b"existing")
             self.assertFalse(recover(job,"again"))
             self.assertFalse(resume_export(job,self.settings))
+
+    def test_layout_can_recover_after_writing_retry_but_only_once(self):
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        answers["script reviewer"]=dict(decision="use",hook=0,topicMatch=True,reason="Clear",changes=[])
+        review_script(job,self.settings,invoke)
+        from storyboard import compile_notes
+        script=read(job/"writing.json")
+        for note,beat in zip(answers["director"]["instructions"],script["beats"]):
+            note["move"]["cue"]=beat["groups"][0]
+        direction,movie=compile_notes(read(job/"brief.json"),script,0,self.settings,answers["director"])
+        write(job/"scenes.json",movie)
+        write(job/"direction.json",direction)
+        write(job/"recovery.json",dict(stage="writing",reason="shorten a line"))
+        before=read(job/"approval.json")
+        target=movie["scenes"][2]
+        frames=[s["start"]+e["offset"]+14 for s in movie["scenes"] for e in s["events"]]
+        (job/"preflight").mkdir()
+        write(job/"preflight/previews.json",[dict(frame=n) for n in frames[:3]])
+        samples=[dict(frame=n,count=4,issues=[]) for n in [0,*frames]]
+        for row in samples:
+            if target["start"]<=row["frame"]<target["start"]+target["duration"]:
+                row.update(issues=["presenter over text: Result"],repair="compact-presenter")
+        write(job/"preflight/layout.json",samples)
+        with patch("worker.run_renderer") as render,patch("worker.acquire"),patch("worker.finish") as encode:
+            process(job,self.settings)
+            self.assertEqual(read(job/"state.json")["stage"],"previewing")
+            self.assertEqual(read(job/"presenter-reflow.json")["scenes"],[target["id"]])
+            process(job,self.settings)
+            self.assertEqual(read(job/"placements.json")["compactPresenters"],[target["id"]])
+            self.assertEqual(read(job/"state.json")["stage"],"failed")
+            self.assertEqual(render.call_count,2)
+            encode.assert_not_called()
+        self.assertEqual(before,read(job/"approval.json"))
+        self.assertEqual(script,read(job/"writing.json"))
+        self.assertEqual(read(job/"recovery.json")["stage"],"writing")
+
+    def test_other_errors_never_trigger_a_presenter_retry(self):
+        job=self.automatic()
+        write(job/"approval.json",{})
+        status(job,"previewing","Checking")
+        actor=dict(frame=42,count=3,issues=["overlap"],repair="compact-presenter")
+        for other in [dict(frame=10,count=3,issues=["overflow"]),
+                      dict(frame=11,count=0,issues=["missing measurement"])]:
+            self.assertFalse(recover(job,PreviewLayoutError([actor,other])))
+        write(job/"approval.json",dict(previewFirst=True))
+        self.assertFalse(recover(job,PreviewLayoutError([actor])))
+        self.assertFalse((job/"presenter-reflow.json").exists())
+        self.assertFalse((job/"recovery.json").exists())
 
     def test_all_titles_are_owned_and_display_once(self):
         self.login()

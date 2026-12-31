@@ -161,6 +161,43 @@ def finish(job, config, selection, stage):
         print("Finished job storage cleanup skipped for",job.name,str(error)[:180],flush=True)
 
 
+class PreviewLayoutError(ValueError):
+    """A measured conflict needs a changed layout, never a blind retry."""
+    def __init__(self,samples):
+        self.problems=[s for s in samples if s["issues"] or not s.get("count")]
+        first=self.problems[0]
+        super().__init__(f"Preview frame {first['frame']} needs a layout change. {first['issues']}")
+
+
+def presenter_retry(job, problems):
+    """Reserve one local reflow, independent of script and agent retries."""
+    marker=job/"presenter-reflow.json"
+    if marker.exists() or not (job/"approval.json").is_file() or read(job/"approval.json").get("previewFirst"):
+        return False
+    if any(not s.get("count") or s.get("repair")!="compact-presenter" for s in problems):
+        return False
+    scenes=read(job/"scenes.json")["scenes"]
+    ids=set()
+    for row in problems:
+        scene=next((s for s in scenes if s["start"]<=row["frame"]<s["start"]+s["duration"]),None)
+        if not scene or not scene["characters"]:
+            return False
+        ids.add(scene["id"])
+    write(marker,dict(scenes=sorted(ids),frames=[s["frame"] for s in problems]))
+    status(job,"previewing","Giving the presenter more room and rechecking the layout")
+    return True
+
+
+def initial_preflight(job,config):
+    marker=job/"presenter-reflow.json"
+    if marker.is_file():
+        path=job/"placements.json"
+        placements=read(path) if path.exists() else {}
+        write(path,dict(placements,compactPresenters=read(marker)["scenes"]))
+    run_renderer(job,config,"preflight")
+    return accept_preflight(job,config)
+
+
 def accept_preflight(job, config):
     folder=job/"preflight"
     samples=read(folder/"layout.json")
@@ -171,9 +208,8 @@ def accept_preflight(job, config):
             or any(not any(abs(n-(s["start"]+min(s["duration"]-1,event["offset"]+14)))<=4 for n in covered)
                    for s in plan["scenes"] for event in s["events"])):
         raise ValueError("The preview does not cover the complete event plan")
-    for sample in samples:
-        if sample["issues"] or not sample.get("count"):
-            raise ValueError(f"Preview frame {sample['frame']} needs a layout change. {sample['issues']}")
+    if any(s["issues"] or not s.get("count") for s in samples):
+        raise PreviewLayoutError(samples)
     for role in ("hook","diagnosis","result"):
         shutil.copyfile(folder/(role+".png"),job/(role+".png"))
     write(job/"previews.json",previews)
@@ -204,6 +240,8 @@ def recover(job,reason):
         if stage not in {"failed","rewrite","writing","researching","research_queued","script_check",
                          "directing","queued","previewing","artwork"}:
             return False
+        if isinstance(reason,PreviewLayoutError):
+            return stage=="previewing" and presenter_retry(job,reason.problems)
         if (job/"editorial-original.json").exists() and not (job/"approval.json").exists():
             if (job/"editorial-before-polish.json").exists():
                 if (job/"final-editor.json").exists() or (job/"resolution.json").exists():
@@ -323,8 +361,7 @@ def process(job, config):
             if not (job/"assets").is_dir():
                 raise ValueError("The approved composition is missing its gallery. Request direction again.")
         status(job, "previewing", "Checking the layout at each visual change")
-        run_renderer(job,config,"preflight")
-        if accept_preflight(job,config):
+        if initial_preflight(job,config):
             finish(job,config,selection,"render_queued")
     except TimeoutError as error:
         state=read(job/"state.json")

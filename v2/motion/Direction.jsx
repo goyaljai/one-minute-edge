@@ -4,7 +4,7 @@ import {box,c,cap,clamp,smooth,text} from './design.mjs';
 import {cameraAt,cameras,movePhase,viewport,objectLens,panelCamera} from './moves.mjs';
 
 // No heading, captions, actor or product action belongs to this transform tree.
-export function Direction({scene,frame,children,previous,customMorph=false}){
+export function Direction({scene,frame,children,previous,handoff}){
   const m=scene.move;
   if(!m)return children;
   const p=movePhase(scene,frame),kind=m.preset;
@@ -41,7 +41,7 @@ export function Direction({scene,frame,children,previous,customMorph=false}){
         padding:'20px 35px',border:'6px solid '+c.paper,borderRadius:27,boxShadow:'0 11px #6f251a'}}>{m.label}</span>
     </div>
   </>;
-  if(!previous||customMorph||!['wipe','crossfade','morph','overlay'].includes(kind))return children;
+  if(!previous||!handoff||frame>=handoff)return children;
   const styles=kind==='wipe'?{clipPath:'inset(0 '+((1-p)*100)+'% 0 0)'}:
     kind==='crossfade'?{opacity:p}:kind==='overlay'?{transform:'translateX('+((1-p)*53)+'%)',opacity:p}:
     {clipPath:'inset('+((1-p)*42)+'% '+((1-p)*26)+'% round '+(52*(1-p))+'px)',opacity:Math.min(1,p*3)};

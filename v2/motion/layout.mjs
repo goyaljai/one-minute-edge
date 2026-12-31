@@ -4,15 +4,17 @@ import {annotations} from './annotations.mjs';
 
 export const reportPrefix='studio-v2-layout ';
 
-export function auditBoxes(boxes) {
+export function auditBoxes(boxes,presenterIssues) {
   const failures=[];
   for(const [i,a] of boxes.entries()){
     if(a.left<0 || a.right>1080 || a.top<spacing.safeTop || a.bottom>spacing.bottom)
-      failures.push('outside safe area: '+a.name);
+      (presenterIssues&&a.name==='presenter'?presenterIssues:failures).push('outside safe area: '+a.name);
     for(const b of boxes.slice(i+1)){
       if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 &&
-         Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)
-        failures.push('overlap: '+a.name+' / '+b.name);
+         Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1){
+        const actor=a.name==='presenter'||b.name==='presenter';
+        (presenterIssues&&actor?presenterIssues:failures).push('overlap: '+a.name+' / '+b.name);
+      }
     }
   }
   return failures;
@@ -82,10 +84,15 @@ export function measure(root,scene,frame) {
     issues.push('opening title or caption error');
   if(scene.preview!=='hook' && scene.layout!=='end' && !boxes.some(b=>b.name==='caption'))
     issues.push('missing caption');
-  issues.push(...auditBoxes(boxes));
-  const detail=measureActions(root,rect,presented,issues);
+  const actorIssues=[];
+  issues.push(...auditBoxes(boxes,actorIssues));
+  const detail=measureActions(root,rect,presented,issues,actorIssues);
   const annotation=annotations(root);
   issues.push(...annotation.issues);
+  // Only a purely spatial presenter conflict has a deterministic retry.
+  // Keep every blocking issue in the report, including on the second pass.
+  if(actorIssues.length&&!issues.length)detail.repair='compact-presenter';
+  issues.push(...actorIssues);
   if(annotation.stats.labels)detail.annotations=annotation.stats;
   return {frame:scene.start+frame,count:boxes.length,issues:[...new Set(issues)],...detail};
 }
@@ -111,7 +118,7 @@ export function collides(a,b){
   return Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5&&
          Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5;
 }
-export function measureActions(root,rect,presenters,issues){
+export function measureActions(root,rect,presenters,issues,actorIssues=issues){
   const result={};
   if(presenters.length){
     const visitor=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
@@ -122,7 +129,7 @@ export function measureActions(root,rect,presenters,issues){
       range.selectNodeContents(node);
       for(const r of range.getClientRects()){
         const visible=rect(r,'glyphs');
-        if(presenters.some(b=>collides(b,visible)))issues.push('presenter over text: '+node.textContent);
+        if(presenters.some(b=>collides(b,visible)))actorIssues.push('presenter over text: '+node.textContent);
       }
     }
     result.presenter=presenters.map(b=>[b.left,b.top,b.right,b.bottom].map(rounded));
@@ -139,7 +146,7 @@ export function measureActions(root,rect,presenters,issues){
     if(b.left<bounds.left||b.right>bounds.right||b.top<bounds.top||b.bottom>bounds.bottom)
        issues.push('action label clipped: '+el.textContent);
     if(labels.some(other=>collides(b,other)))issues.push('action labels overlap: '+el.textContent);
-    if(presenters.some(other=>collides(b,other)))issues.push('presenter over label: '+el.textContent);
+    if(presenters.some(other=>collides(b,other)))actorIssues.push('presenter over label: '+el.textContent);
     labels.push(b);
   }
   const frameBasis=new DOMMatrix().translate(root.getBoundingClientRect().left,root.getBoundingClientRect().top)

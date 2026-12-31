@@ -62,8 +62,9 @@ function Colleague({actor,state}) {
     <circle cx="268" cy="263" r="18" fill="#E9A568"/></g></svg>;
 }
 
-export function Presenter({actor,scene,frame,program}) {
-  const s=stage(scene,actor,frame);
+export function Presenter({actor,scene,frame,program,enterAt=0,compact=false}) {
+  const s=stage(scene,actor,frame,enterAt,compact);
+  if(!s.arrival)return null;
   const start=Math.max(0,Math.min(s.cue-16,scene.duration-60));
   const progress=(frame-start)/59;
   const perform=actor.id==='bit'&&program&&progress>=0&&progress<=1;
@@ -72,7 +73,7 @@ export function Presenter({actor,scene,frame,program}) {
     s.index=plateAt(program.keys,progress,faces[s.clip].length);
   }
   const {left,top,size,clip,index,arrival,flip}=s;
-  const adjusted=actor.action==='run'?ease(frame/30):arrival;
+  const adjusted=actor.action==='run'?ease(s.age/30):arrival;
   return <div style={{...box(left,top,size,size),opacity:arrival}}>
     <div style={{...box('10%','83%','80%','12%'),background:'radial-gradient(ellipse,#100b09ee,transparent 68%)'}}/>
     <div data-box={actor.id==='bit'?undefined:'presenter'} style={{...box(0,0,'100%','100%'),transformOrigin:'center 78%',

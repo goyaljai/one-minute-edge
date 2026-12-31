@@ -78,6 +78,19 @@ export function assertMotion(scene,prior){
 export function movePhase(scene,frame){
   return smooth((frame-scene.move.start)/scene.move.duration);
 }
+// The previous composition owns the stage until its last painted frame.
+// A native instrument animates its own content and has no outgoing layer.
+export function handoffEnd(scene,rig){
+  const m=scene.move;
+  if(!scene.start||rig||(scene.layout==='scope'&&m?.preset==='morph')||
+    !['wipe','crossfade','morph','overlay'].includes(m?.preset))return 0;
+  return m.start+m.duration;
+}
+export function entranceSamples(scene,rig){
+  const end=handoffEnd(scene,rig);
+  if(!scene.characters?.length||!end)return [];
+  return [end-1,end,end+6,end+12].filter(f=>f<scene.duration).map(f=>scene.start+f);
+}
 export function reading(limit,span,progress){
   const fraction=clamp(progress);
   return {number:limit*fraction,width:span*fraction};
