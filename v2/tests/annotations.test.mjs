@@ -13,8 +13,19 @@ test('rendered annotation regressions at phone and full sizes, including exit fa
     const font=readFileSync('node_modules/@fontsource/nunito/files/nunito-latin-900-normal.woff2').toString('base64');
     await page.setContent('<style>@font-face{font-family:Nunito;src:url(data:font/woff2;base64,'+font+');font-weight:900}text{font:900 33px Nunito;letter-spacing:-.025em;text-anchor:middle;dominant-baseline:central}path{stroke:#fec;stroke-width:7px;fill:none}</style><main/>');
     await page.addScriptTag({content:readFileSync('motion/annotations.mjs','utf8').replace('export function annotations','window.annotations=function')});
+    await page.addScriptTag({content:readFileSync('motion/label.mjs','utf8').replace('export function fitLabel','window.fitLabel=function')});
     await page.evaluate(()=>document.fonts.load('900 33px Nunito'));
     for(const width of [360,1080]){
+      for(const label of ['Naya token 1','Next token 3','Previously cached 2']){
+        const check=await page.evaluate(({width,label})=>{
+          const root=document.querySelector('main');root.style.width=width+'px';
+          root.innerHTML='<svg width="100%" viewBox="0 0 960 600" data-annotations=""><text data-public="" x="38" y="184" style="font-size:34px;text-anchor:start" lengthAdjust="spacingAndGlyphs"></text><path data-connector="" d="M300 185H322"/></svg>';
+          const el=root.querySelector('text');el.textContent=label;
+          window.fitLabel(el,247,true);
+          return {length:el.getComputedTextLength(),text:el.textContent,issues:window.annotations(root).issues};
+        },{width,label});
+        assert(check.length<=248);assert.equal(check.text,label);assert.deepEqual(check.issues,[]);
+      }
       const read=(body,alpha=1)=>page.evaluate(({width,body,alpha})=>{
         const div=document.querySelector('main');
         div.style.width=width+'px';

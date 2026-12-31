@@ -1,7 +1,8 @@
-import React from 'react';
+import React,{useLayoutEffect,useRef} from 'react';
 import {AbsoluteFill} from 'remotion';
 import {box,c,clamp,ease,smooth,text} from './design.mjs';
 import {beat} from './demonstration.mjs';
+import {fitLabel} from './label.mjs';
 
 export const tone={mint:'#78F0C9',ice:'#ACDEFF',sun:'#FFC463',chalk:'#FFF7E6',red:'#FF8067',
   ink:'#10191F',body:'#162732',nickel:'#7A939E',dim:'#A9C2CA',edge:'#496977',muted:'#2F4752'};
@@ -11,9 +12,13 @@ export function Paint({id,colors,radial=false,x=0,y=1}){
     {colors.map((color,i)=><stop key={i} offset={i/(colors.length-1)} stopColor={color}/>)}
   </Shape>;
 }
-export function Label({x,y,children,size=39,width=400,color=tone.chalk,align='middle',alpha=1,linkedTo}) {
+export function Label({x,y,children,size=39,width=400,color=tone.chalk,align='middle',alpha=1,linkedTo,fit=false}) {
+  const node=useRef(null);
+  useLayoutEffect(()=>{
+    fitLabel(node.current,width,fit);
+  },[children,size,width,fit]);
   // Browser QA measures these exact glyphs, even when a parent transition is active.
-  return <text data-public="" data-for={linkedTo} data-limit={width} x={x} y={y} textAnchor={align}
+  return <text ref={node} lengthAdjust="spacingAndGlyphs" data-public="" data-for={linkedTo} data-limit={width} x={x} y={y} textAnchor={align}
     dominantBaseline="central" fontWeight={950} fontSize={size} fill={color} letterSpacing="-.025em"
     opacity={alpha}>{children}</text>;
 }

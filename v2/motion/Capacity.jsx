@@ -97,9 +97,9 @@ function Pairs({id,t,tags}){
     {[0,1,2].map(i=>{
       const p=i===0?1:i===1?t.action:t.effect;
       return <g key={i} transform={'translate(0 '+(175+i*137)+')'} opacity={.26+.74*p}>
-        <Label x={60} y={9} align="start" width={178} color={C.chalk}>{tags[2]+' '+(i+1)}</Label>
-        <path data-connector="" d="M249 10H303l-15 -14M303 10l-15 14" stroke={C.dim} strokeWidth="5" fill="none"/>
-        <g data-part={i===2?'pair':undefined} transform={'translate('+(-82*(1-p))+' 0)'}>
+        <Label x={38} y={9} align="start" width={247} size={34} fit color={C.chalk}>{tags[2]+' '+(i+1)}</Label>
+        <path data-connector="" d="M300 10H322l-10 -10M322 10l-10 10" stroke={C.dim} strokeWidth="5" fill="none"/>
+        <g data-part={i===2?'pair':undefined} transform={'translate('+(48*(1-p))+' 0)'}>
           {['green','warm'].map((color,j)=><Tile key={j} x={445+j*311} w={231} y={-10} d={25} h={40} color={color}/>)}
         </g>
       </g>;

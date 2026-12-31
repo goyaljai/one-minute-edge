@@ -1,11 +1,10 @@
 """A closed, non-executable numeric vocabulary for teaching panels."""
 from decimal import Decimal, localcontext
+import ast
 import re
 
 IDENT=r"[a-zA-Z][a-zA-Z0-9_]{0,20}"
 NUMBER=r"(?:[0-9][0-9_]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{1,2})?"
-OPERAND=rf"(?:{NUMBER}|{IDENT})"
-EXPRESSION=re.compile(rf"(?P<var>{IDENT})\s*=\s*(?P<a>{OPERAND})(?:\s*(?P<op>[*/+\-])\s*(?P<b>{OPERAND}))?")
 READING=re.compile(rf"\s*(?P<number>{NUMBER})\s*(?P<unit>[%a-zA-Z ]*)\s*")
 # One definition for SI and binary byte conversions. Decimal G is not Gi.
 UNITS={"B":1,"KB":10**3,"MB":10**6,"GB":10**9,"TB":10**12,
@@ -32,7 +31,7 @@ def check_numeric(panel):
     raw=panel["result"]
     result=READING.fullmatch(raw[0]) if len(raw)==1 else None
     arithmetic=any(re.search(r"[*/+\-]\s*(?:\d|[a-zA-Z])",line) for line in lines)
-    if not arithmetic:
+    if not arithmetic and not result:
         return None
     if not result:
         if any(re.search(r"=\s*.*[*/+]\s*\d",ln) for ln in lines):
@@ -46,19 +45,46 @@ def check_numeric(panel):
         if re.fullmatch(NUMBER,s):
             return number(s)
         raise ValueError(f"Undefined arithmetic input {s}")
+    def expression(node, source):
+        if isinstance(node, ast.Constant) and type(node.value) in (int,float):
+            token=ast.get_source_segment(source,node)
+            if not re.fullmatch(NUMBER,token):
+                raise ValueError("Use an exact decimal number")
+            return number(token)
+        if isinstance(node,ast.Name):
+            return operand(node.id)
+        if isinstance(node,ast.UnaryOp) and isinstance(node.op,(ast.UAdd,ast.USub)):
+            value=expression(node.operand,source)
+            return -value if isinstance(node.op,ast.USub) else value
+        if isinstance(node,ast.BinOp):
+            operators={ast.Add:'+',ast.Sub:'-',ast.Mult:'*',ast.Div:'/'}
+            op=operators.get(type(node.op))
+            return calculate(expression(node.left,source),op,expression(node.right,source))
+        if (isinstance(node,ast.Call) and isinstance(node.func,ast.Name)
+                and node.func.id=='round' and len(node.args)==1 and not node.keywords):
+            # Decimal preserves the exact displayed inputs. round uses ties to even.
+            return Decimal(round(expression(node.args[0],source)))
+        raise ValueError("Only decimal arithmetic, parentheses and round(value) are supported")
     with localcontext() as ctx:
         ctx.prec=40
         for line in lines:
             if line.strip()=="...":
                 continue
-            m=EXPRESSION.fullmatch(line.strip())
-            if not m:
-                raise ValueError("Use one simple arithmetic assignment per line, with explicit units")
-            a=operand(m["a"])
-            value=calculate(a,m["op"],operand(m["b"])) if m["op"] else a
+            source=line.strip()
+            try:
+                nodes=ast.parse(source).body
+            except SyntaxError as exc:
+                raise ValueError("Use variable = arithmetic, with units only in the result") from exc
+            if (len(nodes)!=1 or not isinstance(nodes[0],ast.Assign) or len(nodes[0].targets)!=1
+                    or not isinstance(nodes[0].targets[0],ast.Name)
+                    or not re.fullmatch(IDENT,nodes[0].targets[0].id)):
+                raise ValueError("Use one named arithmetic assignment per line")
+            value=expression(nodes[0].value,source)
             if abs(value)>Decimal("1e36") or abs(value)<Decimal("1e-36") and value:
                 raise ValueError("Value outside the display range")
-            env[m["var"]]=value
+            env[nodes[0].targets[0].id]=value
+        if not env:
+            raise ValueError("Give at least one numeric assignment before the result")
         claimed=number(result["number"])
         if value!=claimed:
             raise ValueError(f"Calculation gives {value:.10g}, displayed result is {claimed}")

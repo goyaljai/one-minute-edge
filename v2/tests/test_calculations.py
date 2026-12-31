@@ -3,6 +3,22 @@ from calculations import storage_panel, check_numeric
 
 
 class TestMath(unittest.TestCase):
+    def test_compound_and_parenthesized_decimal_assignments(self):
+        panels=[(['bytes = 50 * 0.5 + 50 * 2','...'],'125 B before metadata'),
+                (['q = 8','restored = (q - 0) * 0.1'],'0.8 weight units'),
+                (['q = round(0.76 / 0.1)','x = q * 0.1'],'0.8 units'),
+                (['q = round(2.5)','x = -q + 3'],'1 units')]
+        for lines,result in panels:
+            with self.subTest(lines=lines):
+                self.assertIsNotNone(check_numeric(dict(lines=lines,result=[result])))
+                with self.assertRaises(ValueError):
+                    check_numeric(dict(lines=lines,result=['999 units']))
+        for bad in ['x = 2 ** 8','x = round(2, 0)','x = a.real','x = 2; y = 3',
+                    'x = abs(-2)','x = [2][0]','x = 2 / 0','x = 2 + missing',
+                    'x = 50 weights * 2 B/ea']:
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                check_numeric(dict(lines=[bad],result=['2 units']))
+
     def setUp(self):
         self.p=storage_panel(count=10**9,bits=16,unit="GB",cue="two",label="Packed elements",claims=["size"])
 

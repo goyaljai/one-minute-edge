@@ -278,6 +278,34 @@ def recover(job,reason):
         return True
 
 
+def retry_failed(job,config):
+    """Explicit operator retry on a tested release, with the previous failure retained."""
+    from hashlib import sha256
+    files=('worker.py','calculations.py','topic-scope.txt','lesson-direction.txt',
+           'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs')
+    release=sha256(b''.join((ROOT/p).read_bytes() for p in files)).hexdigest()
+    with lock(job/'execution.lock',wait=False),lock(job/'state.lock'):
+        state=read(job/'state.json')
+        if (state['stage'] not in {'failed','rewrite'} or
+                not read(job/'request.json').get('automatic') or
+                any((job/p).exists() for p in ('video.mp4','video.partial.mp4','stills-approval.json'))):
+            raise ValueError('Only failed, unexported automatic jobs can retry')
+        history=job/'release-retries'
+        history.mkdir(exist_ok=True,mode=0o700)
+        record=history/(release+'.json')
+        if record.exists():
+            raise ValueError('This job already retried on this release')
+        if (job/'approval.json').exists():
+            check_approval(job,config)
+            target='queued'
+        elif (job/'writing.json').exists() and (job/'brief.json').exists():
+            target='script_check'
+        else:
+            raise ValueError('No validated script checkpoint to resume')
+        write(record,dict(previous=state,resume=target,release=release))
+        status(job,target,'Retrying saved work after a tested release fix')
+
+
 def resume_layout(job,config,*,recall=False):
     """Recheck interrupted automatic work. Preserve the script, pinned assets and old measurements."""
     with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
@@ -425,6 +453,7 @@ if __name__ == "__main__":
     parser.add_argument("--corrected",action="store_true",help="Target the existing corrected edition for recovery")
     actions.add_argument("--recover", metavar="JOB_ID", help="Resume an interrupted automatic job in place")
     actions.add_argument("--resume-layout",metavar="JOB_ID",help="Check a stopped layout again before export")
+    actions.add_argument("--retry-failed",metavar="JOB_ID",help="Resume a failed automatic job once on the current release")
     actions.add_argument("--repair-assets",metavar="JOB_ID",help="Replace disabled assets in one stopped, uncommitted automatic job")
     actions.add_argument("--approve-stills", metavar="JOB_ID", help="Queue the reviewed pilot once and exit")
     actions.add_argument("--verify", metavar="JOB_ID", help="Recheck an existing export without rendering")
@@ -439,6 +468,8 @@ if __name__ == "__main__":
     if options.queue_all_drafts:
         count=queue_reviewed_drafts(settings,test_ids(settings))
         print(f"Queued {count} corrected editions after the original queue.")
+    elif options.retry_failed:
+        retry_failed(lookup(settings,options.retry_failed),settings)
     elif options.queue_correction:
         queue_correction(settings,options.queue_correction)
     elif options.repair_assets:

@@ -18,6 +18,43 @@ from writer import partition,draft
 
 
 class Recovery(Workspace,unittest.TestCase):
+    def test_release_retry_keeps_script_approval_and_prior_recovery_budget(self):
+        from worker import retry_failed
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/'fixtures/topics.json')[3])
+        answers['script reviewer']=dict(decision='use',hook=0,topicMatch=True,reason='Clear',changes=[])
+        prepare_script(job,self.settings,invoke)
+        review_script(job,self.settings,invoke)
+        approval=read(job/'approval.json')
+        write(job/'recovery.json',dict(reason='Earlier failure',resume='queued'))
+        status(job,'failed','Director failed')
+        retry_failed(job,self.settings)
+        self.assertEqual(read(job/'state.json')['stage'],'queued')
+        self.assertEqual(read(job/'approval.json'),approval)
+        self.assertEqual(read(job/'recovery.json')['reason'],'Earlier failure')
+        check_approval(job,self.settings)
+
+    def test_operator_release_retry_is_bounded_and_keeps_previous_failure(self):
+        from worker import retry_failed
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/'fixtures/topics.json')[3])
+        prepare_script(job,self.settings,invoke)
+        before=read(job/'writing.json')
+        status(job,'failed','Saved failure from the prior release')
+        retry_failed(job,self.settings)
+        self.assertEqual(read(job/'state.json')['stage'],'script_check')
+        self.assertEqual(read(job/'writing.json'),before)
+        records=list((job/'release-retries').glob('*.json'))
+        self.assertEqual(len(records),1)
+        self.assertEqual(read(records[0])['previous']['message'],'Saved failure from the prior release')
+        status(job,'failed','Still unresolved')
+        with self.assertRaisesRegex(ValueError,'already retried'):
+            retry_failed(job,self.settings)
+        self.assertEqual(read(job/'state.json')['stage'],'failed')
+        (job/'video.mp4').touch()
+        with self.assertRaisesRegex(ValueError,'unexported'):
+            retry_failed(job,self.settings)
+
     def test_live_agent_validation_routes_overlong_line_to_editor_once(self):
         from agent import ask, AgentRejected, rejected_by
         from pathlib import Path
