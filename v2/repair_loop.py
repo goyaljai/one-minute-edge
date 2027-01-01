@@ -9,7 +9,8 @@ from comparison import blind, decide, eligible, select_target
 from display import validate_edits
 from jobs import read, write, render_fingerprint, status
 from repair_history import LIMIT, RETRY_SECONDS, digest, ids, record, recover, restore, retry_allowed, retryable, snapshot
-from screening import grade, legacy
+from screening import combine, grade, legacy
+from mechanics import signals
 
 ERRORS=(ValueError,RuntimeError,KeyError,OSError,subprocess.SubprocessError)
 
@@ -25,6 +26,16 @@ def evaluate(job,config,pack,invoke):
     for item in files:
         r=read(item)
         if r["digest"]==key:
+            # A deferred job can span a release. Compare both previews under
+            # today's mechanical checks without replacing the recorded review.
+            placement=job/"placements.json"
+            if "kinds" in r and placement.is_file() and "observations" in read(placement):
+                prior=labeled(r)
+                known={(f["sceneId"],f["category"]) for f in prior["findings"] if f["severity"]!="minor"}
+                extra=[f for f in signals(job,index)["findings"] if (f["sceneId"],f["category"]) not in known]
+                if extra:
+                    updated=combine(prior,extra,index)
+                    return dict(r,assessment=legacy(updated),kinds=[f["category"] for f in updated["findings"]])
             return r
     # Technical and storyboard checks run before any critic sees a candidate.
     from quality import inspect_plan

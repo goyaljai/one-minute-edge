@@ -24,16 +24,15 @@ class AgentUnavailable(RuntimeError):
 
 def failure_category(result):
     # Only inspect CLI errors. Normal JSON events may contain arbitrary job text.
-    detail = getattr(result, "stderr", "") or ""
+    diagnostics = [getattr(result, "stderr", "") or ""]
     for line in reversed((getattr(result, "stdout", "") or "").splitlines()):
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if isinstance(event, dict) and event.get("type") in {"turn.failed", "error"}:
-            detail = str(event.get("error") or event.get("message") or detail)
-            break
-    detail = detail.casefold()
+            diagnostics.append(str(event.get("error") or event.get("message") or ""))
+    detail = "\n".join(diagnostics).casefold()
     if "invalid_json_schema" in detail or "invalid schema for 'text.format'" in detail:
         return "schema"
     if any(tag in detail for tag in ("invalid_api_key", "invalid api key", "not logged in",

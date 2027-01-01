@@ -78,6 +78,11 @@ class Attempts(unittest.TestCase):
                 self.assertEqual(raised.exception.category,category)
                 self.assertNotIn(token,str(raised.exception))
                 call.assert_called_once()
+        from agent import failure_category
+        details=json.dumps({"type":"error","message":"invalid_json_schema"})
+        opaque=json.dumps({"type":"turn.failed","error":"HTTP 400"})
+        self.assertEqual(failure_category(SimpleNamespace(stdout=details+"\n"+opaque)), "schema")
+        self.assertEqual(failure_category(SimpleNamespace(stdout=opaque,stderr="invalid_json_schema")), "schema")
         with patch("agent.subprocess.run",side_effect=FileNotFoundError(token)):
             with self.assertRaises(AgentUnavailable) as raised:
                 ask(self.config,"visual repair director",token,{})
@@ -146,6 +151,23 @@ class Attempts(unittest.TestCase):
         self.assertEqual(page.count("proposal unavailable · cause unknown"),2)
         self.assertNotIn("PRIVATE",page)
         self.assertEqual(row,self.entry(1))
+
+    def test_cached_review_includes_newly_measured_problems_on_both_sides(self):
+        from repair_loop import evaluate,labeled
+        write(self.job/"placements.json",dict(observations={s["id"]:dict(kind="static") for s in self.movie["scenes"][1:-1]}))
+        pack=preview_sheets(self.job)
+        with patch("screening.signals",return_value=dict(groups={},local={},observations=[],findings=[])):
+            saved=evaluate(self.job,self.config,pack,self.invoke)
+        first=self.folder/"round-0.json"
+        raw=first.read_bytes()
+        problem=dict(self.bad["findings"][0],category="binding",severity="major",patch=None)
+        with patch("repair_loop.signals",return_value=dict(findings=[problem])):
+            refreshed=labeled(evaluate(self.job,self.config,pack,self.invoke))
+        self.assertEqual(len(self.calls),1)
+        self.assertEqual(first.read_bytes(),raw)
+        self.assertIn(problem,refreshed["findings"])
+        self.assertTrue(eligible(refreshed,dict(findings=[problem]),labeled(saved)["findings"][0])[0])
+        self.assertFalse(eligible(refreshed,dict(findings=[problem]),problem)[0])
 
     def test_invalid_schema_does_not_retry_or_imply_artwork_rejection(self):
         def rejected(*args):
