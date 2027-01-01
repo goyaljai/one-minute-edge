@@ -204,6 +204,11 @@ class Recovery(Workspace,unittest.TestCase):
             research_check(evidence,[blocked])
         evidence['claims'][0]['url']=available
         self.assertEqual(research_check(evidence,[blocked]),evidence)
+        pdf='https://docs.example.org/unreadable.pdf'
+        evidence['claims'][0]['url']='https://docs.example.org/another.pdf'
+        with self.assertRaisesRegex(ValueError,'HTML or raw-text'):
+            research_check(evidence,[pdf])
+        self.assertEqual(research_check(evidence),evidence)
 
     def test_interrupted_source_archive_replays_before_any_agent_call(self):
         job=self.automatic()

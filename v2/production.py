@@ -18,10 +18,13 @@ PLAN=obj(format=FORMAT,rationale=text(),middle=array(text(240),4,9),
 def research_check(evidence,blocked=()):
     validate(RESEARCH,evidence)
     ids=set()
+    unreadable_pdf=any(urlsplit(item).path.casefold().endswith(".pdf") for item in blocked)
     for claim in evidence["claims"]:
         url=urlsplit(claim["url"])
         if claim["url"].partition("#")[0] in blocked:
             raise ValueError("This source page could not be read. Find a different public reference.")
+        if unreadable_pdf and url.path.casefold().endswith(".pdf"):
+            raise ValueError("A PDF could not be read in this job. Find a supporting HTML or raw-text page.")
         if (not url.hostname or "." not in url.hostname or url.username or url.password or
                 claim["id"] in ids or not claim["claim"].strip() or not claim["location"].strip()):
             raise ValueError("Give distinct claim IDs, a supporting page and an exact locator")
@@ -67,6 +70,8 @@ def reframe_script(job,config,reading,review,invoke=ask):
         reminder+=("This job already rejected unreadable source URLs in sourceRetry.blocked. "
                    "Do not cite them again. Use sourceRetry.available only where its passage directly supports "
                    "the claim, or find another public page.\n")
+        if any(urlsplit(url).path.casefold().endswith(".pdf") for url in source_retry["blocked"]):
+            reminder+="A PDF was unreadable in this job. Use directly supporting HTML or raw text instead.\n"
     if topic_retry:
         feedback["topicRetry"]=topic_retry["reason"]
         reminder+=("A prior final script failed to answer the owner's original question at the same scope. "
@@ -103,6 +108,9 @@ def prepare_script(job,config,invoke=ask):
         instruction=("Previously cited pages in sourceRetry.blocked were unreadable. Do not cite them again. "
                      "Use a sourceRetry.available page only if it directly supports this claim, or find a new "
                      "public page.\n" if role=="researcher" and source_retry else "")
+        if role=="researcher" and any(urlsplit(url).path.casefold().endswith(".pdf")
+                                       for url in source_retry.get("blocked",())):
+            instruction+="A PDF was unreadable in this job. Choose directly supporting HTML or raw text.\n"
         if role=="researcher" and topic_retry:
             instruction+=("A previous final video failed to answer the owner's original question at the same scope. "
                           "Use topicRetry as the exact objection. Research the mechanism that answers the original "
