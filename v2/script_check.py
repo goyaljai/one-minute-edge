@@ -297,7 +297,18 @@ def repair_source_wording(job,config,script,hook,verdict,invoke):
         except AgentRejected as error:
             if error.role!="source wording editor":
                 raise
-            return None
+            # The one-line agent sometimes returns the equivalent edit wrapper.
+            # Accept it only after the same ID, line and stress checks.
+            wrapped=error.response
+            if len(ids)!=1 or not isinstance(wrapped,dict):
+                return None
+            try:
+                validate(obj(edits=array(item,1,1)),wrapped)
+                if wrapped["edits"][0]["id"]!=ids[0]:
+                    return None
+                answer={k:wrapped["edits"][0][k] for k in ("line","stress")}
+            except (ValueError,KeyError,TypeError):
+                return None
     corrected=apply(answer)
     if not path.is_file():
         write(path,dict(key=key,answer=answer))

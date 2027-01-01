@@ -136,6 +136,10 @@ class FinalCopy(Workspace,TestCase):
         def reject(*args,**kwargs):
             raise AgentRejected("source wording editor",2,"Invalid response")
         self.assertIsNone(repair_source_wording(self.job,self.settings,self.before,0,verdict,reject))
+        def wrapped(*args,**kwargs):
+            raise AgentRejected("source wording editor",2,"Wrong wrapper",
+                dict(edits=[dict(id=original["id"],line="Examine the measured result.",stress="measured")]))
+        self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,wrapped)[1],corrected)
 
     def test_first_rejected_edit_can_use_remaining_copy_pass(self):
         calls=[]
