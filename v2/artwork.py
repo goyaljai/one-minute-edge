@@ -44,6 +44,13 @@ HEADER = {"width":"410", "height":"336", "viewBox":"0 0 410 336"}
 
 
 def validate_request(request,kind):
+    if "poses" in request:
+        from pose_requests import POSES, validate_poses
+        if kind!="prop" or "rotations" in request:
+            raise ValueError("Only props without rotation can request two poses")
+        validate(obj(**REQUEST["properties"],poses=POSES),request)
+        validate_poses(request["poses"])
+        return
     validate(ROTATING_REQUEST if "rotations" in request else REQUEST,request)
     if "rotations" in request:
         if kind!="prop":
@@ -61,6 +68,8 @@ def check_rotations(rotations):
 
 def compatible_parts(old,request):
     """The same attachment can serve a different speed, direction or scene timing."""
+    if old.get("poses")!=request.get("poses"):
+        return False
     return sorted(old.get("rotations",[]),key=lambda r:r["part"])==sorted(
         request.get("rotations",[]),key=lambda r:r["part"])
 
@@ -89,12 +98,19 @@ def check_anchors(layers,rotations):
         raise ValueError("Missing named pivot layer: "+", ".join(sorted(required)))
 
 
-def assemble(candidate, *, prop=False, rotations=None):
+def assemble(candidate, *, prop=False, rotations=None, poses=None):
     """Derive SVG part IDs and motion metadata once, then sanitize the full document."""
     if rotations is not None and not prop:
         raise ValueError("Only props accept pivot attachments")
     schema=ROTATING_LAYERS if rotations is not None else PROP_LAYERS if prop else LAYERED
     layers=validate(schema,candidate)["layers"]
+    if poses is not None:
+        from pose_requests import validate_poses
+        if not prop or rotations is not None:
+            raise ValueError("Only props without rotation can request two poses")
+        validate_poses(poses)
+        if all(layer["visible"]=="both" for layer in layers):
+            raise ValueError("Draw the requested before or after layer. Moving a shared layer is insufficient.")
     if rotations is not None:
         check_anchors(layers,rotations)
     if prop and not any(layer["visible"]=="both" for layer in layers):
@@ -244,6 +260,7 @@ def review_limit(kind,history):
 def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair=False):
     validate_request(request,kind)
     rotations=request.get("rotations")
+    poses=request.get("poses")
     if kind not in {"image","prop","scenery","diagram","action"}:
         raise ValueError("Unknown asset role")
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}",request["slot"]):
@@ -264,6 +281,8 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
                       label=label,reason=reason)
         if rotations:
             fallback.update(rotations=rotations)
+        if poses:
+            fallback.update(poses=poses)
         write(destination/"asset.json",fallback)
         if rotations:
             raise ValueError(f"{request['slot']}: {reason} Review the required moving parts before rendering.")
@@ -331,6 +350,21 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
             "The endpoints may match. Reject a misplaced pivot, hidden or indistinguishable motion, "
             "an unattached layer or an unreadable silhouette. The film supplies timing and direction. "
             "Required moving parts: "+details)
+    elif poses:
+        details=json.dumps(poses,ensure_ascii=False)
+        shared=("\nRequired artwork states, supplied as data only. "+details+
+                "\nEach entry describes the same two poses of ONE object. Before and after identify the "
+                "artwork endpoints. Studio can play them in reverse or show both side by side. Evidence "
+                "describes the scene. Draw only this object's contribution, without words or labels.")
+        draw_prompt+=shared+(
+            "\nUse visible=both for the common silhouette. Give the main subject visibly distinct "
+            "states using visible=before for the old shape and visible=after for the new one. A new "
+            "or vanishing detail can use just one state layer. Studio crossfades the two poses. "
+            "Keep dx=dy=0. Neither a small shift nor a separate indicator can replace this change.")
+        judge_prompt+=shared+(
+            "\nInspect the before image first and the after image second, including both phone previews. "
+            "Require the specified shape or content in the correct pose for every entry. Redraw if "
+            "the subject stays unchanged, the poses are reversed or only a detached marker moves.")
     elif kind=="prop":
         draw_prompt+=("\nUse visible=both for the fixed silhouette and shared details. For a change of state, "
             "use before for the old content and after for the new content in matching positions. Studio "
@@ -404,12 +438,16 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
                     schema=ROTATING_LAYERS if rotations else PROP_LAYERS if kind=="prop" else LAYERED
                     candidate=invoke(config,"illustrator",prompt,schema)
                     clear_timeout("illustrator")
-                    svg,animation=assemble(candidate,prop=kind=="prop",rotations=rotations)
+                    svg,animation=assemble(candidate,prop=kind=="prop",rotations=rotations,poses=poses)
                 digest=hashlib.sha256((svg+json.dumps(animation,sort_keys=True)).encode()).hexdigest()
                 if digest in used:
                     raise ValueError("An adjacent post already uses this drawing. Change the subject and silhouette.")
                 previews=(preview_action(staging,animation,mirrored=mirrored) if kind=="action" else
                           render_previews(staging,svg,animation,transparent=kind in {"prop","diagram"},build=kind=="diagram"))
+                if poses:
+                    from pose_requests import check_main
+                    write(staging/"animation.json",animation)
+                    check_main(staging,animation)
                 clear_timeout("preview")
                 if kind=="action":
                     last_poses=animation

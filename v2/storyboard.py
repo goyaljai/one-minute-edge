@@ -172,8 +172,11 @@ def check_opening(scene,selected):
         raise ValueError("The opening headline and recording line must preserve the selected wording")
 
 
-def compile_notes(brief,writing,selection,config,result):
+def compile_notes(brief,writing,selection,config,result,proposal_ids=None,*,prior_direction=None,redraw=()):
     windows=schedule(writing,selection,config.wps)
+    # Repairs also recompile locked shots. Keep their existing handoff behavior.
+    if proposal_ids is None:
+        proposal_ids={beat["id"] for beat,_ in windows}
     queues={beat["id"] for (beat,_),step in zip(windows[1:-1],result.get("demonstrations",[]))
             if step["view"]=="queue"}
     shots=[]
@@ -213,9 +216,10 @@ def compile_notes(brief,writing,selection,config,result):
                 shots[-1]["code"]=panel
                 # A code panel has fixed readable framing; never zoom or stamp it.
                 note={**note,"move":dict(preset="build",target="subject",reason="Read code then inspect its illustrative result",cue=beat["line"].split()[0],label="")}
+        kind=(result.get("observations",{}).get(beat["id"]) or {}).get("kind")
         if (result.get("intent",{}).get(beat["id"],{}).get("view","native")!="native"
-                or (result.get("observations",{}).get(beat["id"]) or {}).get("kind")
-                   in {"state","equal","distance","displacement","measured","procedure","subject","rotation"}):
+                or kind in {"state","equal","distance","displacement","measured","procedure","subject","rotation"}
+                or (kind=="handoff" and beat["id"] in proposal_ids)):
             # The component owns its camera, cues and result hold. A second
             # diagram camera would crop or stamp over the demonstration.
             note={**note,"move":dict(preset="build",target="subject",
@@ -304,11 +308,14 @@ def compile_notes(brief,writing,selection,config,result):
         observations=validate(outcomes.schema(writing["beats"]),result["observations"])
         placements["observations"]={k:v for k,v in observations.items() if v is not None}
     for i,s in enumerate(plan["scenes"]):
-        outcomes.check(s,i,placements," ".join(r["line"] for r in plan["scenes"][:i+1]))
+        outcomes.check(s,i,placements," ".join(r["line"] for r in plan["scenes"][:i+1]),
+                       proposal=s["id"] in proposal_ids)
         check_queue(s,i,placements)
         copy_safety(s,i,placements)
         check_visible(s,placements)
     rotation.commission(resources,placements.get("observations",{}))
+    import pose_requests
+    pose_requests.commission(resources,placements,previous=prior_direction,redraw=redraw)
     return dict(direction,resources=resources,placements=placements),plan
 
 

@@ -122,16 +122,18 @@ class WaitingLine(Workspace, unittest.TestCase):
         original,movie=self.direct()
         for key,data in (("scenes",movie),("direction",original),("writing",self.script),("approval",{"hook":0})):
             write(self.job/(key+".json"),data)
-        response={s["id"]:None for s in movie["scenes"][1:-1]}
-        response.update(lead=None,artwork=[],demonstrations=candidate,intent=dict.fromkeys(self.note["intent"]),
-                        observations={"step-1":None,"step-2":{"kind":"static"},"step-3":None,"step-4":{"kind":"static"}})
+        response=dict(artwork=[],edits={"step-2":None},intent={"step-2":None},
+                      demonstrations={"step-1":candidate[0],"step-2":None},
+                      observations={"step-2":{"kind":"static"}})
         def judge(c,r,p,s,images,check):
             return check(deepcopy(response))
         finding={"sceneId":"step-2","severity":"major"}
         review={"findings":[finding]}
-        with self.assertRaisesRegex(ValueError,"unflagged"):
+        with self.assertRaisesRegex(ValueError,"Additional properties.*step-1"):
             repair(self.job,self.settings,review,[],judge)
         finding["sceneId"]="step-1"
+        response=dict(artwork=[],edits={"step-1":None},intent={"step-1":None},
+                      demonstrations={"step-1":candidate[0]},observations={"step-1":None})
         direction,revised=repair(self.job,self.settings,review,[],judge)
         self.assertEqual(direction["placements"]["views"],{"step-1":"queue"})
         self.assertFalse(inspect_plan(revised,direction["placements"]))

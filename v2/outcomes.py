@@ -17,10 +17,19 @@ OBSERVATION={"anyOf":[PAIR,SUBJECT,ROLE,rotation.ROTATION,{"type":"null"}]}
 GUIDANCE="""For each middle scene declare an observation. Use null for an instrument, code,
 schematic, queue or force diagram only. For every other native scene, explicitly choose static
 (unchanged reference) or handoff (only a signal moves between two distinct subjects) if no
-prop changes. Do not describe a recovery, new pose or altered result for static or handoff.
+prop changes. Do not describe a new prop pose for static or handoff.
+For an unresolved inspection use static and inspect. Between two subjects inspect moves only
+an attention ring. For handoff use build, auto view and a bench, probe, solve, compare or
+handoff layout. The detail and lesson layouts show only an arrow or cross. A packet travels
+one way from source (sender) toward target (recipient). Keep their labels with them. transfer
+and recover reach the recipient with a check. reject stops short with a cross, overload blocks
+multiple packets. Only show a block when supported. For a reply swap the endpoints. A single
+handoff cannot also show a return, physical movement of either subject, or a changed state.
 For a native prop changing on its own, choose subject, its slot and change (initial to final)
-or reverse. Do not promise motion that this operation cannot show.
-For every native compare and every two-slot contrast, bind both sides. Give each its exact slot,
+or reverse. Describe the two visible poses of that same prop in intent.initial and intent.result.
+Reuse one canonical before/after drawing per slot, swapping the poses for reverse. A movement
+alone or the appearance of a different prop does not define the two poses.
+For every native view=compare and every two-slot contrast, bind both sides. Give each its exact slot,
 condition (sourceLabel/targetLabel), reading (detail/result for compare, reuse the condition on
 automatic contrasts) and pose. before and after hold the initial and final artwork respectively.
 change and reverse animate only if the script describes a transition. If a result is already true as the caption starts, show that pose immediately. Never assume the right side wins. Use state for visible outcomes;
@@ -80,7 +89,32 @@ def linked(labels,readings,spoken):
     return found=={0,1}
 
 
-def check(scene,index,placements,spoken):
+def transfer_cue(scene,step,placements):
+    """Mirror Story's two-slot Movement branch independently of the requested observation."""
+    sid=scene["id"]
+    layout=scene.get("layout")
+    change=step["change"]
+    if (step["source"]==step["target"] or change=="contrast" or scene.get("code")
+            or sid in placements.get("instruments",{})
+            or (placements.get("diagram") or {}).get("scene")==sid
+            or placements.get("views",{}).get(sid,"auto") not in {"auto","detail"}
+            or layout not in {"bench","probe","solve","compare","handoff","detail","lesson"}):
+        return None
+    blocked=change in {"reject","overload"}
+    travel="none"
+    if change=="inspect":
+        cue="attention ring"
+    elif layout in {"detail","lesson"}:
+        cue="static cross" if blocked else "static arrow"
+    elif change in {"transfer","recover","reject","overload"}:
+        cue="multiple packets" if change=="overload" else "one packet"
+        travel="stops short with cross" if blocked else "reaches target with check"
+    else:
+        return None
+    return dict(source=step["source"],target=step["target"],change=change,cue=cue,packetTravel=travel)
+
+
+def check(scene,index,placements,spoken,*,proposal=False):
     if "observations" not in placements:
         return  # Stored plans keep their original renderer and review protocol.
     sid=scene["id"]
@@ -102,6 +136,13 @@ def check(scene,index,placements,spoken):
         validate(ROLE,row)
         if view not in {"auto","detail"} or (row["kind"]=="handoff" and same):
             raise ValueError(f"{sid}: choose a valid reference or two distinct handoff endpoints")
+        if proposal and row["kind"]=="handoff":
+            cue=transfer_cue(scene,step,placements)
+            if not cue or cue["packetTravel"]=="none":
+                raise ValueError(f"{sid}: handoff requires packet travel. Use transfer, recover, reject or overload "
+                                 "on a native bench, probe, solve, compare or handoff layout without a schematic. "
+                                 "For an unresolved inspection use static with inspect.")
+            check_window(scene,placements)
         return
     if row is None:
         raise ValueError(f"{sid}: bind each comparison condition to a slot, pose and reading")
@@ -112,14 +153,7 @@ def check(scene,index,placements,spoken):
         rotation.check(scene,row)
     else:
         validate(PAIR if paired else SUBJECT,row)
-    if (view not in {"auto","detail","compare"} or scene.get("move",{}).get("preset")!="build"
-            or (placements.get("diagram") or {}).get("scene")==sid):
-        raise ValueError(f"{sid}: keep the evidence in view, use build and assign the schematic elsewhere")
-    cues={event["action"]:event["offset"] for event in scene["events"]}
-    hold=placements.get("requirements",{}).get(sid,{}).get("holdFrames",15)
-    if (not {"act","result"}<=cues.keys() or cues["result"]-cues["act"]<12
-            or scene["duration"]-cues["result"]<hold):
-        raise ValueError(f"{sid}: leave time for the change and its result")
+    cues,hold=check_window(scene,placements)
     if rotating and any(t["after"]=="hold" and scene["duration"]-cues[t["end"]]<hold for t in row["tracks"]):
         raise ValueError(f"{sid}: leave time to hold the completed rotation")
     if not paired:
@@ -164,6 +198,20 @@ def check(scene,index,placements,spoken):
         raise ValueError(f"{sid}: use measured for quantities or equal for a tie")
     if kind=="procedure" and any(re.search(r"\d",r) for r in readings):
         raise ValueError(f"{sid}: show the measurement procedure without a predicted result")
+
+
+def check_window(scene,placements):
+    sid=scene["id"]
+    if (placements.get("views",{}).get(sid,"auto") not in {"auto","detail","compare"}
+            or scene.get("move",{}).get("preset")!="build"
+            or (placements.get("diagram") or {}).get("scene")==sid):
+        raise ValueError(f"{sid}: keep the evidence in view, use build and assign the schematic elsewhere")
+    cues={event["action"]:event["offset"] for event in scene["events"]}
+    hold=placements.get("requirements",{}).get(sid,{}).get("holdFrames",15)
+    if (not {"act","result"}<=cues.keys() or cues["result"]-cues["act"]<12
+            or scene["duration"]-cues["result"]<hold):
+        raise ValueError(f"{sid}: leave time for the change and its result")
+    return cues,hold
 
 
 def evidence_errors(scene,binding,samples,artwork,tracks):

@@ -108,41 +108,38 @@ class VisualReview(Workspace,unittest.TestCase):
         middle=ids[1:-1]
         direction["placements"].update(intent=dict.fromkeys(ids),observations={})
         write(self.job/"direction.json",direction)
-        schema=repair(self.job,self.settings,self.bad,[],lambda c,r,p,s,**kw:s)
+        review=dict(findings=[dict(sceneId=sid,severity="major") for sid in ids])
+        schema=repair(self.job,self.settings,review,[],lambda c,r,p,s,**kw:s)
         Draft202012Validator.check_schema(schema)
-        self.assertEqual(set(schema["$defs"]),{"edit","intent","observation"})
+        self.assertEqual(set(schema["$defs"]),{"edit","demonstration","intent","observation"})
         props=schema["properties"]
         for sid in middle:
-            self.assertEqual(props[sid],{"$ref":"#/$defs/edit"})
+            self.assertEqual(props["edits"]["properties"][sid],{"$ref":"#/$defs/edit"})
+            self.assertEqual(props["demonstrations"]["properties"][sid],{"$ref":"#/$defs/demonstration"})
             self.assertEqual(props["observations"]["properties"][sid],{"$ref":"#/$defs/observation"})
         for sid in ids:
             self.assertEqual(props["intent"]["properties"][sid],{"$ref":"#/$defs/intent"})
-        fake=dict.fromkeys(middle)
-        fake.update(lead=None,artwork=[],intent=dict.fromkeys(ids),observations=dict.fromkeys(middle),
-                    demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        fake=dict(lead=None,artwork=[],edits=dict.fromkeys(ids[1:]),intent=dict.fromkeys(ids),
+                  observations=dict.fromkeys(middle),demonstrations=dict.fromkeys(middle))
         validate(schema,fake)
-        for part in (None,"observations","intent"):
+        for part in ("edits","demonstrations","observations","intent"):
             bad=deepcopy(fake)
-            (bad[part] if part else bad)[middle[0]]={"invalid":True}
+            bad[part][middle[0]]={"invalid":True}
             with self.assertRaises(ValueError):
                 validate(schema,bad)
 
     def test_director_changes_only_rejected_scene_and_keeps_timing(self):
-        script=read(self.job/"writing.json")
-        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
-        response["artwork"]=[]
-        response["lead"]=None
-        response["demonstrations"]=[dict(row,view="auto") for row in script["diagram"]["steps"]]
-        note=deepcopy(self.notes["instructions"][1])
-        note["title"]="Inspect this result"
-        response[note["id"]]=note
+        note=dict(self.notes["instructions"][1],title="Inspect this result")
+        response=dict(artwork=[],edits={note["id"]:note},demonstrations={note["id"]:None})
         judge=lambda c,r,p,s,images,check:check(deepcopy(response))
         direction,movie=repair(self.job,self.settings,self.bad,[],judge)
         self.assertEqual(movie["frames"],self.movie["frames"])
         self.assertEqual(movie["scenes"][1]["title"],note["title"])
         self.assertEqual([s["line"] for s in movie["scenes"]],[s["line"] for s in self.movie["scenes"]])
-        response["demonstrations"][-1]["outcome"]="Unrelated change"
-        with self.assertRaisesRegex(ValueError,"unflagged"):
+        locked=self.movie["scenes"][-2]["id"]
+        response["demonstrations"][locked]=dict(self.movie["scenes"][1]["diagram"]["steps"][-1],
+                                                  view="auto",outcome="Unrelated change")
+        with self.assertRaisesRegex(ValueError,"Additional properties"):
             repair(self.job,self.settings,self.bad,[],judge)
 
     def test_story_review_cannot_patch_copy_that_the_renderer_does_not_show(self):
@@ -171,10 +168,8 @@ class VisualReview(Workspace,unittest.TestCase):
 
     def test_repair_director_receives_actual_story_text_bindings(self):
         import json
-        script=read(self.job/"writing.json")
-        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
-        response.update(lead=None,artwork=[],demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
-        note=deepcopy(self.notes["instructions"][1]);note["title"]="Inspect this result";response[note["id"]]=note
+        note=dict(self.notes["instructions"][1],title="Inspect this result")
+        response=dict(artwork=[],edits={note["id"]:note},demonstrations={note["id"]:None})
         def judge(c,r,p,s,images,check):
             data=json.loads(p.splitlines()[-1])
             fields=data["displayBindings"][note["id"]]
@@ -185,16 +180,15 @@ class VisualReview(Workspace,unittest.TestCase):
 
     def test_repair_can_change_hook_art_without_changing_approved_words(self):
         script=read(self.job/"writing.json")
-        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
-        response.update(artwork=[],lead=script["diagram"]["props"][1]["slot"],
-            demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        response=dict(artwork=[],lead=script["diagram"]["props"][1]["slot"])
         review=deepcopy(self.bad)
         review["findings"][0].update(sceneId=self.movie["scenes"][0]["id"],frame=15)
         judge=lambda c,r,p,s,images,check:check(deepcopy(response))
         direction,movie=repair(self.job,self.settings,review,[],judge)
         self.assertEqual(direction["placements"]["cover"],response["lead"])
         self.assertEqual(movie,self.movie)
-        with self.assertRaisesRegex(ValueError,"only when the opening was flagged"):
+        response.update(edits={"step-1":None},demonstrations={"step-1":None})
+        with self.assertRaisesRegex(ValueError,"Additional properties.*lead"):
             repair(self.job,self.settings,self.bad,[],judge)
 
     def test_rejected_replacement_art_restores_old_assets_and_direction(self):
@@ -409,7 +403,7 @@ class VisualReview(Workspace,unittest.TestCase):
     def test_repair_offers_only_the_original_demonstration_family(self):
         def available():
             schema=repair(self.job,self.settings,self.bad,[],lambda c,r,p,s,**kw:s)
-            return schema["properties"]["demonstrations"]["items"]["properties"]["view"]["enum"]
+            return schema["$defs"]["demonstration"]["anyOf"][0]["properties"]["view"]["enum"]
         ordinary={"auto","detail","compare","queue"}
         self.assertEqual(set(available()),ordinary)
         # A later job using forces still needs those options in the shared grammar.
@@ -420,24 +414,21 @@ class VisualReview(Workspace,unittest.TestCase):
 
     def test_minor_hook_polish_cannot_replace_the_valid_main_subject(self):
         script=read(self.job/"writing.json")
-        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
-        response.update(artwork=[],lead=script["diagram"]["props"][1]["slot"],
-            demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        response=dict(artwork=[],lead=script["diagram"]["props"][1]["slot"])
         review=deepcopy(self.bad);review["findings"][0].update(sceneId=self.movie["scenes"][0]["id"],frame=15,severity="minor")
         judge=lambda c,r,p,s,images,check:check(deepcopy(response))
-        with self.assertRaisesRegex(ValueError,"major or critical"):
+        with self.assertRaisesRegex(ValueError,"Additional properties.*lead"):
             repair(self.job,self.settings,review,[],judge)
-        response["lead"]=None;response["demonstrations"][0]["view"]="balance"
-        with self.assertRaisesRegex(ValueError,"demonstration family"):
-            repair(self.job,self.settings,review,[],judge)
+        step=dict(script["diagram"]["steps"][0],view="balance")
+        response=dict(artwork=[],edits={"step-1":None},demonstrations={"step-1":step})
+        with self.assertRaisesRegex(ValueError,"balance"):
+            repair(self.job,self.settings,self.bad,[],judge)
 
     def test_scene_repair_preserves_reviewed_art_briefs_unless_redraw_is_explicit(self):
         old=read(self.job/"direction.json");prop=next(r for r in old["resources"] if r["kind"]=="prop")
         prop["subject"]="Latest reviewed before and after object";write(self.job/"direction.json",old)
-        script=read(self.job/"writing.json")
-        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
-        response.update(lead=None,artwork=[],demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
-        note=deepcopy(self.notes["instructions"][1]);note["title"]="Inspect this result";response[note["id"]]=note
+        note=dict(self.notes["instructions"][1],title="Inspect this result")
+        response=dict(artwork=[],edits={note["id"]:note},demonstrations={note["id"]:None})
         def judge(c,r,p,s,images,check):
             self.assertIn("language=pseudocode",p)
             self.assertIn('"assetCapabilities"',p)
@@ -452,10 +443,9 @@ class VisualReview(Workspace,unittest.TestCase):
 
     def test_end_card_heading_is_repairable_without_changing_download_sentence(self):
         from critic import assess
-        script=read(self.job/"writing.json");end=self.movie["scenes"][-1]
-        response={s["id"]:None for s in self.movie["scenes"][1:-1]}
-        response.update(lead=None,artwork=[],demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
-        note=deepcopy(self.notes["instructions"][-1]);note["title"]="Learn the next skill";response[end["id"]]=note
+        end=self.movie["scenes"][-1]
+        note=dict(self.notes["instructions"][-1],title="Learn the next skill")
+        response=dict(artwork=[],edits={end["id"]:note})
         review=deepcopy(self.bad);review["findings"][0].update(sceneId=end["id"],frame=self.index[-1]["frames"][0],
             patch=dict(field="title",value=note["title"]))
         assess(review,self.index)

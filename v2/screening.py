@@ -10,8 +10,9 @@ from openings import saved_profile
 from storyboard import check_opening
 from critic import REVIEW, FINDING, assess
 from evidence import sheets, material
-from mechanics import signals
+from mechanics import attached, signals
 from jobs import job_app, read
+from outcomes import transfer_cue
 
 KINDS=("math","part","empty","repeat","binding","comparison","direction_copy","occlusion",
        "opening","missing_caption","missing_change","missing_subject","ending","other")
@@ -38,9 +39,18 @@ def readings(job,rows):
     placements=read(job/"placements.json") if (job/"placements.json").exists() else {}
     diagrams=movie["scenes"][0].get("diagram",{})
     props={}
+    schematic=(placements.get("diagram") or {}).get("slot")
+    drawn=False
     for a in sorted((job/"assets").glob("*/animation.json")):
-        if read(a.parent/"asset.json").get("kind")=="prop":
+        asset=read(a.parent/"asset.json")
+        if asset.get("fallback"):
+            continue
+        if a.parent.name==schematic:
+            drawn=True
+        if asset.get("kind")=="prop":
             props[a.parent.name]=read(a)
+    # When the assigned schematic falls back, Story renders its ordinary slots.
+    native=placements if drawn else dict(placements,diagram=None)
     notes=[]
     for i,(s,row) in enumerate(zip(movie["scenes"],rows,strict=True)):
         note=dict(**row,number=i+1,start=s["start"],duration=s["duration"])
@@ -55,8 +65,14 @@ def readings(job,rows):
                 note["relationship"]=("Illustrative arrivals join one growing line and stay visible through the hold. "
                     "The source and destination are fixed references. No exact count, rejection or completion is implied. "
                     "Check that the approved line supports accumulation, beyond a busy resource or a single delay.")
+            elif movement:=transfer_cue(s,step,native):
+                note["movement"]=movement
+                note["camera"]=(s.get("move") or {}).get("preset")
         if binding:=placements.get("observations",{}).get(s["id"]):
             note["observation"]=binding
+            if binding["kind"]=="subject" and binding["slot"] in props:
+                note["changingLayers"]=[part["name"] for part in attached(props[binding["slot"]])
+                                        if part["visible"]!="both" or part["dx"] or part["dy"]]
         notes.append(note)
     writing=read(job/"writing.json")
     first=movie["scenes"][0]
@@ -86,7 +102,14 @@ def grade(config,job,index,pages,invoke=ask,*,audit=None):
     requirements=read(job/"placements.json").get("requirements",{}) if (job/"placements.json").is_file() else {}
     if requirements:
         evidence["intendedAction"]=requirements
-    prompt=(ROOT/"visual-evidence.txt").read_text()+"\n"+json.dumps(evidence,ensure_ascii=False)
+    prompt=(ROOT/"visual-evidence.txt").read_text()+"""
+Movement and changingLayers describe renderer capabilities. Verify visibility in the sampled frames.
+An attention ring or fixed symbol cannot demonstrate packet travel. Check source, target, direction
+and whether the packet arrives or stops short against the line and intended action. An unresolved
+inspection can be valid without a packet. A check alone does not show a return trip.
+Static and handoff hold both prop poses fixed. For subject, check the
+named changing layers against the promised part and both poses. Reverse plays the same change backward.
+"""+json.dumps(evidence,ensure_ascii=False)
     def check(answer):
         validate(GRADE,answer)
         opening=answer["opening"]

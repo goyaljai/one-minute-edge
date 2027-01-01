@@ -89,59 +89,71 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
     note["properties"]["move"]["properties"]["target"]=one(*(
         ("subject","evidence","reading","source","destination") if family=="story" else
         ("subject","evidence","reading","thread","gesture") if family=="trace" else ("subject","evidence","reading")))
-    editable=old["shots"][1:-1]
-    if any(f["sceneId"]==old["shots"][-1]["id"] for f in review["findings"]):
-        editable=[*editable,old["shots"][-1]]
-    # Duplicating the full scene grammar per beat can exhaust the CLI's strict
-    # schema compiler before it generates a proposal. Keep every constraint.
-    definitions={"edit":{"anyOf":[note,{"type":"null"}]}}
-    fields={s["id"]:{"$ref":"#/$defs/edit"} for s in editable}
+    placements=old.get("placements",{})
+    ids=[s["id"] for s in old["shots"]]
+    middle=ids[1:-1]
+    flagged={f["sceneId"] for f in review["findings"]}
+    may_replace_lead=any(f["sceneId"]==ids[0] and f["severity"] in {"major","critical"} for f in review["findings"])
+    # Only ask for flagged rows. Share each grammar once to keep the strict
+    # output schema small, even when a reviewer flags every scene.
+    definitions={}
+    fields={}
+    def scoped(name,kind,keys,row):
+        entries={k:{"$ref":"#/$defs/"+kind} for k in keys if k in flagged}
+        if entries:
+            definitions[kind]=row
+            fields[name]=obj(**entries)
+    scoped("edits","edit",ids[1:],{"anyOf":[note,{"type":"null"}]})
     resources={r["slot"]:r for r in old.get("resources",[])}
     fields["artwork"]=array(obj(slot=one(*resources),subject=text(),style=text(180),
                               tags=array(text(32),2,8)),0,2)
-    if "demonstrations" in schema["properties"]:
-        fields["demonstrations"]=schema["properties"]["demonstrations"]
-        fields["lead"]=schema["properties"]["lead"]
-    existing_intent=old.get("placements",{}).get("intent")
+    current_steps={}
+    if family=="story":
+        views=placements.get("views",{})
+        oldsteps=old.get("demonstrations",writing["diagram"]["steps"])
+        current_steps={sid:dict(row,view=views.get(sid,"auto"))
+                       for sid,row in zip(middle,oldsteps,strict=True)}
+        force_views={"balance","pivot","resolve","project","compensate"}
+        allow_forces=bool(force_views.intersection(views.values()))
+        step=deepcopy(schema["properties"]["demonstrations"]["items"])
+        if not allow_forces:
+            options=step["properties"]["view"]["enum"]
+            step["properties"]["view"]=one(*(v for v in options if v not in force_views))
+        scoped("demonstrations","demonstration",middle,{"anyOf":[step,{"type":"null"}]})
+        if may_replace_lead:
+            fields["lead"]=schema["properties"]["lead"]
+    existing_intent=placements.get("intent")
     if existing_intent:
         from action_plan import INTENT
-        definitions["intent"]={"anyOf":[INTENT,{"type":"null"}]}
-        fields["intent"]=obj(**{k:{"$ref":"#/$defs/intent"} for k in existing_intent})
-    prior_observations=old.get("placements",{}).get("observations")
+        scoped("intent","intent",existing_intent,{"anyOf":[INTENT,{"type":"null"}]})
+    prior_observations=placements.get("observations")
     if prior_observations is not None:
-        definitions["observation"]=outcomes.OBSERVATION
-        fields["observations"]=obj(**{s["id"]:{"$ref":"#/$defs/observation"} for s in writing["beats"][1:-1]})
+        scoped("observations","observation",middle,outcomes.OBSERVATION)
     contract=obj(**fields)
-    contract["$defs"]=definitions
-    # Do not spend one of the two proposals on a view the reviewer must reject.
-    # Keep the independent local guard for stored proposals and custom invokers.
-    force_views={"balance","pivot","resolve","project","compensate"}
-    allow_forces=bool(force_views.intersection(old.get("placements",{}).get("views",{}).values()))
-    offered=contract
-    if "demonstrations" in fields and not allow_forces:
-        offered=deepcopy(contract)
-        step=offered["properties"]["demonstrations"]["items"]["properties"]
-        step["view"]=one(*(v for v in step["view"]["enum"] if v not in force_views))
+    if definitions:
+        contract["$defs"]=definitions
     payload=dict(script=writing,scenePlan=read(job/"scenes.json"),findings=review["findings"],
-                 layouts=eligible(family),moves=PRESETS,placements=old.get("placements",{}))
+                 layouts=eligible(family),moves=PRESETS,placements=placements,
+                 currentDemonstrations=current_steps,lockedScenes=[sid for sid in ids if sid not in flagged])
     if feedback:
         payload["previousRepairFailure"]=feedback
     payload["resources"]=list(resources.values())
-    payload["displayBindings"]={s["id"]:display_bindings(s,i,old.get("placements",{}))
-                                for i,s in enumerate(read(job/"scenes.json")["scenes"])}
+    payload["displayBindings"]={s["id"]:display_bindings(s,i,placements)
+                                for i,s in enumerate(payload["scenePlan"]["scenes"])}
     payload["assetCapabilities"]=[dict(slot=p.parent.name,animation=read(p))
         for p in (job/"assets").glob("*/animation.json") if p.parent.name in resources]
-    prompt=(ROOT/"lesson-direction.txt").read_text()+"\n"+(ROOT/"visual-repair.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
-    placements=old.get("placements",{})
+    prompt=(ROOT/"lesson-direction.txt").read_text()
     if existing_intent:
         from action_plan import GUIDANCE,LIBRARY
-        prompt+="\n"+GUIDANCE+"\nRepair only the flagged actions. Send null for other intents. Replacing a hidden prop cannot repair an active instrument.\n"+json.dumps(LIBRARY)
+        prompt+="\n"+GUIDANCE+"\n"+json.dumps(LIBRARY)
     if prior_observations is not None:
-        prompt+="\n"+outcomes.GUIDANCE+" Return the full set of observations. Keep unflagged bindings unchanged."
+        prompt+="\n"+outcomes.GUIDANCE
+    prompt+="\n"+(ROOT/"visual-repair.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
     def check(response):
         validate(contract,response)
+        edits=response.get("edits",{})
         for key in payload["displayBindings"]:
-            edit=response.get(key)
+            edit=edits.get(key)
             if not edit:
                 continue
             original=next(s for s in old["shots"] if s["id"]==key)
@@ -150,14 +162,14 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
                 current=original["copy"][sub] if "." in field else original[sub]
                 if edit[sub]!=current:
                     check_edit(key,payload["displayBindings"][key]["patchFields"],field,edit[sub])
-        flagged={f["sceneId"] for f in review["findings"]}
         if family=="story":
-            if not allow_forces and any(r["view"] in force_views for r in response["demonstrations"]):
+            changes=response.get("demonstrations",{})
+            steps=[changes.get(sid) or current_steps[sid] for sid in middle]
+            validate(schema["properties"]["demonstrations"],steps)
+            if not allow_forces and any(r["view"] in force_views for r in steps):
                 raise ValueError("Preserve the demonstration family. Do not introduce force diagrams to repair a state or data comparison; use auto, detail or compare.")
-            oldsteps=old.get("demonstrations",writing["diagram"]["steps"])
-            for shot,before,after in zip(old["shots"][1:-1],oldsteps,response["demonstrations"],strict=True):
-                if shot["id"] not in flagged and (before!={k:v for k,v in after.items() if k!="view"}
-                       or after["view"]!=placements.get("views",{}).get(shot["id"],"auto")):
+            for sid,after in zip(middle,steps,strict=True):
+                if sid not in flagged and after!=current_steps[sid]:
                     raise ValueError("Preserve demonstrations in unflagged scenes")
         instructions=[]
         for s in old["shots"]:
@@ -170,7 +182,7 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
                       move={k:move.get(k,"") for k in ("preset","target","reason","cue","label")})
             base["code"]=s.get("code")
             if family=="story":base["performer"]=actor["id"]
-            edited=response.get(s["id"])
+            edited=edits.get(s["id"])
             if edited is not None and edited["id"]!=s["id"]:
                 raise ValueError("Keep the exact scene id")
             instructions.append(edited or base)
@@ -184,23 +196,35 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
                 at=placements[key]
                 result[key]=dict(scene=at["scene"],art={k:resources[at["slot"]][k] for k in ("subject","style","tags")})
         if family=="story":
-            result["demonstrations"]=response["demonstrations"]
+            result["demonstrations"]=steps
             lead=response.get("lead")
-            may_replace_lead=any(f["sceneId"]==old["shots"][0]["id"] and f["severity"] in {"major","critical"} for f in review["findings"])
             if lead and lead!=placements.get("cover") and not may_replace_lead:
                 raise ValueError("Change the opening artwork only when the opening was flagged with a major or critical finding")
             result["lead"]=lead or placements.get("cover")
+            # An implicit teaser cover follows the first demonstration's props.
+            # Pin its original slot when a middle-scene edit changes those props.
+            if (not result["lead"] and old["shots"][0]["layout"]=="teaser"
+                    and ids[0] not in placements.get("instruments",{})
+                    and any(steps[0][k]!=oldsteps[0][k] for k in ("source","target"))):
+                available={a["slot"] for a in payload["assetCapabilities"] if a["animation"]}
+                options=[oldsteps[0][k] for k in ("source","target")]
+                result["lead"]=next((slot for slot in options if slot in available),options[0])
         if prior_observations is not None:
-            for sid,value in response["observations"].items():
+            changes=response.get("observations",{})
+            for sid,value in changes.items():
                 if sid not in flagged and value!=prior_observations.get(sid):
                     raise ValueError("Preserve observations in unflagged scenes")
-            result["observations"]=response["observations"]
+            result["observations"]={sid:changes.get(sid,prior_observations.get(sid)) for sid in middle}
         if existing_intent:
-            edits=response["intent"]
-            if any(k not in flagged and v is not None for k,v in edits.items()):
+            changes=response.get("intent",{})
+            if any(k not in flagged and v is not None for k,v in changes.items()):
                 raise ValueError("Only flagged actions can change")
-            result["intent"]={k:edits[k] or value for k,value in existing_intent.items()}
-        proposal,movie=compile_notes(read(job/"brief.json"),writing,read(job/"approval.json")["hook"],config,result)
+            result["intent"]={k:changes.get(k) or value for k,value in existing_intent.items()}
+        updates={r["slot"]:r for r in response["artwork"]}
+        if len(updates)!=len(response["artwork"]):
+            raise ValueError("Revise each artwork slot once")
+        proposal,movie=compile_notes(read(job/"brief.json"),writing,read(job/"approval.json")["hook"],
+                                     config,result,flagged,prior_direction=old,redraw=updates)
         required=(job/"request.json").is_file() and "[code-result-required]" in read(job/"request.json").get("prompt","")
         if required:
             if not any(s.get("code") for s in movie["scenes"]):
@@ -213,22 +237,20 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
         for a,b in zip(movie["scenes"],current["scenes"],strict=True):
             if a["id"] not in flagged and {k:v for k,v in a.items() if k!="diagram"}!={k:v for k,v in b.items() if k!="diagram"}:
                 raise ValueError("Leave unflagged scenes unchanged")
-        updates={r["slot"]:r for r in response["artwork"]}
-        if len(updates)!=len(response["artwork"]):
-            raise ValueError("Revise each artwork slot once")
         if movie==current and proposal.get("placements")==placements and not updates:
             raise ValueError("No visible correction was supplied")
         # Recompiling a scene must not restore the writer's original art brief
         # over a reviewed revision. Only explicit redraw requests change it.
         for i,r in enumerate(proposal["resources"]):
             saved=dict(resources.get(r["slot"],r))
-            saved.pop("rotations",None)
-            if "rotations" in r:
-                saved["rotations"]=r["rotations"]
+            for key in ("rotations","poses"):
+                saved.pop(key,None)
+                if key in r:
+                    saved[key]=r[key]
             saved.update({k:v for k,v in updates.get(r["slot"],{}).items() if k!="slot"})
             proposal["resources"][i]=saved
         return proposal,movie
-    return invoke(config,"visual repair director",prompt,offered,images=pages,check=check)
+    return invoke(config,"visual repair director",prompt,contract,images=pages,check=check)
 
 
 def review_before_encode(job,config,render,inspect,invoke=ask):
