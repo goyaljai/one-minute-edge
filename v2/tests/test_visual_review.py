@@ -375,10 +375,14 @@ class VisualReview(Workspace,unittest.TestCase):
 
     def test_owner_controlled_draft_can_queue_separate_unpromoted_correction(self):
         from promotion import promote_ready
+        from evidence import index_for
         original=b"OWNER CONTROLLED DRAFT"
         (self.job/"video.mp4").write_bytes(original)
         write(self.job/"verification.json",dict(ok=True))
-        write(self.job/"review.json",dict(videoHash=sha256(original).hexdigest(),assessment=self.bad))
+        modern=index_for(self.movie,read(self.job/"placements.json") if (self.job/"placements.json").exists() else {})
+        assessment=deepcopy(self.bad)
+        assessment["findings"][0]["frame"]=modern[1]["frames"][1]
+        write(self.job/"review.json",dict(videoHash=sha256(original).hexdigest(),assessment=assessment,evidenceVersion=1))
         write(self.job/"release-gate.json",dict(ownerRequired=True,issues=["Visual finding"]))
         status(self.job,"draft","Review required")
         corrected=queue_correction(self.settings,self.job.name)

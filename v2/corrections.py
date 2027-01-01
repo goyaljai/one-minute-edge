@@ -90,7 +90,15 @@ def queue_correction(config,ident,*,all_drafts=False):
         reviewed=read(job/"review.json")
         if reviewed["videoHash"]!=sha256((job/"video.mp4").read_bytes()).hexdigest():
             raise ValueError("The assessment belongs to a different original")
-        verdict=assess(reviewed["assessment"],samples(read(job/"scenes.json")))
+        movie=read(job/"scenes.json")
+        modern=reviewed.get("evidenceVersion")==1
+        if modern:
+            from evidence import index_for
+            placements=read(job/"placements.json") if (job/"placements.json").is_file() else {}
+            index=index_for(movie,placements)
+        else:
+            index=samples(movie)
+        verdict=assess(reviewed["assessment"],index,strict_fields=not modern)
         findings=[item for item in verdict["findings"] if item["severity"] in ("major","critical")]
         if not findings and not all_drafts:
             raise ValueError("No material defect was identified")
