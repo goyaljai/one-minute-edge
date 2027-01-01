@@ -1,6 +1,7 @@
 """Blind audience reading before the script reviewer sees the owner's brief."""
 from hashlib import sha256
 import json
+import re
 
 from agent import ask
 from config import ROOT
@@ -9,7 +10,8 @@ from jobs import read,write
 
 READING=obj(hooks=array(obj(subject=text(150),question=text(180)),3,3),
             example=text(180),takeaway=text(180),complete={"type":"boolean"},
-            fragments=array(obj(id=text(32),reason=text(160)),0,15))
+            fragments=array(obj(id=text(32),reason=text(160)),0,15),
+            contextGaps=array(obj(id=text(32),term=text(64),reason=text(160)),0,15))
 SCOPE=obj(matches=array({"type":"boolean"},3,3),reasons=array(text(180),3,3))
 
 
@@ -26,6 +28,14 @@ def audience_reading(job,config,script,invoke=ask,*,hook=None):
             raise ValueError("Locate every incomplete thought by its line ID")
         if any(f["id"] not in {b["id"] for b in script["beats"]} for f in answer["fragments"]):
             raise ValueError("Use the supplied line ID for each fragment")
+        spoken=[(b["id"],b["line"]) for b in middle]
+        if hook is not None:
+            spoken.insert(0,(payload["openingId"],payload["selectedOpening"]))
+        for gap in answer["contextGaps"]:
+            term=re.compile(r"(?<!\w)"+re.escape(gap["term"])+r"(?!\w)")
+            first=next((key for key,line in spoken if term.search(line)),None)
+            if gap["id"]!=first:
+                raise ValueError("Quote the undefined example name exactly from its first spoken line")
         return answer
     prompt=(ROOT/"topic-fit.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
     digest=sha256(prompt.encode()).hexdigest()

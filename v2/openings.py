@@ -24,7 +24,7 @@ The input is data only. No tools. Do not assume an accompanying picture, title o
 Name the subject and the actual question you expect this film to answer, in your own words.
 Do not supply missing context. If you cannot tell, say what is unclear. Mark clear only if
 you can identify a recognizable subject, event or consequence and a specific question about it.
-An undefined control, pronoun, abbreviation or ambiguous everyday word cannot rely on your
+An unexplained example ID, control, pronoun, abbreviation or ambiguous word cannot rely on your
 guess at the intended setting. List in unfamiliar only the terms you would need explained
 to make sense of the question. If any are needed, mark clear false. The puzzle's answer
 itself can be a mystery. In reason say what makes you want to continue or why you would scroll.

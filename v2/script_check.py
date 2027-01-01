@@ -18,7 +18,7 @@ RESPONSE=obj(decision=one("use","copy","repair","visual"),hook=integer(0,2),topi
              changes=array(text(240),0,8))
 
 
-CHECK_VERSION=4
+CHECK_VERSION=5
 
 
 class EditorialHold(ValueError):
@@ -34,6 +34,11 @@ def eligible(openings,scope):
 def verification_key(job,config,script,hook,manual):
     payload=[CHECK_VERSION,SOURCE_VERSION,manual,read(job/"request.json"),script,hook,config.wps]
     return sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+
+
+def context_issues(reading):
+    return [f"{g['id']} Explain what {g['term']} identifies at first use. {g['reason']}"
+            for g in reading["contextGaps"]]
 
 
 def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
@@ -59,6 +64,7 @@ def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
         issues.append("A more specific, understandable opening is available for the final wording.")
     if not reading["complete"]:
         issues.extend(f"Incomplete line {f['id']}. {f['reason']}" for f in reading["fragments"])
+    issues.extend(context_issues(reading))
     sources={}
     if not issues:
         sources=verify_sources(job,config,script,hook,invoke)
@@ -269,10 +275,15 @@ def review_script(job,config,invoke=ask):
         if not choices and any(scope["matches"]):
             review=dict(review,decision="repair",topicMatch=False,
                         changes=["Write three clear openings that the story answers for this audience.",*[o["reason"] for o in openings]])
-        if not reading["complete"]:
-            # A separate topic or wording repair must still see each reported fragment.
+        defects=[f["id"]+" "+f["reason"] for f in reading["fragments"]]
+        if reading["contextGaps"] and review["topicMatch"] and choices:
+            # The selected question may already identify the example. This exact
+            # reading is reused by verify_final when the wording stays the same.
+            selected=audience_reading(job,config,script,invoke,hook=review["hook"])
+            defects.extend(context_issues(selected))
+        if defects:
+            # Route all audience issues through the same bounded wording repair.
             decision="repair" if review["decision"]=="repair" else "copy"
-            defects=[f["id"]+" "+f["reason"] for f in reading["fragments"]]
             review=dict(review,decision=decision,changes=[*defects,*review["changes"]])
         if not review["topicMatch"] and attempt<2:
             rebuild(job,config,attempt,script,reading,review,invoke)

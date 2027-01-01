@@ -62,7 +62,7 @@ def mocked_chain(topic):
             move=dict(preset="build",target="subject",reason="Add evidence",cue=lines[i][0],label="")))
     direction=dict(lead=None,instructions=instructions,scenery=dict(subject="Study",style="Wood",tags=["wood","ink"]))
     reading=dict(hooks=[dict(subject=topic["title"],question=h) for h in copydata["hooks"]],
-                 example=topic["required"][0],takeaway=topic["title"],complete=True,fragments=[])
+                 example=topic["required"][0],takeaway=topic["title"],complete=True,fragments=[],contextGaps=[])
     results={"researcher":research,"story editor":plan,"writer":copydata,"director":direction,
              "blind audience reader":reading,
              "audience classifier":dict(audience="general"),
