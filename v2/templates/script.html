@@ -36,7 +36,15 @@
 </section>
 <aside>
 <h2>Sources</h2>
-{% for c in writing.claims %}<details><summary>{{ c.claim }}</summary><a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.location }} ↗</a></details>{% endfor %}
+<p class="hint">Open a claim to correct its link or point to the supporting passage. Studio checks each source after you approve the script.</p>
+{% for c in writing.claims %}
+<details class="compose">
+  <summary>{{ loop.index }}. {{ c.claim }} <small>({{ c.id }})</small></summary>
+  <a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Open saved source ↗</a>
+  <label>Public HTTPS URL<input type="url" name="sourceUrl{{ loop.index0 }}" maxlength="2048" value="{{ c.url }}" spellcheck="false" required></label>
+  <label>Page, section or passage<textarea name="sourceLocation{{ loop.index0 }}" rows="2" maxlength="500" required>{{ c.location }}</textarea></label>
+</details>
+{% endfor %}
 <p class="hint">Facts need a linked source. Save before switching devices. Approval locks the script and logo.</p>
 <div class="actions">
 <button type="submit" name="intent" value="save" class="secondary">Save edits</button>

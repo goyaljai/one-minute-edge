@@ -25,7 +25,7 @@ from jobs import (approve_stills, check_approval, check_render_approval, lock,
                   lookup, read, render_fingerprint, status, write)
 from timeline import NeedsRewrite, compile_movie
 from production import prepare_script
-from script_check import review_script
+from script_check import review_script,check_resume,EditorialHold
 from scene_edit import adjust
 from verify import check_previews, check_mp4
 from queue_view import ACTIVE,order,test_ids
@@ -249,6 +249,8 @@ def accept_preflight(job, config):
 def recover(job,reason):
     """One bounded repair in place. Reuse the last good checkpoint, never re-encode a movie."""
     require_writable(job)
+    if (job/"editorial-hold.json").exists():
+        return False
     with lock(job/"state.lock"):
         if (not (job/"request.json").is_file() or not read(job/"request.json").get("automatic")
                 or (job/"video.mp4").exists() or (job/"video.partial.mp4").exists()
@@ -398,6 +400,7 @@ def process(job, config):
             review_script(job,config)
             stage=read(job/"state.json")["stage"]
         selection = check_approval(job, config)
+        check_resume(job,config,selection)
         if stage=="scene_queued":
             try:
                 adjust(job,config,run_renderer,accept_preflight)
@@ -434,6 +437,8 @@ def process(job, config):
         status(job, "previewing", "Checking the layout at each visual change")
         if initial_preflight(job,config):
             finish(job,config,selection,"render_queued")
+    except EditorialHold as error:
+        status(job,"rewrite",str(error)[:400])
     except RepairDeferred as error:
         write(job/"state.json",dict(id=job.name,stage="visual_review",message=str(error),
                                     retryAfter=error.until,updated=time.time()))

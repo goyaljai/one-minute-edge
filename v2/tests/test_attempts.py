@@ -31,7 +31,7 @@ class Attempts(unittest.TestCase):
         self.addCleanup(base.doCleanups)
         self.owner=base
         self.config,self.job=base.settings,base.job
-        self.bad,self.good=base.screened,base.good
+        self.bad,self.good=base.screened,base.screened_good
         self.folder=self.job/"visual-review"
         self.index=base.index
         self.calls=[]

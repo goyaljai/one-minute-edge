@@ -62,9 +62,15 @@ def mocked_chain(topic):
             move=dict(preset="build",target="subject",reason="Add evidence",cue=lines[i][0],label="")))
     direction=dict(lead=None,instructions=instructions,scenery=dict(subject="Study",style="Wood",tags=["wood","ink"]))
     reading=dict(hooks=[dict(subject=topic["title"],question=h) for h in copydata["hooks"]],
-                 example=topic["required"][0],takeaway=topic["title"])
+                 example=topic["required"][0],takeaway=topic["title"],complete=True,fragments=[])
     results={"researcher":research,"story editor":plan,"writer":copydata,"director":direction,
              "blind audience reader":reading,
+             "audience classifier":dict(audience="general"),
+             "isolated opening reader":dict(subject="Scope",question="What changed?",clear=True,
+                                            curiosity=3,reason="A specific puzzle.",unfamiliar=[]),
+             "source verifier":dict(pages=[dict(url=claim["url"],finalUrl=claim["url"],status="available",
+                  note="Opened in full",claims=[dict(id="example",passage="Verified the example")])]),
+             "source reader":dict(claims=[dict(id="example",supports=True,causality=True,reason="Matches")],wordingIssues=[]),
              "topic scope critic":dict(matches=[True,True,True],reasons=["Matches brief"]*3)}
     def fake(config,role,prompt,schema,check):
         if role=="writer":
@@ -200,6 +206,8 @@ class Owner(Workspace,unittest.TestCase):
         updated["scenes"][1]=movie["scenes"][1]
         self.assertEqual(updated,movie)
         self.assertEqual(self.post(url+"/scenes",dict(version=version(j),intent="render")).status_code,303)
+        from script_check import check_resume
+        check_resume(j,self.settings,0,invoke)
         with patch("worker.finish") as finish:
             work(self.settings,once=True)
             finish.assert_called_once()

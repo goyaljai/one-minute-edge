@@ -10,10 +10,84 @@ from jobs import read,write,status,lock,fingerprint
 from timeline import schedule
 from writer import draft,normalize,budget,spoken_line
 from production import reframe_script
+from openings import read_openings
+from citations import VERSION as SOURCE_VERSION, verify_sources
 from topic_fit import audience_reading,compare_scope
 
 RESPONSE=obj(decision=one("use","copy","repair","visual"),hook=integer(0,2),topicMatch={"type":"boolean"},reason=text(360),
              changes=array(text(240),0,8))
+
+
+CHECK_VERSION=4
+
+
+class EditorialHold(ValueError):
+    """Keep the materials available for an editable copy without another automatic rewrite."""
+
+
+def eligible(openings,scope):
+    clear=[i for i,item in enumerate(openings) if item["clear"] and scope["matches"][i]]
+    best=max((openings[n]["curiosity"] for n in clear),default=0)
+    return [i for i in clear if openings[i]["curiosity"]==best]
+
+
+def verification_key(job,config,script,hook,manual):
+    payload=[CHECK_VERSION,SOURCE_VERSION,manual,read(job/"request.json"),script,hook,config.wps]
+    return sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+
+
+def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
+    """Bind the independent decision to exactly the words that will be scheduled."""
+    key=verification_key(job,config,script,hook,manual)
+    path=job/("editorial-check-"+key[:20]+".json")
+    # Successful decisions require the component records, even after a restart.
+    # Their own caches are keyed to the exact prompt, including the source readings.
+    previous=read(path) if path.is_file() else None
+    if previous and previous.get("key")==key and previous.get("passed") is False:
+        return previous
+    schedule(script,hook,config.wps)
+    request=read(job/"request.json")
+    openings=read_openings(job,config,request,script,invoke)
+    reading=audience_reading(job,config,script,invoke,hook=hook)
+    scope=compare_scope(job,config,request,dict(reading,isolated=openings,selected=hook),invoke)
+    issues=[]
+    if not manual and not scope["matches"][hook]:
+        issues.append("Final editorial repair still does not answer the owner's topic. "+scope["reasons"][hook])
+    if not openings[hook]["clear"]:
+        issues.append("Opening needs context. "+openings[hook]["reason"])
+    if not manual and openings[hook]["clear"] and scope["matches"][hook] and hook not in eligible(openings,scope):
+        issues.append("A more specific, understandable opening is available for the final wording.")
+    if not reading["complete"]:
+        issues.extend(f"Incomplete line {f['id']}. {f['reason']}" for f in reading["fragments"])
+    sources={}
+    if not issues:
+        sources=verify_sources(job,config,script,hook,invoke)
+        issues.extend(sources["issues"])
+    result=dict(key=key,version=CHECK_VERSION,hook=hook,reading=reading,scope=scope,
+                opening=openings[hook],passed=not issues,issues=issues,
+                sourceReview=sources.get("file"),sourceDigest=sources.get("digest"))
+    if previous!=result:
+        write(path,result)
+    return result
+
+
+def hold(job,issues):
+    message="Start an editable copy. "+" ".join(issues)
+    write(job/"editorial-hold.json",dict(message=message))
+    raise EditorialHold(message)
+
+
+def check_resume(job,config,hook,invoke=ask):
+    """Verify the approved words on unfinished jobs without replacing an owner selection."""
+    if not (job/"request.json").is_file() or (job/"video.mp4").exists():
+        return
+    approval=read(job/"approval.json")
+    manual=not read(job/"request.json").get("automatic") or approval.get("reviewedBy")=="owner"
+    if (job/"editorial-hold.json").exists():
+        raise EditorialHold(read(job/"editorial-hold.json")["message"])
+    checked=verify_final(job,config,read(job/"writing.json"),hook,invoke,manual=manual)
+    if not checked["passed"]:
+        hold(job,checked["issues"])
 
 
 def proofread(config,script,review,invoke,request=None):
@@ -56,7 +130,8 @@ def finalize(job,config,script,review,invoke):
     contract=obj(decision=one("approve","unsafe"),reason=text(480),direction=text(480),
                  edits=array(obj(id=one(*middle),line=spoken_line(cap,220),stress=text(36)),0,len(middle)))
     prompt=(ROOT/"final-editor.txt").read_text()+"\n"+json.dumps(dict(script=script,
-          ownerRequest=read(job/'request.json'),objections=review["changes"],maxWords=cap),ensure_ascii=False)
+          ownerRequest=read(job/'request.json'),selectedOpening=script["hooks"][review["hook"]],
+          objections=review["changes"],maxWords=cap),ensure_ascii=False)
     def apply(result):
         validate(contract,result)
         if result["decision"]=="unsafe":
@@ -70,11 +145,20 @@ def finalize(job,config,script,review,invoke):
             schedule(corrected,i,config.wps)
         return result,validate(WRITING,corrected)
     path=job/"final-editor.json"
-    result,corrected=(apply(read(path)) if path.exists() else invoke(config,"final editor",prompt,contract,check=apply))
-    if not path.exists():
-        write(path,result)
+    pending=job/"final-proposal.json"
+    key=sha256(prompt.encode()).hexdigest()
+    if pending.exists():
+        proposal=read(pending)
+        if proposal["key"]!=key:
+            hold(job,["The final edit no longer matches its source."])
+        result,corrected=apply(proposal["result"])
+    else:
+        # Treat a pre-upgrade saved edit only as a proposal.
+        result,corrected=(apply(read(path)) if path.exists() else
+                          invoke(config,"final editor",prompt,contract,check=apply))
+        write(pending,dict(key=key,result=result))
     if corrected is None:
-        raise ValueError("Unresolved factual error. "+result["reason"])
+        hold(job,["Unresolved factual error. "+result["reason"]])
     return path,corrected
 
 
@@ -86,18 +170,66 @@ def apply_topic_reframes(job):
             continue
         result=read(checkpoint)
         for name in ("research","outline","writing","brief"):
-            write(job/(name+".json"),result[name])
+            if name in result:
+                write(job/(name+".json"),result[name])
         write(marker,result["before"])
 
 
-def review_script(job,config,invoke=ask):
+def rebuild(job,config,attempt,script,reading,review,invoke):
+    status(job,"script_check","Rechecking the supporting material and rebuilding the story")
+    checkpoint=job/f"topic-reframe-{attempt}.json"
+    if not checkpoint.is_file():
+        evidence,outline,rewritten,new_brief=reframe_script(job,config,reading,review,invoke)
+        write(checkpoint,dict(before=script,research=evidence,outline=outline,
+                              writing=rewritten,brief=new_brief))
     apply_topic_reframes(job)
-    brief=read(job/"brief.json")
+
+
+def save_edit(job,index,before,after):
+    # Replay the new words before publishing the consumed-attempt marker.
+    write(job/f"topic-reframe-{index}.json",dict(before=before,writing=after))
+    apply_topic_reframes(job)
+
+
+def commit_review(job,config,record,invoke,verdict=None):
+    """Replay a verified selection after a crash during the multi-file handoff."""
+    checked=record["after"]
+    chosen=record["hook"]
+    if verdict is None:
+        verdict=verify_final(job,config,checked,chosen,invoke)
+    if not verdict["passed"]:
+        hold(job,verdict["issues"])
+    with lock(job/"state.lock"):
+        if (read(job/"state.json")["stage"]!="script_check" or
+                read(job/"writing.json") not in (record["before"],checked) or
+                read(job/"request.json")!=record["request"] or read(job/"brief.json")!=record["brief"] or
+                (job/"video.mp4").exists()):
+            raise ValueError("Writing changed during independent review")
+        path=job/"editorial-commit.json"
+        if not path.exists():
+            write(path,record)
+        if record["reviewFile"]=="final-editor.json" and not (job/"final-editor.json").exists():
+            write(job/"final-editor.json",read(job/"final-proposal.json")["result"])
+        if checked!=record["before"]:
+            write(job/"before-final-editor.json",record["before"])
+            write(job/"writing.json",checked)
+        write(job/"selection.json",dict(hook=chosen))
+        write(job/"approval.json",dict(hook=chosen,timestamp=record["timestamp"],
+              reviewedBy="independent-script-reviewer",visualNotes=record["visualNotes"],
+              editorialKey=verdict["key"],previewFirst=False,digest=fingerprint(job,chosen,config),
+              reviewFile=record["reviewFile"]))
+        status(job,"queued","Script checked · preparing the visual plan")
+
+
+def review_script(job,config,invoke=ask):
+    if (job/"editorial-hold.json").exists():
+        raise EditorialHold(read(job/"editorial-hold.json")["message"])
+    apply_topic_reframes(job)
     request=read(job/"request.json")
     if not request.get("automatic"):
         raise ValueError("An editable script cannot be locked by the automatic reviewer")
-    plan=read(job/"outline.json")
-    evidence=read(job/"research.json")
+    if (job/"editorial-commit.json").exists():
+        return commit_review(job,config,read(job/"editorial-commit.json"),invoke)
     original=job/"editorial-original.json"
     last=job/"editorial-before-polish.json"
     for attempt in range(2 if last.exists() else 1 if original.exists() else 0,3):
@@ -108,9 +240,11 @@ def review_script(job,config,invoke=ask):
         for index in range(3):
             schedule(script,index,config.wps)
         reading=audience_reading(job,config,script,invoke)
-        scope=compare_scope(job,config,request,reading,invoke)
-        payload=dict(brief=brief,script=script,request=request,attempt=attempt,
-                     audienceReading=reading,topicScope=scope)
+        openings=read_openings(job,config,request,script,invoke)
+        scope=compare_scope(job,config,request,dict(reading,isolated=openings),invoke)
+        choices=eligible(openings,scope)
+        payload=dict(brief=brief,script=script,request=request,attempt=attempt,eligible=choices,
+                     isolatedOpenings=openings,audienceReading=reading,topicScope=scope)
         prompt=(ROOT/"script-check.txt").read_text()+"\n"+json.dumps(payload,ensure_ascii=False)
         digest=sha256(prompt.encode()).hexdigest()
         path=job/("editorial-"+digest[:16]+".json")
@@ -122,56 +256,47 @@ def review_script(job,config,invoke=ask):
                 raise ValueError("A topic mismatch needs a story repair")
             if not scope["matches"][response["hook"]] and (response["topicMatch"] or response["decision"]!="repair"):
                 raise ValueError("The blind topic comparison requires a story repair")
+            if choices and (attempt==2 or response["decision"]!="repair") and response["hook"] not in choices:
+                raise ValueError(f"Select a clear, answered opening from eligible indices {choices}")
             return response
         review=check(read(path) if path.exists() else invoke(config,"script reviewer",prompt,RESPONSE,check=check))
         if not path.exists():
             write(path,review)
+        if not choices and any(scope["matches"]):
+            review=dict(review,decision="repair",topicMatch=False,
+                        changes=["Write three clear openings that the story answers for this audience.",*[o["reason"] for o in openings]])
+        if not reading["complete"] and review["decision"] in {"use","visual"}:
+            review=dict(review,decision="copy",changes=[f["id"]+" "+f["reason"] for f in reading["fragments"]])
         if not review["topicMatch"] and attempt<2:
-            status(job,"script_check","Rebuilding the research and story around the submitted topic")
-            checkpoint=job/f"topic-reframe-{attempt}.json"
-            if not checkpoint.is_file():
-                evidence,outline,rewritten,new_brief=reframe_script(job,config,reading,review,invoke)
-                write(checkpoint,dict(before=script,research=evidence,outline=outline,
-                                      writing=rewritten,brief=new_brief))
-            apply_topic_reframes(job)
+            rebuild(job,config,attempt,script,reading,review,invoke)
             continue
         if review["decision"] in {"use","visual"} or attempt==2:
             checked=script
             if review["decision"] in {"repair","copy"}:
                 status(job,"script_check","Verifying the final corrections against the source material")
                 path,checked=finalize(job,config,script,review,invoke)
-                # Copy editing may fix one objection while dropping the central
-                # takeaway. Independently recheck the complete proposed script.
-                updated_reading=audience_reading(job,config,checked,invoke)
-                updated_scope=compare_scope(job,config,request,updated_reading,invoke)
-                if not updated_scope['matches'][review['hook']]:
-                    raise ValueError("Final editorial repair still does not answer the owner's topic")
-            with lock(job/"state.lock"):
-                if (read(job/"state.json")["stage"]!="script_check" or script!=read(job/"writing.json")
-                        or (job/"video.mp4").exists()):
-                    raise ValueError("Writing changed during independent review")
-                chosen=review["hook"]
-                if checked!=script:
-                    write(job/"before-final-editor.json",script)
-                    write(job/"writing.json",checked)
-                write(job/"selection.json",dict(hook=chosen))
-                write(job/"approval.json",dict(hook=chosen,timestamp=time(),reviewedBy="independent-script-reviewer",
-                       visualNotes=review["changes"] if review["decision"]=="visual" else [],
-                       previewFirst=False,digest=fingerprint(job,chosen,config),reviewFile=path.name))
-                status(job,"queued","Script checked · preparing the visual plan")
-            return
+            verdict=verify_final(job,config,checked,review["hook"],invoke)
+            if not verdict["passed"]:
+                if attempt==2:
+                    hold(job,verdict["issues"])
+                # Use the remaining bounded rewrite, including fresh research for a bad source.
+                revised=dict(review,decision="repair",changes=verdict["issues"])
+                rebuild(job,config,attempt,script,reading,revised,invoke)
+                continue
+            record=dict(before=script,after=checked,request=request,brief=brief,hook=review["hook"],
+                        reviewFile=path.name,timestamp=time(),editorialKey=verdict["key"],
+                        visualNotes=review["changes"] if review["decision"]=="visual" else [])
+            return commit_review(job,config,record,invoke,verdict)
         # The independent reviewer may keep a valid opening and request only
         # sentence changes. A failed full rewrite also gets this narrower path.
         if attempt==1 or review["decision"]=="copy" or (job/"copy-repair.json").exists():
             status(job,"script_check","Finishing the corrected lines and verifying their sources")
             polished=proofread(config,script,review,invoke,request=request)
-            write(last if attempt else original,script)
-            write(job/"writing.json",polished)
+            save_edit(job,attempt,script,polished)
             continue
         context={k:script[k] for k in ("topicId","format","language","claims","diagram")}
         context.update(idea=request,focus=evidence["focus"],careerGap=evidence["gap"],
                        grounding=evidence["mustShow"],corrections=review["changes"],
                        previous=dict(hooks=script["hooks"],lines=[b["line"] for b in script["beats"]]))
         repaired=draft(config,brief,context,["hook",*plan["middle"],"CTA"],invoke=invoke)
-        write(original,script)
-        write(job/"writing.json",repaired)
+        save_edit(job,attempt,script,repaired)

@@ -5,7 +5,9 @@ from pathlib import Path
 
 from agent import ask
 from config import ROOT
-from contracts import array, obj, one, validate
+from contracts import array, obj, one, text, validate
+from openings import saved_profile
+from storyboard import check_opening
 from critic import REVIEW, FINDING, assess
 from evidence import sheets, material
 from mechanics import signals
@@ -15,6 +17,12 @@ KINDS=("math","part","empty","repeat","binding","comparison","direction_copy","o
        "opening","missing_caption","missing_change","missing_subject","ending","other")
 ISSUE=obj(**FINDING["properties"],category=one(*KINDS))
 SCHEMA=obj(**{**REVIEW["properties"],"findings":array(ISSUE,0,18)})
+
+
+# Ask for the phone-size check within the existing call. Keep saved reviews compatible.
+OPENING=obj(question=text(180),firstShot=text(220),answer=text(220),
+            clear={"type":"boolean"},answered={"type":"boolean"})
+GRADE=obj(**SCHEMA["properties"],opening=OPENING)
 
 
 def legacy(response):
@@ -50,7 +58,16 @@ def readings(job,rows):
         if binding:=placements.get("observations",{}).get(s["id"]):
             note["observation"]=binding
         notes.append(note)
-    return dict(fps=movie["fps"],rows=notes,claims=read(job/"writing.json")["claims"],
+    writing=read(job/"writing.json")
+    first=movie["scenes"][0]
+    if (job/"approval.json").is_file():
+        selection=read(job/"approval.json")["hook"]
+        if type(selection) is not int or selection not in range(len(writing["hooks"])):
+            raise ValueError("Invalid approved opening")
+        check_opening(first,writing["hooks"][selection])
+    request=read(job/"request.json") if (job/"request.json").is_file() else {}
+    return dict(fps=movie["fps"],rows=notes,claims=writing["claims"],
+                language=movie["language"],audience=saved_profile(job,request) or "general",
                 appName=movie["appName"],tracks=props,
                 trackLegend="dx,dy are local translation. 'both' with 0,0 is fixed on the body, before/after replace poses. A view can rotate the whole assembly. When an explicit instrument is present it animates independently instead of using the prop tracks.")
 
@@ -71,12 +88,20 @@ def grade(config,job,index,pages,invoke=ask,*,audit=None):
         evidence["intendedAction"]=requirements
     prompt=(ROOT/"visual-evidence.txt").read_text()+"\n"+json.dumps(evidence,ensure_ascii=False)
     def check(answer):
-        validate(SCHEMA,answer)
-        assess(legacy(answer),index)
-        return answer
-    raw=invoke(config,"independent evidence critic",prompt,SCHEMA,images=pages,check=check)
+        validate(GRADE,answer)
+        opening=answer["opening"]
+        review={k:v for k,v in answer.items() if k!="opening"}
+        assess(legacy(review),index)
+        if not opening["clear"] and not any(f["sceneId"]==index[0]["sceneId"] and f["category"]=="opening"
+                                            for f in review["findings"]):
+            raise ValueError("Flag unclear wording or imagery on a sampled opening frame with a null patch")
+        if not opening["answered"] and not any(f["category"] in {"opening","ending"}
+                                                for f in review["findings"]):
+            raise ValueError("Flag the unanswered question as an opening or ending finding")
+        return review,opening
+    raw,opening=invoke(config,"independent evidence critic",prompt,GRADE,images=pages,check=check)
     if audit is not None:
-        audit.update(model=raw,measured=measurements)
+        audit.update(model=raw,measured=measurements,opening=opening)
     return combine(raw,measurements["findings"],index)
 
 

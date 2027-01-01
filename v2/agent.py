@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -62,6 +63,39 @@ def rejected_by(error, role):
                                   f"{role} rejected after 2 attempts:"))
 
 
+def check_source_visits(events, pages):
+    """Require a real document open for each claimed reading. Search snippets do not count."""
+    opened={}
+    failure_title=re.compile(
+        r"^(?:(?:internal |server |http )?error(?:$|:| (?:opening|loading|fetching)\b)"
+        r"|(?:failed|unable) to (?:fetch|read|access|open|load)\b"
+        r"|(?:page not found|access denied|service unavailable|forbidden|request failed)(?:$|:)"
+        r"|(?:[45]\d\d)(?:$|:))",re.I)
+    for line in events.splitlines():
+        try:
+            event=json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event,dict) or event.get("type")!="item.completed":
+            continue
+        item=event.get("item") or {}
+        if not isinstance(item,dict) or item.get("type")!="web_search":
+            continue
+        action=item.get("action") or {}
+        # Even a failed open can emit a result containing just an error title.
+        if not isinstance(action,dict) or action.get("type")!="open_page" or item.get("error"):
+            continue
+        for result in item.get("results") or []:
+            if (not isinstance(result,dict) or not result.get("url") or result.get("error")
+                    or result.get("type")=="error" or failure_title.match((result.get("title") or "").strip())):
+                continue
+            opened.setdefault(action.get("url"),set()).add(result["url"])
+    # Redirected pages can report the original request URL in both action and results.
+    if any(p["status"]=="available" and not opened.get(p["url"],set()).intersection({p["url"],p["finalUrl"]})
+           for p in pages):
+        raise ValueError("Directly open every cited URL in this attempt or mark it inaccessible")
+
+
 def ask(config, role, prompt, schema, images=(), check=None):
     env = {k: os.environ[k] for k in ("PATH", "CODEX_HOME", "HOME", "LANG", "SSL_CERT_FILE") if k in os.environ}
     env["TMPDIR"] = str(config.data / "tmp")
@@ -77,7 +111,7 @@ def ask(config, role, prompt, schema, images=(), check=None):
             args = ["codex", "exec", "--model", os.getenv("STUDIO_V3_MODEL", "gpt-6.2-sol"),
                     "--effort", "medium" if role in {"director","visual repair director"} else "low", "--no-subagents", "--disable", "shell_tool",
                     "--disable", "shell_snapshot", "--no-read-memories", "--ignore-user-config",
-                    "--ephemeral", "--web-search", "live" if role=="researcher" else "disabled",
+                    "--ephemeral", "--web-search", "live" if role in {"researcher","source verifier"} else "disabled",
                     "--skip-git-repo-check",
                     "--sandbox", "read-only", "--output-schema", str(contract),
                     "--output-last-message", str(output), "--json"]
@@ -98,6 +132,8 @@ def ask(config, role, prompt, schema, images=(), check=None):
             try:
                 response = json.loads(output.read_text())
                 validate(schema, response)
+                if role=="source verifier":
+                    check_source_visits(result.stdout, response["pages"])
                 return check(response) if check else response
             except ValueError as error:
                 if attempt+1==attempts:

@@ -6,7 +6,7 @@ import re
 from time import time
 
 from branding import current_logo, logo_id, save_logo
-from contracts import WRITING, validate
+from contracts import SOURCE, WRITING, public_url, validate
 from jobs import read,write,new_folder,lock,status,fingerprint
 from timeline import schedule,token
 from critic import DIMENSIONS, needs_attention
@@ -128,6 +128,19 @@ def phrase_groups(line):
     return groups
 
 
+def edit_sources(claims,form):
+    """Keep claim IDs and wording fixed. Older forms omit the reference fields."""
+    for i,claim in enumerate(claims):
+        url=form.get(f"sourceUrl{i}",claim["url"])
+        location=form.get(f"sourceLocation{i}",claim["location"]).replace("\r\n","\n")
+        if not public_url(url) or not re.fullmatch(SOURCE["properties"]["url"]["pattern"],url):
+            raise ValueError(f"Source {i+1} needs a public HTTPS page URL without login details")
+        if (not location.strip() or len(location)>SOURCE["properties"]["location"]["maxLength"]
+                or re.search(r"[\x00-\x08\x0b-\x1f\x7f]",location)):
+            raise ValueError(f"Give a page, section or passage for source {i+1} in up to 500 characters")
+        claim.update(url=url,location=location)
+
+
 def edit_script(job,form,config):
     require_writable(job)
     with lock(job/"state.lock"):
@@ -136,6 +149,7 @@ def edit_script(job,form,config):
         selected=int(form.get("hook",""))
         if selected not in range(3):
             raise ValueError("Choose an opening")
+        edit_sources(writing["claims"],form)
         writing["hooks"]=[clean(form.get(f"hook{i}",""),64,required=True) for i in range(3)]
         for i,b in enumerate(writing["beats"][:-1]):
             line=writing["hooks"][selected] if i==0 else clean(form.get(f"line{i}",""),300,required=True)

@@ -1,7 +1,9 @@
 """Closed contracts for pilot inputs and frame-based scene documents."""
 import json
+import re
 from display import FIELDS
 from pathlib import Path
+from urllib.parse import urlsplit
 from jsonschema import Draft202012Validator
 
 CATALOG = json.loads((Path(__file__).parent / "motion/catalog.json").read_text())
@@ -35,6 +37,23 @@ def text(limit=500):
 
 def bounded(start, stop):
     return {"type": "number", "minimum": start, "maximum": stop}
+
+
+def public_url(value):
+    """Check the same public reference format in the web editor and the worker."""
+    if not value or len(value)>2048 or re.search(r"[\s\x00-\x1f\x7f\\]",value):
+        return False
+    try:
+        url=urlsplit(value)
+        if (url.scheme!="https" or url.username is not None or url.port not in {None,443}
+                or not url.hostname):
+            return False
+        labels=url.hostname.encode("idna").decode().lower().split(".")
+    except ValueError:
+        return False
+    return (len(labels)>1 and re.fullmatch(r"[a-z][a-z0-9-]*",labels[-1]) is not None
+            and labels[-1] not in {"local","localhost","internal","lan","home","arpa","onion"}
+            and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",s) for s in labels))
 
 
 def validate(schema, data):

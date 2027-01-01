@@ -164,6 +164,13 @@ def directed_script(writing,direction):
     return dict(writing,shots=direction["shots"],diagram=chart)
 
 
+def check_opening(scene,selected):
+    """The headline uses caption groups. The recording guide uses the spoken line."""
+    heading=" ".join(word for cue in scene["captions"] for word in cue["words"])
+    if scene["preview"]!="hook" or heading!=selected or scene["line"]!=selected:
+        raise ValueError("The opening headline and recording line must preserve the selected wording")
+
+
 def compile_notes(brief,writing,selection,config,result):
     windows=schedule(writing,selection,config.wps)
     queues={beat["id"] for (beat,_),step in zip(windows[1:-1],result.get("demonstrations",[]))
@@ -247,6 +254,7 @@ def compile_notes(brief,writing,selection,config,result):
             if view!="auto":
                 views[shot["id"]]=view
     plan=compile_movie(brief,directed_script(writing,direction),selection,config.wps,config.app["name"])
+    check_opening(plan["scenes"][0],writing["hooks"][selection])
     gallery=result.get("gallery",[])
     if len({p["slot"] for p in gallery})!=len(gallery) or len({p["subject"].casefold() for p in gallery})!=len(gallery):
         raise ValueError("Phone posts must be visually different with unique slot IDs")

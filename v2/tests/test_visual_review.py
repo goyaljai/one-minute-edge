@@ -82,7 +82,9 @@ class VisualReview(Workspace,unittest.TestCase):
         self.bad["scores"]["mutedClarity"]=2
         self.bad["findings"]=[dict(sceneId=self.index[1]["sceneId"],frame=self.index[1]["frames"][1],
             severity="major",observation="Result not visible",suggestion="Show both readings",patch=None)]
-        self.screened=deepcopy(self.bad)
+        opening=dict(question="What changed?",firstShot="Visible subject",answer="New result",clear=True,answered=True)
+        self.screened_good=dict(self.good,opening=opening)
+        self.screened=dict(deepcopy(self.bad),opening=opening)
         self.screened["findings"][0]["category"]="missing_change"
 
     def test_preview_indices_match_real_files_and_reject_bad_layout(self):
@@ -196,7 +198,7 @@ class VisualReview(Workspace,unittest.TestCase):
         def judge(c,role,prompt,schema,images,check):
             calls.append(role)
             self.assertTrue(all(p.is_file() for p in images))
-            return check(self.good)
+            return check(self.screened_good)
         render=lambda *a:self.fail("Passing preview must not render")
         review_before_encode(self.job,self.settings,render,None,judge)
         review_before_encode(self.job,self.settings,render,None,judge)

@@ -363,7 +363,7 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertFalse(recover(job,reason))
         calls=[]
         def fake(c,role,prompt,schema,check):
-            if role in {"blind audience reader","topic scope critic"}:
+            if role in {"blind audience reader","topic scope critic","audience classifier","isolated opening reader","source verifier","source reader"}:
                 return invoke(c,role,prompt,schema,check)
             calls.append(role)
             if role=="script reviewer":
@@ -403,8 +403,14 @@ class Recovery(Workspace,unittest.TestCase):
             review_script(job,self.settings,fake)
         self.assertFalse((job/"approval.json").exists())
         self.assertFalse((job/"video.mp4").exists())
-        (job/"final-editor.json").unlink()
+        self.assertFalse((job/"final-editor.json").exists())
+        self.assertEqual(read(job/"final-proposal.json")["result"]["decision"],"unsafe")
         verdict="approve"
+        with self.assertRaisesRegex(ValueError,"Unresolved factual error"):
+            review_script(job,self.settings,fake)
+        # An explicit fresh request has its own budget. A restart cannot un-reject a proposal.
+        job=submit(self.settings,dict(title="Why do loaves collapse?",intent="create",nonce="8"*32))
+        prepare_script(job,self.settings,invoke)
         review_script(job,self.settings,fake)
         self.assertEqual(check_approval(job,self.settings),1)
         self.assertEqual(read(job/"approval.json")["reviewFile"],"final-editor.json")

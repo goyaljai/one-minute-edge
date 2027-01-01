@@ -162,7 +162,7 @@ class Flow(Workspace,unittest.TestCase):
         prepare_script(job,self.settings,fake)
         calls=[]
         def review(config,role,prompt,schema,check):
-            if role in {"blind audience reader","topic scope critic"}:
+            if role in {"blind audience reader","topic scope critic","audience classifier","isolated opening reader","source verifier","source reader"}:
                 return fake(config,role,prompt,schema,check)
             calls.append(role)
             if role=="script reviewer":
