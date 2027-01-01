@@ -24,7 +24,7 @@ from companions import timestamp
 from pairing import ticket
 from jobs import job_app, pending_owner_repair, require_writable, writable_job
 from allowance import latest
-from queue_view import activity, collections
+from queue_view import activity, collections, repair_summary
 from corrections import edition,edition_settings
 from promotion import promoted_edition
 from posters import preview
@@ -308,6 +308,7 @@ def create_app(config=None):
                                activity=activity(edition_settings(config) if corrected else config,job,state),
                                corrected=corrected,superseded=superseded,correction_state=correction_state,
                                visual_verdict=field("visual-verdict"),
+                               repairs=None if config.preview else repair_summary(job,state["stage"]),
                                brief=field("brief",params),params=params,selected=selected,scenes=scenes,
                                duration=duration,dimensions=DIMENSIONS,rating=field("rating",{}),
                                has_motion=config.preview and (job/"motion/proof.json").is_file(),

@@ -252,4 +252,11 @@
     {{ form(url_for('studio.revise_job',ident=state.id)) }}<button class="secondary">Start an editable copy</button></form>
   {% endif %}
 {% endif %}
+{% if repairs %}
+  <details class="review">
+    <summary>Visual repairs · {{ repairs.steps|length }} requested · {{ repairs.previews }} previewed · {{ repairs.rejected }} rejected after review</summary>
+    <p>Studio kept {{ repairs.kept }} after the repair checks.</p>
+    {% for step in repairs.steps %}<p>Repair {{ step.number }} · {{ step.label }}</p>{% endfor %}
+  </details>
+{% endif %}
 </main></body></html>

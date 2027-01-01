@@ -1,15 +1,14 @@
 """At most two proposal attempts. Failed proposals never buy another review."""
 from copy import deepcopy
-import json
 import shutil
 import subprocess
+from time import time
 
-from agent import ask
+from agent import AgentUnavailable
 from comparison import blind, decide, eligible, select_target
-from critic import assess, needs_attention
 from display import validate_edits
 from jobs import read, write, render_fingerprint, status
-from repair_history import LIMIT, digest, ids, record, recover, restore, snapshot
+from repair_history import LIMIT, RETRY_SECONDS, digest, ids, record, recover, restore, retry_allowed, snapshot
 from screening import grade, legacy
 
 ERRORS=(ValueError,RuntimeError,KeyError,OSError,subprocess.SubprocessError)
@@ -58,7 +57,8 @@ def stage(job,config,proposal,movie,acquire):
             excluded=[read(pinned/"asset.json").get("hash")]
             shutil.rmtree(pinned)
         (job/f"asset-review-{slot}.json").unlink(missing_ok=True)
-        acquire(config,job,{k:v for k,v in resource.items() if k!="kind"},kind=resource["kind"],excluded=excluded)
+        acquire(config,job,{k:v for k,v in resource.items() if k!="kind"},kind=resource["kind"],
+                excluded=excluded,repair=True)
         if read(pinned/"asset.json").get("fallback"):
             raise ValueError(f"Replacement artwork {slot} did not pass independent review")
     write(job/"direction.json",proposal)
@@ -74,11 +74,15 @@ def run(job,config,render,inspect,invoke,*,pack,repair,acquire):
     original=pack(job)
     best=evaluate(job,config,original,invoke)
     feedback=""
+    previous=None
     for n in range(1,LIMIT+1):
         path=folder/f"attempt-{n}.json"
         if path.exists():
-            feedback=read(path)["reason"]
+            previous=read(path)
+            feedback=previous["reason"]
             continue
+        if previous and not retry_allowed(previous):
+            break
         target=select_target(labeled(best))
         if not target or target["severity"]=="minor":
             break
@@ -91,6 +95,7 @@ def run(job,config,render,inspect,invoke,*,pack,repair,acquire):
         outcome="proposal failed"
         keep=False
         timeout=None
+        phase="proposal"
         try:
             before=read(job/"scenes.json")
             proposal,movie=repair(job,config,best["assessment"],original[1],invoke,feedback)
@@ -110,7 +115,9 @@ def run(job,config,render,inspect,invoke,*,pack,repair,acquire):
                 raise ValueError("Proposal leaves the approved direction and storyboard identical")
             archive=snapshot(job,n)
             outcome="preview rolled back"
+            phase="artwork"
             stage(job,config,proposal,movie,acquire)
+            phase="preview"
             entry["previewStarted"]=True
             record(path,entry,"in progress","Checking the candidate render")
             status(job,"previewing","Measuring repaired scenes")
@@ -132,10 +139,11 @@ def run(job,config,render,inspect,invoke,*,pack,repair,acquire):
                 outcome="no change"
                 raise ValueError("These preview frames were already rejected. Use a materially different repair")
             # Do not expose the candidate until both orders have been decided.
-            outcome="rejected as worse"
+            phase="review"
             reviewed=evaluate(job,config,candidate,invoke)
             allow,reason=eligible(labeled(best),labeled(reviewed),target)
             if allow:
+                phase="comparison"
                 votes=blind(config,original,candidate,target,invoke)
                 entry["votes"]=votes
                 allow,reason=decide(votes)
@@ -146,14 +154,25 @@ def run(job,config,render,inspect,invoke,*,pack,repair,acquire):
                 keep=True
                 feedback=""
             else:
+                outcome="rejected as worse"
                 feedback=reason
                 entry["candidateFindings"]=reviewed["assessment"]["findings"]
         except ERRORS as exc:
             reason=str(exc) or type(exc).__name__
-            if "No visible correction" in reason:
+            if isinstance(exc,(AgentUnavailable,TimeoutError,subprocess.TimeoutExpired)):
+                outcome="unavailable"
+                if isinstance(exc,AgentUnavailable):
+                    category=exc.category
+                    if n<LIMIT and category!="configuration":
+                        entry["retryAfter"]=time()+RETRY_SECONDS
+                else:
+                    # Existing service timeout handling already pauses the worker queue.
+                    category="timeout"
+                    reason=f"The {phase} request timed out."
+                    timeout=TimeoutError(reason)
+                entry["failure"]=dict(stage=phase,category=category)
+            elif "No visible correction" in reason:
                 outcome="no change"
-            if isinstance(exc,TimeoutError):
-                timeout=exc
             feedback=reason
         if not keep and archive:
             restore(job,archive)
@@ -164,6 +183,7 @@ def run(job,config,render,inspect,invoke,*,pack,repair,acquire):
         status(job,"visual_review",f"Repair {n} · {outcome}")
         if timeout:
             raise timeout
+        previous=entry
     result=best["assessment"]
     final=render_fingerprint(job,config)
     write(job/"visual-verdict.json",dict(digest=final,passed=not any(f["severity"]!="minor" for f in result["findings"]),

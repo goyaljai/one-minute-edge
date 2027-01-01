@@ -17,6 +17,50 @@ LABELS={"brief":"Saved brief","script":"Edit script","scene_review":"Check scene
         "failed":"Needs attention","rewrite":"Script needs attention","draft":"Play draft","ready":"Play video",
         "review":"Play and check","complete":"Play final · review notes","research_queued":"Waiting","render_queued":"Render queued","queued":"Script checked"}
 
+
+def repair_summary(job,stage):
+    """Read the existing ledger without exposing raw feedback or unapproved artwork."""
+    if stage not in WATCHABLE and stage!="scene_review":
+        return None
+    rows=[]
+    kept="the original preview"
+    reasons={"configuration":"check CLI setup", "temporary":"temporary service failure",
+             "timeout":"request timed out", "unknown":"cause unknown"}
+    try:
+        for path in sorted((job/"visual-review").glob("attempt-*.json")):
+            if path.resolve()!=path or not path.is_file():
+                continue
+            item=read(path)
+            number=item["attempt"]
+            if type(number) is not int or path.name!=f"attempt-{number}.json":
+                return None
+            outcome=item["outcome"]
+            if outcome=="in progress":
+                return None
+            failure=item.get("failure")
+            # Old jobs have only a generic error. Do not claim a login or quota issue.
+            if not failure and item.get("reason","").startswith("Codex visual repair director unavailable"):
+                failure=dict(stage="proposal",category="unknown")
+            if failure:
+                step=failure["stage"] if failure["stage"] in {"proposal","artwork","preview","review","comparison"} else "service"
+                label=f"{step} unavailable · "+reasons.get(failure["category"],"cause unknown")
+            else:
+                label={"accepted":"accepted", "rejected as worse":"rejected after review",
+                       "no change":"no visible change", "preview rolled back":"preview rolled back",
+                       "proposal failed":"proposal failed"}.get(outcome,"no decision")
+            if outcome=="accepted":
+                kept=f"repair {number}"
+            rows.append(dict(number=number,label=label,preview=item.get("previewCompleted") is True,
+                             rejected=not failure and outcome=="rejected as worse"))
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        # Missing history should never prevent playback of a finished film.
+        return None
+    if not rows:
+        return None
+    return dict(steps=rows,previews=sum(r["preview"] for r in rows),rejected=sum(r["rejected"] for r in rows),
+                kept=kept)
+
+
 def test_ids(config):
     # The manifest is owned by the operator. Users cannot set priority from a form.
     return {job for path in (config.data/"tests").glob("*/matrix.json") for job in read(path).values()}

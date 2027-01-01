@@ -1,8 +1,14 @@
 """Exercise the entire repair loop with real pins, rendered sample images and controlled critic results."""
 from copy import deepcopy
+import json
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from PIL import Image
+from agent import AgentUnavailable, ask
+from artwork import acquire
+from queue_view import repair_summary
+from repair_history import RepairDeferred
 import test_visual_review as baseline
 from visual_review import recover_interrupted_repair,review_before_encode,preview_sheets
 from jobs import read,write,render_fingerprint,status,check_render_approval
@@ -57,6 +63,113 @@ class Attempts(unittest.TestCase):
 
     def entry(self,n):
         return read(self.folder/f"attempt-{n}.json")
+
+    def test_cli_errors_use_safe_categories_without_copying_input_or_diagnostics(self):
+        token="must-never-be-saved"
+        content=json.dumps({"type":"item.completed","message":"401 Unauthorized "+token})
+        cases=[("model_not_found","configuration"),("rate_limit_exceeded","temporary"),
+               ("stream disconnected","temporary"),("other","unknown")]
+        for code,category in cases:
+            error=json.dumps({"type":"turn.failed","error":{"code":code,"message":token}})
+            result=SimpleNamespace(returncode=1,stdout=content+"\n"+error,stderr=token)
+            with self.subTest(code=code),patch("agent.subprocess.run",return_value=result) as call:
+                with self.assertRaises(AgentUnavailable) as raised:
+                    ask(self.config,"visual repair director",token,{})
+                self.assertEqual(raised.exception.category,category)
+                self.assertNotIn(token,str(raised.exception))
+                call.assert_called_once()
+        with patch("agent.subprocess.run",side_effect=FileNotFoundError(token)):
+            with self.assertRaises(AgentUnavailable) as raised:
+                ask(self.config,"visual repair director",token,{})
+            self.assertEqual(raised.exception.category,"configuration")
+            self.assertNotIn(token,str(raised.exception))
+
+    def test_deferred_proposal_survives_restart_without_spending_second_request(self):
+        self.owner_preview()
+        requests=[]
+        def propose(*args):
+            requests.append(True)
+            if len(requests)==1:
+                raise AgentUnavailable("visual repair director","temporary")
+            return self.propose(*args)
+        with patch("visual_review.repair",side_effect=propose):
+            work(self.config,once=True)
+            first=self.entry(1)
+            self.assertEqual(first["failure"],dict(stage="proposal",category="temporary"))
+            state=read(self.job/"state.json")
+            self.assertEqual(state["stage"],"visual_review")
+            self.assertGreater(state["retryAfter"],state["updated"])
+            self.assertEqual(state["retryAfter"],first["retryAfter"])
+            work(self.config,once=True)
+            # Simulate a crash before state.json got its retry deadline.
+            status(self.job,"visual_review","Restart")
+            work(self.config,once=True)
+            self.assertEqual(len(requests),1)
+            self.assertEqual(read(self.job/"state.json")["retryAfter"],first["retryAfter"])
+            with patch("worker.time.time",return_value=first["retryAfter"]+1), \
+                 patch("repair_history.time",return_value=first["retryAfter"]+1):
+                work(self.config,once=True)
+            self.assertEqual(len(requests),2)
+            self.assertEqual(self.entry(2)["outcome"],"accepted")
+            self.assertEqual(read(self.job/"state.json")["stage"],"scene_review")
+            self.assertEqual(self.encodes,[])
+            self.assertEqual(repair_summary(self.job,"scene_review")["kept"],"repair 2")
+            scene_request(self.job,dict(intent="render",version=version(self.job)))
+            work(self.config,once=True)
+            self.assertEqual(len(requests),2)
+            self.assertEqual(len(self.encodes),1)
+
+    def test_unknown_failure_twice_keeps_original_and_shows_no_reviewer_rejections(self):
+        failure=AgentUnavailable("visual repair director","unknown")
+        with self.assertRaises(RepairDeferred):
+            self.run_checks(failure,self.paint)
+        with self.assertRaises(RepairDeferred):
+            self.run_checks(failure,self.paint)
+        self.assertFalse((self.folder/"attempt-2.json").exists())
+        with patch("repair_history.time",return_value=self.entry(1)["retryAfter"]+1):
+            result=self.run_checks(failure,self.paint)
+        self.assertEqual(result,self.run_checks(self.propose,self.paint))
+        self.assertFalse(read(self.job/"visual-verdict.json")["passed"])
+        self.assertEqual(len(self.calls),1)
+        self.assertEqual(self.n,0)
+        self.assertEqual(self.entry(2)["retainedFingerprint"],self.original)
+        # A pre-upgrade record contains a generic reason. Read it without migration.
+        row=self.entry(1)
+        row.pop("failure")
+        row.update(outcome="proposal failed",reason="Codex visual repair director unavailable (exit 1). PRIVATE")
+        write(self.folder/"attempt-1.json",row)
+        status(self.job,"draft","Review")
+        self.owner.login()
+        page=self.owner.client.get("/v3/jobs/"+self.job.name,base_url=self.owner.base).text
+        self.assertIn("2 requested · 0 previewed · 0 rejected after review",page)
+        self.assertIn("Studio kept the original preview",page)
+        self.assertEqual(page.count("proposal unavailable · cause unknown"),2)
+        self.assertNotIn("PRIVATE",page)
+        self.assertEqual(row,self.entry(1))
+
+    def test_configuration_failure_in_blind_vote_rolls_back_without_a_second_call(self):
+        with patch("repair_loop.blind",side_effect=AgentUnavailable("blind visual comparison","configuration")) as vote:
+            self.run_checks(self.propose,self.paint)
+            self.run_checks(self.propose,self.paint)
+        vote.assert_called_once()
+        self.assertEqual(self.n,1)
+        self.assertFalse((self.folder/"attempt-2.json").exists())
+        self.assertEqual(self.entry(1)["failure"],dict(stage="comparison",category="configuration"))
+        self.assertEqual(self.entry(1)["retainedFingerprint"],self.original)
+        summary=repair_summary(self.job,"draft")
+        self.assertEqual((summary["previews"],summary["rejected"]),(1,0))
+        self.assertEqual(read(self.job/"scenes.json"),self.movie)
+
+    def test_failed_replacement_service_does_not_spend_the_redraw_budget(self):
+        request=read(self.job/"direction.json")["resources"][0]
+        calls=[]
+        def unavailable(*args,**kwargs):
+            calls.append(1)
+            raise AgentUnavailable("illustrator","configuration")
+        with self.assertRaises(AgentUnavailable):
+            acquire(self.config,self.job,{k:v for k,v in request.items() if k!="kind"},
+                    invoke=unavailable,kind=request["kind"],repair=True)
+        self.assertEqual(calls,[1])
 
     def owner_preview(self,*,paint=True):
         """Use the real preflight, approval, review and worker transitions with fixture frames."""
@@ -231,6 +344,8 @@ class Attempts(unittest.TestCase):
         self.assertIn("Tie",self.feedback[1])
         self.assertEqual(self.entry(2)["outcome"],"accepted")
         self.assertEqual(read(self.job/"scenes.json")["scenes"][1]["title"],"Change 2")
+        summary=repair_summary(self.job,"draft")
+        self.assertEqual((summary["previews"],summary["rejected"],summary["kept"]),(2,1,"repair 2"))
         self.assertEqual(len(self.calls),3)
         self.assertEqual(self.entry(2)["baseline"],self.entry(1)["retained"])
 

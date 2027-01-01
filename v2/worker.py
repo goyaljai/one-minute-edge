@@ -7,7 +7,7 @@ import time
 import sys
 from dataclasses import replace
 from jobs import inherited_ids, job_app, pending_owner_repair, require_writable, writable_job
-from repair_history import request_owner_review
+from repair_history import RepairDeferred, request_owner_review
 from threading import Thread
 from allowance import refresh
 
@@ -434,6 +434,9 @@ def process(job, config):
         status(job, "previewing", "Checking the layout at each visual change")
         if initial_preflight(job,config):
             finish(job,config,selection,"render_queued")
+    except RepairDeferred as error:
+        write(job/"state.json",dict(id=job.name,stage="visual_review",message=str(error),
+                                    retryAfter=error.until,updated=time.time()))
     except TimeoutError as error:
         state=read(job/"state.json")
         if state["stage"] in {"artwork","visual_review"}:

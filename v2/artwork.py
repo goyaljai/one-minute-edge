@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
-from agent import ask
+from agent import AgentUnavailable, ask
 from config import ROOT
 from contracts import array, integer, obj, one, text, validate
 from jobs import lock, read, write
@@ -170,7 +170,7 @@ def review_limit(kind,history):
     return 4 if kind=="prop" and obsolete else 3
 
 
-def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
+def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair=False):
     validate(REQUEST, request)
     if kind not in {"image","prop","scenery","diagram","action"}:
         raise ValueError("Unknown asset role")
@@ -187,6 +187,9 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
             timeout_file.unlink()
 
     def service_timeout(error, role):
+        if repair:
+            # The repair loop owns this retry and restores the original assets.
+            raise TimeoutError("Replacement artwork service timed out") from error
         # A provider outage says nothing about the drawing. Keep it out of the
         # visual review history and let the worker serve another job first.
         previous=read(timeout_file) if timeout_file.exists() else {}
@@ -317,6 +320,8 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
             except subprocess.TimeoutExpired as error:
                 return service_timeout(error,"preview")
             except (ValueError, RuntimeError) as error:
+                if repair and isinstance(error, AgentUnavailable):
+                    raise
                 review = {"feedback": str(error)[:500]}
             else:
                 try:
@@ -325,12 +330,16 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=()):
                     try:
                         answer=invoke(config,"art director",judge_prompt,REVIEW,images=previews)
                     except (TimeoutError,subprocess.TimeoutExpired):
+                        if repair:
+                            raise
                         answer=invoke(config,"art director",judge_prompt,REVIEW,images=previews)
                     clear_timeout("art director")
                     review = validate(REVIEW,answer)
                 except (TimeoutError, subprocess.TimeoutExpired) as error:
                     return service_timeout(error,"art director")
                 except (ValueError, RuntimeError) as error:
+                    if repair and isinstance(error, AgentUnavailable):
+                        raise
                     review = {"feedback": str(error)[:500]}
             history.append(review)
             write(history_file, history)

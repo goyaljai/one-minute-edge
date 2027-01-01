@@ -3,12 +3,29 @@ import json
 from hashlib import sha256
 from pathlib import Path
 import shutil
+from time import time
 from jobs import read,render_fingerprint,require_writable,status,write
 
 LIMIT=2
+RETRY_SECONDS=180
 FILES=("direction.json","scenes.json","placements.json","previews.json","scene-check.json",
        "stills-approval.json","hook.png","diagnosis.png","result.png","evidence-index.json","review-frames.json")
 TREES=("preflight","assets")
+
+
+class RepairDeferred(Exception):
+    """Let the queue serve other jobs while a repair request cools down."""
+
+    def __init__(self, row):
+        self.until = row["retryAfter"]
+        super().__init__(f"Repair {row['attempt']} unavailable. Waiting to retry. {row['reason']}")
+
+
+def retry_allowed(row):
+    # Consult the durable debit even if the worker died before it updated state.json.
+    if row.get("retryAfter", 0) > time():
+        raise RepairDeferred(row)
+    return row.get("failure", {}).get("category") != "configuration"
 
 
 def paths(job):

@@ -8,6 +8,42 @@ from tempfile import TemporaryDirectory
 from contracts import validate
 
 
+class AgentUnavailable(RuntimeError):
+    """A request failed before returning a proposal. Never persist CLI diagnostics."""
+
+    messages = {"configuration": "Check the CLI installation, login and model settings.",
+                "temporary": "The service is temporarily unavailable.",
+                "unknown": "The CLI did not report a known cause."}
+
+    def __init__(self, role, category):
+        self.category = category
+        super().__init__(f"Codex {role} unavailable. {self.messages[category]}")
+
+
+def failure_category(result):
+    # Only inspect CLI errors. Normal JSON events may contain arbitrary job text.
+    detail = getattr(result, "stderr", "") or ""
+    for line in reversed((getattr(result, "stdout", "") or "").splitlines()):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") in {"turn.failed", "error"}:
+            detail = str(event.get("error") or event.get("message") or detail)
+            break
+    detail = detail.casefold()
+    if any(tag in detail for tag in ("invalid_api_key", "invalid api key", "not logged in",
+                                     "authentication required", "401 unauthorized", "login required",
+                                     "model_not_found", "unsupported model", "model is not supported",
+                                     "invalid configuration", "unexpected argument")):
+        return "configuration"
+    if any(tag in detail for tag in ("rate_limit_exceeded", "rate limit reached", "too many requests",
+                                     "service unavailable", "server_error", "bad gateway", "timed out",
+                                     "connection reset", "connection refused", "stream disconnected")):
+        return "temporary"
+    return "unknown"
+
+
 class AgentRejected(ValueError):
     """Route recovery by agent role, independent of error wording."""
 
@@ -49,11 +85,15 @@ def ask(config, role, prompt, schema, images=(), check=None):
                 args.extend(["-i", str(image)])
             try:
                 result = subprocess.run([*args, "-"], input=prompt + feedback, text=True, cwd=directory,
-                                        capture_output=True, timeout=240, env=env)
+                                        capture_output=True, timeout=240, env=env, errors="replace")
             except subprocess.TimeoutExpired as error:
                 raise TimeoutError(f"Codex {role} timed out before returning an answer") from error
+            except (FileNotFoundError, PermissionError):
+                raise AgentUnavailable(role, "configuration") from None
+            except OSError:
+                raise AgentUnavailable(role, "unknown") from None
             if result.returncode or not output.is_file():
-                raise RuntimeError(f"Codex {role} unavailable (exit {result.returncode}). Check CLI authentication, model and quota.")
+                raise AgentUnavailable(role, failure_category(result))
             response = None
             try:
                 response = json.loads(output.read_text())
