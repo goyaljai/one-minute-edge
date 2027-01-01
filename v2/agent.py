@@ -13,6 +13,7 @@ class AgentUnavailable(RuntimeError):
     """A request failed before returning a proposal. Never persist CLI diagnostics."""
 
     messages = {"configuration": "Check the CLI installation, login and model settings.",
+                "schema": "The service rejected the response format.",
                 "temporary": "The service is temporarily unavailable.",
                 "unknown": "The CLI did not report a known cause."}
 
@@ -33,6 +34,8 @@ def failure_category(result):
             detail = str(event.get("error") or event.get("message") or detail)
             break
     detail = detail.casefold()
+    if "invalid_json_schema" in detail or "invalid schema for 'text.format'" in detail:
+        return "schema"
     if any(tag in detail for tag in ("invalid_api_key", "invalid api key", "not logged in",
                                      "authentication required", "401 unauthorized", "login required",
                                      "model_not_found", "unsupported model", "model is not supported",

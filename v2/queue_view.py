@@ -25,7 +25,7 @@ def repair_summary(job,stage):
     rows=[]
     kept="the original preview"
     reasons={"configuration":"check CLI setup", "temporary":"temporary service failure",
-             "timeout":"request timed out", "unknown":"cause unknown"}
+             "schema":"response format rejected", "timeout":"request timed out", "unknown":"cause unknown"}
     try:
         for path in sorted((job/"visual-review").glob("attempt-*.json")):
             if path.resolve()!=path or not path.is_file():

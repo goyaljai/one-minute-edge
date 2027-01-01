@@ -92,7 +92,10 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
     editable=old["shots"][1:-1]
     if any(f["sceneId"]==old["shots"][-1]["id"] for f in review["findings"]):
         editable=[*editable,old["shots"][-1]]
-    fields={s["id"]:{"anyOf":[note,{"type":"null"}]} for s in editable}
+    # Duplicating the full scene grammar per beat can exhaust the CLI's strict
+    # schema compiler before it generates a proposal. Keep every constraint.
+    definitions={"edit":{"anyOf":[note,{"type":"null"}]}}
+    fields={s["id"]:{"$ref":"#/$defs/edit"} for s in editable}
     resources={r["slot"]:r for r in old.get("resources",[])}
     fields["artwork"]=array(obj(slot=one(*resources),subject=text(),style=text(180),
                               tags=array(text(32),2,8)),0,2)
@@ -102,11 +105,14 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
     existing_intent=old.get("placements",{}).get("intent")
     if existing_intent:
         from action_plan import INTENT
-        fields["intent"]=obj(**{k:{"anyOf":[INTENT,{"type":"null"}]} for k in existing_intent})
+        definitions["intent"]={"anyOf":[INTENT,{"type":"null"}]}
+        fields["intent"]=obj(**{k:{"$ref":"#/$defs/intent"} for k in existing_intent})
     prior_observations=old.get("placements",{}).get("observations")
     if prior_observations is not None:
-        fields["observations"]=outcomes.schema(writing["beats"])
+        definitions["observation"]=outcomes.OBSERVATION
+        fields["observations"]=obj(**{s["id"]:{"$ref":"#/$defs/observation"} for s in writing["beats"][1:-1]})
     contract=obj(**fields)
+    contract["$defs"]=definitions
     payload=dict(script=writing,scenePlan=read(job/"scenes.json"),findings=review["findings"],
                  layouts=eligible(family),moves=PRESETS,placements=old.get("placements",{}))
     if feedback:

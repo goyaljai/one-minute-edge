@@ -8,7 +8,7 @@ from agent import AgentUnavailable
 from comparison import blind, decide, eligible, select_target
 from display import validate_edits
 from jobs import read, write, render_fingerprint, status
-from repair_history import LIMIT, RETRY_SECONDS, digest, ids, record, recover, restore, retry_allowed, snapshot
+from repair_history import LIMIT, RETRY_SECONDS, digest, ids, record, recover, restore, retry_allowed, retryable, snapshot
 from screening import grade, legacy
 
 ERRORS=(ValueError,RuntimeError,KeyError,OSError,subprocess.SubprocessError)
@@ -163,7 +163,7 @@ def run(job,config,render,inspect,invoke,*,pack,repair,acquire):
                 outcome="unavailable"
                 if isinstance(exc,AgentUnavailable):
                     category=exc.category
-                    if n<LIMIT and category!="configuration":
+                    if n<LIMIT and retryable(category):
                         entry["retryAfter"]=time()+RETRY_SECONDS
                 else:
                     # Existing service timeout handling already pauses the worker queue.

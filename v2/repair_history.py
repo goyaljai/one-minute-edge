@@ -21,11 +21,15 @@ class RepairDeferred(Exception):
         super().__init__(f"Repair {row['attempt']} unavailable. Waiting to retry. {row['reason']}")
 
 
+def retryable(category):
+    return category not in {"configuration","schema"}
+
+
 def retry_allowed(row):
     # Consult the durable debit even if the worker died before it updated state.json.
     if row.get("retryAfter", 0) > time():
         raise RepairDeferred(row)
-    return row.get("failure", {}).get("category") != "configuration"
+    return retryable(row.get("failure", {}).get("category"))
 
 
 def paths(job):

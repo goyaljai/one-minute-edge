@@ -68,7 +68,7 @@ class Attempts(unittest.TestCase):
         token="must-never-be-saved"
         content=json.dumps({"type":"item.completed","message":"401 Unauthorized "+token})
         cases=[("model_not_found","configuration"),("rate_limit_exceeded","temporary"),
-               ("stream disconnected","temporary"),("other","unknown")]
+               ("stream disconnected","temporary"),("invalid_json_schema","schema"),("other","unknown")]
         for code,category in cases:
             error=json.dumps({"type":"turn.failed","error":{"code":code,"message":token}})
             result=SimpleNamespace(returncode=1,stdout=content+"\n"+error,stderr=token)
@@ -146,6 +146,17 @@ class Attempts(unittest.TestCase):
         self.assertEqual(page.count("proposal unavailable · cause unknown"),2)
         self.assertNotIn("PRIVATE",page)
         self.assertEqual(row,self.entry(1))
+
+    def test_invalid_schema_does_not_retry_or_imply_artwork_rejection(self):
+        def rejected(*args):
+            raise AgentUnavailable("visual repair director","schema")
+        self.run_checks(rejected,self.paint)
+        self.run_checks(rejected,self.paint)
+        self.assertNotIn("retryAfter",self.entry(1))
+        self.assertFalse((self.folder/"attempt-2.json").exists())
+        summary=repair_summary(self.job,"draft")
+        self.assertEqual((summary["previews"],summary["rejected"]),(0,0))
+        self.assertIn("response format rejected",summary["steps"][0]["label"])
 
     def test_configuration_failure_in_blind_vote_rolls_back_without_a_second_call(self):
         with patch("repair_loop.blind",side_effect=AgentUnavailable("blind visual comparison","configuration")) as vote:

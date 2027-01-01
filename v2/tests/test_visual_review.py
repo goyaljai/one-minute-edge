@@ -99,6 +99,34 @@ class VisualReview(Workspace,unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Technical layout"):
             preview_sheets(self.job)
 
+    def test_repair_reuses_closed_grammars_for_every_scene(self):
+        from contracts import validate
+        from jsonschema import Draft202012Validator
+        direction=read(self.job/"direction.json")
+        script=read(self.job/"writing.json")
+        ids=[b["id"] for b in script["beats"]]
+        middle=ids[1:-1]
+        direction["placements"].update(intent=dict.fromkeys(ids),observations={})
+        write(self.job/"direction.json",direction)
+        schema=repair(self.job,self.settings,self.bad,[],lambda c,r,p,s,**kw:s)
+        Draft202012Validator.check_schema(schema)
+        self.assertEqual(set(schema["$defs"]),{"edit","intent","observation"})
+        props=schema["properties"]
+        for sid in middle:
+            self.assertEqual(props[sid],{"$ref":"#/$defs/edit"})
+            self.assertEqual(props["observations"]["properties"][sid],{"$ref":"#/$defs/observation"})
+        for sid in ids:
+            self.assertEqual(props["intent"]["properties"][sid],{"$ref":"#/$defs/intent"})
+        fake=dict.fromkeys(middle)
+        fake.update(lead=None,artwork=[],intent=dict.fromkeys(ids),observations=dict.fromkeys(middle),
+                    demonstrations=[dict(row,view="auto") for row in script["diagram"]["steps"]])
+        validate(schema,fake)
+        for part in (None,"observations","intent"):
+            bad=deepcopy(fake)
+            (bad[part] if part else bad)[middle[0]]={"invalid":True}
+            with self.assertRaises(ValueError):
+                validate(schema,bad)
+
     def test_director_changes_only_rejected_scene_and_keeps_timing(self):
         script=read(self.job/"writing.json")
         response={s["id"]:None for s in self.movie["scenes"][1:-1]}
