@@ -45,7 +45,7 @@ def study(source, test):
 
 def run(folder,mode):
     subprocess.run(["node","motion/render.mjs",str(folder),mode,"--test"],check=True,cwd=ROOT,
-        env=dict(os.environ,STUDIO_V2_DATA=str(folder.parent.parent)),timeout=900)
+        env=dict(os.environ,STUDIO_V3_DATA=str(folder.parent.parent)),timeout=900)
 
 
 if __name__=="__main__":

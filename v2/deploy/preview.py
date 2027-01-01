@@ -1,4 +1,4 @@
-"""Prepare a minimal read-only web snapshot under the v2 worktree."""
+"""Prepare a minimal read-only web snapshot under the v3 worktree."""
 from pathlib import Path
 import json
 from hashlib import sha256
@@ -34,17 +34,16 @@ def publish(source,destination):
     tmp.replace(destination)
 
 
-def prepare(job):
-    ident=job.name
-    if not re.fullmatch(r"[a-f0-9]{32}",ident) or job.resolve()!=job:
+def stage(ident):
+    if not re.fullmatch(r"[a-f0-9]{32}",ident):
         raise ValueError("Invalid job")
     (ROOT/".work").mkdir(exist_ok=True,mode=0o700)
     if not ENV.exists():
         with os.fdopen(os.open(ENV,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w") as env:
-            env.write(f"STUDIO_V2_DATA=/opt/preview\nSTUDIO_V2_PREVIEW={ident}\n")
-            env.write("STUDIO_V2_SECRET="+secrets.token_hex(32)+"\n")
-            env.write("STUDIO_V2_ACCESS="+secrets.token_hex(32)+"\n")
-    if f"STUDIO_V2_PREVIEW={ident}" not in ENV.read_text().splitlines():
+            env.write(f"STUDIO_V3_DATA=/opt/preview\nSTUDIO_V3_PREVIEW={ident}\n")
+            env.write("STUDIO_V3_SECRET="+secrets.token_hex(32)+"\n")
+            env.write("STUDIO_V3_ACCESS="+secrets.token_hex(32)+"\n")
+    if f"STUDIO_V3_PREVIEW={ident}" not in ENV.read_text().splitlines():
         raise ValueError("Use an independent deployment for a different job")
     for path in WEB_CODE + ("templates/studio.html","static/studio.css","static/progress.js","static/preview.js"):
         publish(ROOT/path,WEB/path)
@@ -52,6 +51,28 @@ def prepare(job):
     (WEB/"deps").mkdir(exist_ok=True)
     for folder in ("jobs","tmp","library"):
         (root/folder).mkdir(parents=True,exist_ok=True)
+    return root
+
+
+def restage():
+    """Restage the current code around a copied, already sanitized pilot."""
+    root = WEB / "preview"
+    jobs = list((root / "jobs").iterdir())
+    if len(jobs) != 1 or jobs[0].resolve()!=jobs[0] or not jobs[0].is_dir():
+        raise ValueError("Expected one private pilot snapshot")
+    if any(p.is_symlink() for p in root.rglob("*")):
+        raise ValueError("Unsafe pilot snapshot")
+    state = json.loads((jobs[0]/"state.json").read_text())
+    if jobs[0].name!=state.get("id"):
+        raise ValueError("Pilot snapshot identity mismatch")
+    stage(jobs[0].name)
+
+
+def prepare(job):
+    if job.resolve()!=job:
+        raise ValueError("Invalid job")
+    ident=job.name
+    root=stage(ident)
     for meta in (job/"assets").glob("*/asset.json"):
         asset=json.loads(meta.read_text())
         if asset["fallback"]:
@@ -66,7 +87,7 @@ def prepare(job):
     fields=["brief.json","writing.json","previews.json","hook.png","diagnosis.png","result.png"]
     if (job/"progress.json").is_file():
         fields.append("progress.json")
-    if state["stage"] in ("draft","review","ready"):
+    if state["stage"] in ("draft","review","ready","complete"):
         fields.extend(["video.mp4","verification.json","sources.json","recording_script.md",
                        "post.txt","captions.srt"])
         if (job/"review.json").is_file():
@@ -99,6 +120,9 @@ def add_motion(source, ident):
 
 if __name__=="__main__":
     os.umask(0o022)
+    if sys.argv[1:]==["--restage"]:
+        restage()
+        raise SystemExit(0)
     prepare(ROOT/"runtime"/"jobs"/sys.argv[1])
     if "--motion" in sys.argv:
         add_motion(ROOT/".work/motion-study/jobs"/(ROOT/".work/motion-folder").read_text().strip(),sys.argv[1])

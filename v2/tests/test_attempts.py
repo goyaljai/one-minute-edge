@@ -4,12 +4,18 @@ import unittest
 from unittest.mock import patch
 from PIL import Image
 import test_visual_review as baseline
-from visual_review import review_before_encode,preview_sheets
-from jobs import read,write,render_fingerprint
+from visual_review import recover_interrupted_repair,review_before_encode,preview_sheets
+from jobs import read,write,render_fingerprint,status,check_render_approval
+from editor import scene_request,version
+from worker import accept_preflight,work
 from repair_history import snapshot
 from critic import DIMENSIONS
 from comparison import eligible
 from contracts import validate,obj,text
+
+
+class Interrupted(Exception):
+    """Simulate a stopped worker without executing the normal rejection path."""
 
 
 class Attempts(unittest.TestCase):
@@ -17,6 +23,7 @@ class Attempts(unittest.TestCase):
         base=baseline.VisualReview()
         base.setUp()
         self.addCleanup(base.doCleanups)
+        self.owner=base
         self.config,self.job=base.settings,base.job
         self.bad,self.good=base.screened,base.good
         self.folder=self.job/"visual-review"
@@ -50,6 +57,133 @@ class Attempts(unittest.TestCase):
 
     def entry(self,n):
         return read(self.folder/f"attempt-{n}.json")
+
+    def owner_preview(self,*,paint=True):
+        """Use the real preflight, approval, review and worker transitions with fixture frames."""
+        job=self.job
+        folder=job/"preflight"
+        write(job/"request.json",dict(read(job/"request.json"),automatic=False))
+        write(job/"approval.json",dict(read(job/"approval.json"),previewFirst=True))
+        (job/"stills-approval.json").unlink()
+        samples=read(folder/"layout.json")
+        previews=[]
+        gallery=[]
+        for scene in self.movie["scenes"]:
+            start=scene["start"]
+            gallery.append(dict(frame=start,file=f"{start}.png"))
+            for event in scene["events"]:
+                samples.append(dict(frame=start+min(scene["duration"]-1,event["offset"]+14),count=1,issues=[]))
+            if scene["preview"]:
+                role=scene["preview"]
+                previews.append(dict(frame=start,role=role,scene=scene["id"]))
+                Image.new("RGB",(108,192),"ivory").save(folder/f"{role}.png")
+        write(folder/"layout.json",samples)
+        write(folder/"previews.json",previews)
+        write(folder/"scenes.json",gallery)
+        self.encodes=[]
+        self.voting=[]
+        def vote(c,role,prompt,schema,images,check):
+            if role!="blind visual comparison":
+                return self.invoke(c,role,prompt,schema,images,check)
+            self.voting.append(read(job/"state.json")["stage"])
+            side="B" if len(self.voting)%2 else "A"
+            return check(dict(prefer=side,targetFixed=side,reason="Observed pair",newMajor=[]))
+        def render(j,c,mode):
+            if mode=="preflight":
+                if paint:self.paint()
+            else:
+                self.assertEqual(mode,"video")
+                check_render_approval(j,c)
+                self.encodes.append(read(j/"stills-approval.json"))
+                (j/"video.mp4").write_bytes(b"one draft")
+        self.enterContext(patch("worker.run_renderer",side_effect=render))
+        self.enterContext(patch("worker.check_previews"))  # Reduced-size fixture PNGs.
+        self.enterContext(patch("visual_review.repair",side_effect=self.propose))
+        self.enterContext(patch("worker.review_before_encode",side_effect=lambda *a:review_before_encode(*a,invoke=vote)))
+        self.enterContext(patch("worker.check_mp4",return_value={}))
+        self.enterContext(patch("worker.audit_movie",return_value={}))
+        self.enterContext(patch("worker.recording_material",return_value={}))
+        self.enterContext(patch("worker.review_export",return_value=self.good))
+        self.enterContext(patch("publication.audit",return_value=dict(issues=[],ownerRequired=True)))
+        status(job,"previewing","First previews")
+        self.assertFalse(accept_preflight(job,self.config))
+        self.original=render_fingerprint(job,self.config)
+        self.first_request=dict(intent="render",version=version(job))
+        scene_request(job,self.first_request)
+
+    def test_repaired_owner_preview_needs_fresh_approval_then_encodes_once(self):
+        self.owner_preview()
+        work(self.config,once=True)
+        self.assertEqual(self.entry(1)["outcome"],"accepted")
+        self.assertEqual(read(self.job/"state.json")["stage"],"scene_review",read(self.job/"state.json"))
+        self.assertNotIn("scene_review",self.voting)
+        self.assertFalse((self.job/"stills-approval.json").exists())
+        current=render_fingerprint(self.job,self.config)
+        self.assertNotEqual(current,self.original)
+        self.assertEqual(read(self.job/"scene-check.json")["digest"],current)
+        self.assertEqual(read(self.job/"visual-verdict.json")["digest"],current)
+        with self.assertRaisesRegex(ValueError,"another device"):
+            scene_request(self.job,self.first_request)
+        work(self.config,once=True)
+        self.assertEqual(self.encodes,[])
+        scene_request(self.job,dict(intent="render",version=version(self.job)))
+        work(self.config,once=True)
+        work(self.config,once=True)
+        self.assertEqual(len(self.encodes),1,read(self.job/"state.json"))
+        self.assertEqual(self.encodes[0]["digest"],current)
+        self.assertEqual(self.encodes[0]["reviewedBy"],"owner")
+        self.assertEqual(len(self.voting),2)
+        self.assertEqual(read(self.job/"state.json")["stage"],"draft")
+
+    def test_unchanged_owner_preview_retains_authorization(self):
+        self.owner_preview(paint=False)
+        work(self.config,once=True)
+        self.assertEqual([self.entry(i)["outcome"] for i in (1,2)],["no change","no change"])
+        self.assertEqual([r["digest"] for r in self.encodes],[self.original])
+
+    def test_pending_repair_is_private_and_crash_before_votes_restores_owner_approval(self):
+        self.owner_preview()
+        self.owner.login()
+        url="/v3/jobs/"+self.job.name
+        with patch("repair_loop.blind",side_effect=Interrupted),self.assertRaises(Interrupted):
+            work(self.config,once=True)
+        self.assertEqual(self.entry(1)["outcome"],"in progress")
+        self.assertEqual(read(self.job/"scene-check.json")["digest"],self.original)
+        self.assertEqual(read(self.job/"stills-approval.json")["digest"],self.original)
+        page=self.owner.client.get(url,base_url=self.owner.base).text
+        self.assertNotIn("Render once",page)
+        self.assertNotIn("/previews/",page)
+        for path in ("/scenes/1.png","/hook.png","/previews/hook.webp"):
+            self.assertEqual(self.owner.client.get(url+path,base_url=self.owner.base).status_code,404)
+        with self.assertRaisesRegex(ValueError,"locked"):
+            scene_request(self.job,dict(intent="render",version=version(self.job)))
+        self.assertTrue(recover_interrupted_repair(self.job,self.config))
+        self.assertEqual(self.entry(1)["outcome"],"preview rolled back")
+        self.assertEqual(render_fingerprint(self.job,self.config),self.original)
+        check_render_approval(self.job,self.config)
+        self.assertEqual(self.encodes,[])
+
+    def test_restart_after_votes_or_during_owner_handoff_keeps_the_winner_unapproved(self):
+        self.owner_preview()
+        def interrupted_write(path,data):
+            if path.name=="visual-verdict.json":
+                raise Interrupted
+            write(path,data)
+        with patch("repair_loop.write",side_effect=interrupted_write),self.assertRaises(Interrupted):
+            work(self.config,once=True)
+        retained=self.entry(1)["retainedFingerprint"]
+        self.assertEqual(self.entry(1)["outcome"],"accepted")
+        with patch("repair_history.status",side_effect=Interrupted),self.assertRaises(Interrupted):
+            work(self.config,once=True)
+        work(self.config,once=True)
+        self.assertEqual(read(self.job/"state.json")["stage"],"scene_review")
+        self.assertEqual(read(self.job/"scene-check.json")["digest"],retained)
+        self.assertFalse((self.job/"stills-approval.json").exists())
+        self.assertEqual(self.encodes,[])
+        scene_request(self.job,dict(intent="render",version=version(self.job)))
+        work(self.config,once=True)
+        self.assertEqual([r["digest"] for r in self.encodes],[retained])
+        self.assertEqual(len(self.voting),2)
 
     def test_bad_proposals_use_two_debits_and_keep_original_findings_after_restart(self):
         def bad(*args):

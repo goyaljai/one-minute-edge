@@ -120,8 +120,8 @@ class Owner(Workspace,unittest.TestCase):
                     validate_diagram(chart)
 
     def test_brief_replay_stale_edit_and_script_approval(self):
-        base="/v2/jobs"
-        home=self.client.get("/v2/",base_url=self.base)
+        base="/v3/jobs"
+        home=self.client.get("/v3/",base_url=self.base)
         nonce=re.search('name="nonce" value="([^"]+)"',home.text)[1]
         params=dict(nonce=nonce,title="A new question",brief="Short",prompt="A test")
         url=self.post(base,params).location
@@ -166,7 +166,7 @@ class Owner(Workspace,unittest.TestCase):
         write(j/"preflight/scenes.json",[dict(file="1.png",frame=s["start"]) for s in movie["scenes"]])
         write(j/"scene-check.json",dict(digest=render_fingerprint(j,self.settings)))
         status(j,"scene_review","Preview")
-        url="/v2/jobs/"+j.name
+        url="/v3/jobs/"+j.name
         self.assertIn("Revise this scene",self.client.get(url,base_url=self.base).text)
         self.assertEqual(self.post(url+"/scenes",dict(version=version(j),scene=1,notes="Closer",
                 intent="regenerate")).status_code,303)
@@ -199,7 +199,7 @@ class Owner(Workspace,unittest.TestCase):
 
     def test_download_all_and_human_gate(self):
         j=create(self.settings)
-        url="/v2/jobs/"+j.name
+        url="/v3/jobs/"+j.name
         self.assertEqual(self.client.get(url+"/all.zip",base_url=self.base).status_code,404)
         for f in ["video.mp4",*MATERIAL]:
             (j/f).write_bytes(b"original")

@@ -25,7 +25,7 @@ class PhonePreviews(Workspace,unittest.TestCase):
         self.assertNotEqual(preview(job,"hook"),cached)
         self.login()
         status(job,"draft","Draft")
-        url="/v2/jobs/"+job.name+"/previews/hook.webp"
+        url="/v3/jobs/"+job.name+"/previews/hook.webp"
         with self.client.get(url,base_url=self.base) as response:
             self.assertEqual(response.status_code,200)
             self.assertEqual(response.mimetype,"image/webp")
@@ -35,5 +35,5 @@ class PhonePreviews(Workspace,unittest.TestCase):
         other=self.client.application.test_client()
         self.assertEqual(other.get(url,base_url=self.base).status_code,401)
         self.assertEqual(self.client.get(url.replace("hook.webp","invalid.webp"),base_url=self.base).status_code,404)
-        page=self.client.get("/v2/videos",base_url=self.base).text
+        page=self.client.get("/v3/videos",base_url=self.base).text
         self.assertIn("/previews/hook.webp",page)

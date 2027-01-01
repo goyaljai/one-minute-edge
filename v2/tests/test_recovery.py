@@ -315,7 +315,7 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(snap,dict(remaining=83,reset=now+900,checked=now))
         write(self.settings.data/"weekly.json",dict(snap,user="example"))
         self.login()
-        resp=self.client.get("/v2/api/allowance",base_url=self.base)
+        resp=self.client.get("/v3/api/allowance",base_url=self.base)
         self.assertEqual(resp.json,snap)
         write(self.settings.data/"weekly.json",dict(snap,checked=now-601))
         self.assertIsNone(latest(self.settings))
@@ -485,7 +485,7 @@ class Recovery(Workspace,unittest.TestCase):
         folder=self.settings.data/"tests"/"examples"
         folder.mkdir(parents=True)
         write(folder/"matrix.json",{"x":job.name})
-        page=self.client.get("/v2/videos",base_url=self.base).text
+        page=self.client.get("/v3/videos",base_url=self.base).text
         self.assertIn("Why do loaves collapse?",page)
         self.assertNotIn("Studio tests",page)
         self.assertEqual(page.count("/jobs/"+job.name),1)

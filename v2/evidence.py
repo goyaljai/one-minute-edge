@@ -9,20 +9,25 @@ from jobs import read, write
 from display import display_bindings
 
 
-def events(scene):
+def events(scene,placements=None):
     """Offsets include early hook, end of transition, action boundaries and result hold."""
     n=scene["duration"]
     offsets=[e["offset"] for e in scene["events"]]
     a=offsets[1] if len(offsets)>1 else n//4
     b=offsets[2] if len(offsets)>2 else max(a+1,n//2)
     value=[min(8,n-1),max(0,a-1),a+4,(a+b)//2,b+10,max(b+12,offsets[-1]+6),n-5]
+    if (placements or {}).get("views",{}).get(scene["id"])=="queue":
+        # Match motion/queue.mjs. At most nine frames per scene in preflight.
+        count=min(4,(b-a)//9)
+        arrivals=[a+(b-a)*i//count for i in range(1,count+1)]
+        value=[0,a-1,a+4,*arrivals,offsets[-1],n-1]
     if scene.get("preview")=="hook":
         value=[0,12,22,35,49,59,n-4]
     return sorted(set(scene["start"]+min(n-1,max(0,k)) for k in value))
 
 
 def index_for(movie,placements):
-    return [dict(sceneId=s["id"],frames=events(s),line=s["line"],tag=s["tag"],layout=s["layout"],
+    return [dict(sceneId=s["id"],frames=events(s,placements),line=s["line"],tag=s["tag"],layout=s["layout"],
                  claimIds=s["claimIds"],**display_bindings(s,i,placements))
             for i,s in enumerate(movie["scenes"])]
 

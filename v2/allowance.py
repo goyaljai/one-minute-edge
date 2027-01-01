@@ -38,7 +38,7 @@ def sample(config):
     # Only the worker has CLI access. Use the app server's read-only account RPC.
     env={k:os.environ[k] for k in ("PATH","CODEX_HOME","HOME","LANG","TMPDIR") if k in os.environ}
     with TemporaryDirectory(dir=config.data/"tmp") as scratch:
-        messages=[dict(id=1,method="initialize",params=dict(clientInfo=dict(name="studio_v2_meter",version="2"))),
+        messages=[dict(id=1,method="initialize",params=dict(clientInfo=dict(name="studio_v3_meter",version="3"))),
                   dict(method="initialized"),dict(id=2,method="account/rateLimits/read")]
         with subprocess.Popen(["codex","app-server","--listen","stdio://"],cwd=scratch,env=env,
               stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True) as proc:

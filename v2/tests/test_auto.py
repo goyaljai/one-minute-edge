@@ -189,19 +189,19 @@ class Flow(Workspace,unittest.TestCase):
         from app import create_app
         from pairing import ticket
         import re
-        cfg=replace(self.settings,prefix="/v2/owner")
+        cfg=replace(self.settings,prefix="/v3/owner")
         base="https://studio.test"
         start=cfg.prefix+"/"
         c=create_app(cfg).test_client()
         secret=ticket(cfg)
         def login(client,key):
             r=client.get(start,base_url=base)
-            self.assertIn("Path=/v2/owner",r.headers["Set-Cookie"])
+            self.assertIn("Path=/v3/owner",r.headers["Set-Cookie"])
             csrf=re.search('name="csrf" value="([^"]+)"',r.text)[1]
             return client.post(start+"session",data=dict(csrf=csrf,pair=key),base_url=base)
         self.assertEqual(login(c,secret).status_code,303)
         self.assertEqual(login(create_app(cfg).test_client(),secret).status_code,401)
         self.assertIn("Create video",c.get(start,base_url=base).text)
-        self.assertEqual(c.get('/v2/',base_url=base).status_code,404)
+        self.assertEqual(c.get('/v3/',base_url=base).status_code,404)
         with self.assertRaises(ValueError):
             ticket(replace(cfg,preview="d"*32))

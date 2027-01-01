@@ -38,7 +38,7 @@ def ask(config, role, prompt, schema, images=(), check=None):
             output = Path(directory) / "response.json"
             contract = Path(directory) / "schema.json"
             contract.write_text(json.dumps(schema))
-            args = ["codex", "exec", "--model", os.getenv("STUDIO_V2_MODEL", "gpt-6.2-sol"),
+            args = ["codex", "exec", "--model", os.getenv("STUDIO_V3_MODEL", "gpt-6.2-sol"),
                     "--effort", "medium" if role in {"director","visual repair director"} else "low", "--no-subagents", "--disable", "shell_tool",
                     "--disable", "shell_snapshot", "--no-read-memories", "--ignore-user-config",
                     "--ephemeral", "--web-search", "live" if role=="researcher" else "disabled",

@@ -1,6 +1,6 @@
 """Shared queue order and owner-facing progress. Never treat a queued job as a render."""
 import fcntl
-from jobs import read
+from jobs import inherited_ids, owner_root, pending_owner_repair, read, writable_job
 
 STEPS=(
     ("Research", ("research_queued","researching")),
@@ -39,6 +39,7 @@ def collections(config,rows):
     from promotion import promoted_edition
     videos=[]
     tests=test_ids(config)
+    inherited=inherited_ids(config.data)
     for row in rows:
         folder=config.data/"jobs"/row["id"]
         replaced=(folder/"superseded.json").is_file()
@@ -52,7 +53,8 @@ def collections(config,rows):
             row={**row,**read(promoted/"state.json")}
             row["promoted"]=True
         stage=row["stage"]
-        row["live"]=stage in ACTIVE and running(folder)
+        editable=writable_job(folder,inherited)
+        row["live"]=editable and stage in ACTIVE and running(folder)
         row["label"]=LABELS.get(stage,stage.replace("_"," ").capitalize())
         if row.get("message")=="Accepted correction needs an integrity check":
             row["label"]=row["message"]
@@ -60,19 +62,23 @@ def collections(config,rows):
             row["label"]="Play final · review notes" if stage=="complete" else "Play accepted correction"
         elif stage=="draft" and (folder/"release-gate.json").is_file():
             row["label"]="Play and review"
-        elif stage=="draft":
+        elif stage=="draft" and editable:
             correction=config.data/"corrections"/"jobs"/row["id"]
             if (correction/"state.json").is_file() and correction.resolve()==correction:
                 next_stage=read(correction/"state.json")["stage"]
                 if next_stage in ACTIVE:
                     row["label"]="Play draft · correction "+("queued" if not running(correction) else next_stage.replace("_"," "))
         row["playable"]=stage in WATCHABLE
-        row["poster"]=(folder/"previews.json").is_file() and row.get("message")!="Accepted correction needs an integrity check"
+        row["poster"]=((folder/"previews.json").is_file() and not pending_owner_repair(folder)
+                       and row.get("message")!="Accepted correction needs an integrity check")
         row["bucket"]="playable" if row["playable"] else "working" if stage in ACTIVE else "attention" if stage in ("failed","rewrite") else "saved"
         if row["live"] and stage=="rendering" and (folder/"progress.json").is_file():
             row["label"]="Rendering "+str(read(folder/"progress.json")["percent"])+"%"
         if stage in ACTIVE and not row["live"]:
             row["label"]="Queued" if stage=="research_queued" else "Waiting to resume"
+        if not editable and stage not in WATCHABLE and stage not in {"failed","rewrite"}:
+            row["label"]="Archived · "+stage.replace("_"," ")
+            row["bucket"]="saved"
         if replaced:
             continue
         elif row["id"] not in tests and not (folder/"request.json").is_file():
@@ -87,9 +93,12 @@ def activity(config,job,state):
     stage=state["stage"]
     if stage not in ACTIVE or config.preview:
         return None
+    inherited=inherited_ids(owner_root(job))
+    if not writable_job(job,inherited):
+        return None
     current=ACTIVE[stage]
     figures=[]
-    if (job/"direction.json").is_file():
+    if (job/"direction.json").is_file() and not pending_owner_repair(job):
         for spec in read(job/"direction.json").get("resources",[]):
             slot=spec["slot"]
             folder=job/"assets"/slot
@@ -102,7 +111,7 @@ def activity(config,job,state):
     if waiting:
         tests=test_ids(config)
         for p in (config.data/"jobs").glob("*/state.json"):
-            if p.parent.is_symlink() or p.is_symlink():
+            if p.is_symlink() or not writable_job(p.parent,inherited):
                 continue
             other=read(p)
             if other["stage"] in ACTIVE and (running(p.parent) or order(other,tests)<order(state,tests)):

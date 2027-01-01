@@ -5,6 +5,7 @@ from time import time
 
 from critic import needs_attention
 from jobs import lock,lookup,read,status,write,render_fingerprint,check_render_approval
+from jobs import inherited_ids, require_writable, writable_job
 
 
 def digest(path):
@@ -30,6 +31,7 @@ def promoted_edition(config,ident):
 
 
 def retire_old_media(original):
+    require_writable(original)
     # Keep the source brief, script, approval, reviews and hash provenance.
     # The accepted correction supplies every playback and download artifact.
     for name in ("video.mp4","hook.png","diagnosis.png","result.png"):
@@ -54,6 +56,7 @@ def retire_old_media(original):
 def promote_ready(config,corrected):
     ident=corrected.name
     original=lookup(config,ident)
+    require_writable(original)
     expected=config.data/"corrections"/"jobs"/ident
     if corrected!=expected or corrected.is_symlink() or corrected.resolve()!=corrected:
         raise ValueError("Unexpected corrected edition")
@@ -90,8 +93,11 @@ def promote_ready(config,corrected):
 def reconcile(config):
     """Retry a promotion interrupted after export without repeating the render."""
     root=config.data/"corrections"/"jobs"
+    inherited=inherited_ids(config.data)
     for path in root.glob("*/state.json"):
         corrected=path.parent
+        if not writable_job(corrected,inherited):
+            continue
         from publication import controlled
         if controlled(corrected) or corrected.is_symlink() or read(path)["stage"] not in {"ready","complete","draft"}:
             continue

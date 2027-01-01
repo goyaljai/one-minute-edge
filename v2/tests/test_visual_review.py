@@ -331,7 +331,7 @@ class VisualReview(Workspace,unittest.TestCase):
         write(corrected/"scenes.json",self.movie)
         with self.assertRaisesRegex(ValueError,"started"):
             withdraw_unstarted(self.settings,self.job.name)
-        url="/v2/jobs/"+self.job.name
+        url="/v3/jobs/"+self.job.name
         page=self.client.get(url,base_url=self.base)
         self.assertIn("View correction",page.text)
         with self.client.get(url+"/video.mp4",base_url=self.base) as response:
@@ -481,7 +481,7 @@ class VisualReview(Workspace,unittest.TestCase):
         write(corrected/"stills-approval.json",dict(digest=render_fingerprint(corrected,self.settings)))
         status(corrected,"draft","Still a draft")
         self.assertFalse(promote_ready(self.settings,corrected))
-        with self.client.get("/v2/jobs/"+self.job.name+"/video.mp4",base_url=self.base) as response:
+        with self.client.get("/v3/jobs/"+self.job.name+"/video.mp4",base_url=self.base) as response:
             self.assertEqual(response.data,original)
         status(corrected,"ready" if passed else "draft","Accepted" if passed else "Review notes")
         reconcile(self.settings)
@@ -493,13 +493,13 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertTrue((self.job/"writing.json").exists())
         self.assertTrue((self.job/"review.json").exists())
         verify_source(self.settings,corrected)
-        url="/v2/jobs/"+self.job.name
+        url="/v3/jobs/"+self.job.name
         with self.client.get(url+"/video.mp4",base_url=self.base) as response:
             self.assertEqual(response.data,accepted)
         self.assertEqual(self.client.get(url+"/video.mp4?edition=original",base_url=self.base).status_code,404)
         self.assertIn("Accepted correction" if passed else "Final correction · review notes",self.client.get(url,base_url=self.base).text)
         self.assertIn("Earlier edition retired",self.client.get(url+"?edition=original",base_url=self.base).text)
-        self.assertIn("Play accepted correction" if passed else "Play final · review notes",self.client.get("/v2/videos",base_url=self.base).text)
+        self.assertIn("Play accepted correction" if passed else "Play final · review notes",self.client.get("/v3/videos",base_url=self.base).text)
         self.assertEqual(queue_reviewed_drafts(self.settings,{self.job.name}),0)
         self.assertEqual(list(pending_editions(self.settings)),[])
         (self.job/"video.mp4").write_bytes(original)  # Interrupted cleanup can be retried.
@@ -511,4 +511,4 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertEqual(self.client.get(url+"/video.mp4",base_url=self.base).status_code,409)
         self.assertEqual(self.client.get(url+"/video.mp4?edition=corrected",base_url=self.base).status_code,409)
         self.assertIn("Accepted correction needs an integrity check",
-                      self.client.get("/v2/videos",base_url=self.base).text)
+                      self.client.get("/v3/videos",base_url=self.base).text)

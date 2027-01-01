@@ -1,13 +1,13 @@
 # Inside the existing HTTPS site, before its fallback. Set PREVIEW_BIND to
 # the private bridge address at install time. Keep both Flask prefixes.
-redir /v2 /v2/ 308
-redir /v2/owner /v2/owner/ 308
-handle /v2/owner/* {
-    reverse_proxy {$PREVIEW_BIND}:8474
+redir /v3 /v3/ 308
+redir /v3/owner /v3/owner/ 308
+handle /v3/owner/* {
+    reverse_proxy {$PREVIEW_BIND}:8484
 }
 # Bookmarks to the original pilot carry a client-only fragment. Dispatch it
 # locally so neither the URL fragment nor a signing key reaches the proxy.
-handle /v2/ {
+handle /v3/ {
     header {
         Cache-Control "private, no-store"
         Content-Type "text/html; charset=utf-8"
@@ -15,20 +15,20 @@ handle /v2/ {
         X-Content-Type-Options nosniff
         Content-Security-Policy "default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     }
-    respond `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Open Studio</title><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/v2/start.js"></script><noscript><meta http-equiv="refresh" content="0;url=/v2/owner/"></noscript></head><body><a href="/v2/owner/">Open Studio</a></body></html>` 200
+    respond `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Open Studio</title><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/v3/start.js"></script><noscript><meta http-equiv="refresh" content="0;url=/v3/owner/"></noscript></head><body><a href="/v3/owner/">Open Studio</a></body></html>` 200
 }
-handle /v2/start.js {
+handle /v3/start.js {
     header Content-Type "text/javascript; charset=utf-8"
     header X-Content-Type-Options nosniff
     header Cache-Control "private, no-store"
-    respond `location.replace((new URLSearchParams(location.hash.slice(1)).has('preview') ? '/v2/review/' : '/v2/owner/') + location.hash)` 200
+    respond `location.replace((new URLSearchParams(location.hash.slice(1)).has('preview') ? '/v3/review/' : '/v3/owner/') + location.hash)` 200
 }
-handle /v2/review/ {
-    rewrite * /v2/
-    reverse_proxy {$PREVIEW_BIND}:8473
+handle /v3/review/ {
+    rewrite * /v3/
+    reverse_proxy {$PREVIEW_BIND}:8483
 }
-handle /v2/* {
-    reverse_proxy {$PREVIEW_BIND}:8473 {
-        header_down Location ^/v2/$ /v2/review/
+handle /v3/* {
+    reverse_proxy {$PREVIEW_BIND}:8483 {
+        header_down Location ^/v3/$ /v3/review/
     }
 }

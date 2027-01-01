@@ -9,6 +9,7 @@ from time import time
 from critic import assess,samples
 from branding import current_logo,save_logo
 from jobs import check_approval,fingerprint,job_app,lock,lookup,read,status,write
+from jobs import inherited_ids, require_writable, writable_job
 from queue_view import ACTIVE
 
 
@@ -27,7 +28,10 @@ def edition(config,ident):
 def pending_editions(config):
     """Never claim a correction until the ordinary queue has drained."""
     settings=edition_settings(config)
+    inherited=inherited_ids(config.data)
     for path in (settings.data/"jobs").glob("*/state.json"):
+        if not writable_job(path.parent,inherited):
+            continue
         try:
             folder=edition(config,path.parent.name)
         except KeyError:
@@ -39,6 +43,7 @@ def pending_editions(config):
 
 def withdraw_unstarted(config,ident):
     folder=edition(config,ident)
+    require_writable(folder)
     with lock(folder/"execution.lock",wait=False),lock(folder/"state.lock"):
         if read(folder/"state.json")["stage"]!="queued" or any((folder/f).exists() for f in ("scenes.json","video.mp4","video.partial.mp4")):
             raise ValueError("The correction has already started")
@@ -72,6 +77,7 @@ def queue_correction(config,ident,*,all_drafts=False):
     """Only for confirmed defects in a verified original. No automatic chain of exports."""
     settings=edition_settings(config)
     job=lookup(config,ident)
+    require_writable(job)
     from publication import controlled
     if controlled(job) or (job/"superseded.json").is_file():
         raise ValueError("This export is held for owner review. No automatic replacement")
@@ -129,7 +135,10 @@ def queue_correction(config,ident,*,all_drafts=False):
 def queue_reviewed_drafts(config,owned):
     """Queue one correction for each verified draft after originals finish."""
     count=0
+    inherited=inherited_ids(config.data)
     for path in sorted((config.data/"jobs").glob("*/state.json")):
+        if not writable_job(path.parent,inherited):
+            continue
         row=read(path)
         ident=row["id"]
         from publication import controlled

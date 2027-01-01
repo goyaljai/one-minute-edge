@@ -1,4 +1,5 @@
 import {readFileSync,writeFileSync,existsSync,realpathSync,readdirSync,mkdirSync,renameSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {resolve,dirname,basename} from 'node:path';
 import {openBrowser,renderStill,renderMedia,renderFrames,selectComposition} from '@remotion/renderer';
 import {movie,scene,chooseFrames,encoding} from './contract.mjs';
@@ -8,13 +9,20 @@ import {stage} from './presenter.mjs';
 import {reportPrefix} from './layout.mjs';
 
 const job=realpathSync(process.argv[2]);
-if(!process.env.STUDIO_V2_DATA||dirname(job)!==resolve(process.env.STUDIO_V2_DATA,'jobs')
-    ||!/^[a-f0-9]{32}$/.test(basename(job)))throw Error('Expected a private Studio v2 job');
+if(!process.env.STUDIO_V3_DATA||dirname(job)!==resolve(process.env.STUDIO_V3_DATA,'jobs')
+    ||!/^[a-f0-9]{32}$/.test(basename(job)))throw Error('Expected a private Studio v3 job');
 const mode=process.argv[3];
 if(!['stills','preflight','scene','video','proof','measure','exercise','exercise-check'].includes(mode))throw Error('Unknown render stage');
 
 const read=path=>JSON.parse(readFileSync(resolve(job,path),'utf8'));
 const study=mode==='exercise'||mode==='exercise-check';
+// Direct preflight and stills commands also write into the job. Apply exactly
+// the worker's import and creation checks before touching any evidence.
+if(!study){
+  execFileSync(resolve('.venv/bin/python'),['-B','-c',
+    'from jobs import require_writable;from pathlib import Path;import sys;require_writable(Path(sys.argv[1]))',
+    job],{stdio:['ignore','ignore','pipe']});
+}
 const plan=study?read('scenes.json'):movie.parse(read('scenes.json'));
 if(study){
   if(!job.startsWith(resolve('.work')+'/')||plan.frames!==360||plan.fps!==30||plan.scenes.length!==3)

@@ -1,4 +1,4 @@
-"""Studio v2 settings. Only the v2 installation can supply defaults."""
+"""Studio v3 settings. Only the v3 installation can supply defaults."""
 import json
 import math
 import os
@@ -19,8 +19,8 @@ def local_settings():
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
             key, value = line.split("=", 1)
-            if not re.fullmatch(r"STUDIO_V2_[A-Z_]+", key):
-                raise ValueError("Only STUDIO_V2 settings are allowed in .env")
+            if not re.fullmatch(r"STUDIO_V3_[A-Z_]+", key):
+                raise ValueError("Only STUDIO_V3 settings are allowed in .env")
             parts = shlex.split(value)
             if len(parts) > 1:
                 raise ValueError(f"Quote the value of {key}")
@@ -29,21 +29,25 @@ def local_settings():
 
 
 def private_root(env):
-    raw = Path(env.get("STUDIO_V2_DATA", ""))
+    raw = Path(env.get("STUDIO_V3_DATA", ""))
     if not raw.is_absolute():
-        raise ValueError("STUDIO_V2_DATA must be an absolute path")
+        raise ValueError("STUDIO_V3_DATA must be an absolute path")
     root = raw.resolve()
-    protected = {Path("/var/lib/edge-studio"), ROOT.parent / "data"}
-    if env.get("STUDIO_DATA"):
-        protected.add(Path(env["STUDIO_DATA"]))
+    # Reject an accidentally reused store even when the older service is
+    # offline. The web service sees only its own /opt/data bind mount.
+    protected = {Path("/var/lib/edge-studio"), ROOT.parent / "data",
+                 Path("/root/Jai-v2"), Path("/var/lib/edge-studio-v2")}
+    for key in ("STUDIO_DATA", "STUDIO_V2_DATA"):
+        if env.get(key):
+            protected.add(Path(env[key]).resolve())
     for other in protected:
-        other = other.resolve()
         if other.is_relative_to(root) or root.is_relative_to(other):
-            raise ValueError("STUDIO_V2_DATA overlaps v1 storage")
+            raise ValueError("STUDIO_V3_DATA overlaps an earlier installation")
     if root != raw or any((root / child).is_symlink() for child in (
             "jobs", "worker.lock", "tmp", "library", "library.lock", "asset-versions.json",
-            "requests.lock","requests.json","logo.png","logo.lock")):
-        raise ValueError("Use a canonical, non-symlinked v2 data directory")
+            "requests.lock","requests.json","logo.png","logo.lock","devices.json",
+            "devices.lock","corrections","inherited.json","inherited.lock")):
+        raise ValueError("Use a canonical, non-symlinked v3 data directory")
     return root
 
 
@@ -70,20 +74,20 @@ class Settings:
     wps: float
     app: dict
     preview: str = ""
-    prefix: str = "/v2"
+    prefix: str = "/v3"
 
     @classmethod
     def load(cls, env=None):
         env = local_settings() if env is None else env
         data = private_root(env)
         def get(name, default=""):
-            return env.get("STUDIO_V2_" + name, default).strip()
-        port = int(get("PORT", "8473"))
-        if port == 8472 or not 1024 <= port <= 65535:
-            raise ValueError("Configure a distinct v2 port")
+            return env.get("STUDIO_V3_" + name, default).strip()
+        port = int(get("PORT", "8483"))
+        if port in (8472,8473,8474) or not 1024 <= port <= 65535:
+            raise ValueError("Configure a distinct v3 port")
         secret, access = get("SECRET"), get("ACCESS")
         if min(len(secret), len(access)) < 32 or secret == access:
-            raise ValueError("Use independent v2 session and access secrets of at least 32 characters")
+            raise ValueError("Use independent v3 session and access secrets of at least 32 characters")
         wps = float(get("WPS", "2.3"))
         if not math.isfinite(wps) or not 0 < wps <= 2.5:
             raise ValueError("Reading rate must be positive and at most 2.5 words per second")
@@ -93,17 +97,20 @@ class Settings:
         app = dict(name=get("APP_NAME"), storeUrl=url, icon="", screenshots=[],
                    courses=json.loads(get("COURSES", "[]")))
         if not isinstance(app["courses"], list) or not all(isinstance(v, str) and v for v in app["courses"]):
-            raise ValueError("Invalid courses in v2 configuration")
+            raise ValueError("Invalid courses in v3 configuration")
         preview=get("PREVIEW")
         if preview and not re.fullmatch(r"[0-9a-f]{32}",preview):
             raise ValueError("Preview access must be limited to one job ID")
-        prefix=get("PREFIX","/v2")
-        if prefix not in {"/v2","/v2/owner"} or (preview and prefix!="/v2"):
-            raise ValueError("Invalid Studio v2 mount")
+        prefix=get("PREFIX","/v3")
+        if prefix not in {"/v3","/v3/owner"} or (preview and prefix!="/v3"):
+            raise ValueError("Invalid Studio v3 mount")
         return cls(data, secret, access, port, wps, app, preview, prefix)
 
     def prepare(self):
         for path in (self.data, self.data / "jobs", self.data / "tmp", self.data / "library"):
             if path.is_symlink() or path.resolve() != path:
-                raise ValueError("Unsafe v2 storage path")
+                raise ValueError("Unsafe v3 storage path")
             path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.preview:
+            from jobs import prepare_inheritance
+            prepare_inheritance(self.data)

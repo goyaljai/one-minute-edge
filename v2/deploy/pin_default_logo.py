@@ -9,12 +9,13 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from branding import normalize_logo,save_logo
 from config import Settings
-from jobs import check_approval,fingerprint,lock,read,write
+from jobs import check_approval,fingerprint,inherited_ids,lock,read,writable_job,write
 
 ELIGIBLE={"research_queued","researching","writing","script","script_check","queued","directing"}
 
 
 def pin(config,content):
+    inherited=inherited_ids(config.data)
     save_logo(config.data,content)
     counts={"pinned":0,"busy":0,"later":0}
     roots=[config.data/"jobs",config.data/"corrections"/"jobs"]
@@ -23,7 +24,7 @@ def pin(config,content):
             continue
         for state_file in root.glob("*/state.json"):
             job=state_file.parent
-            if job.is_symlink() or not (job/"request.json").is_file():
+            if not writable_job(job,inherited) or not (job/"request.json").is_file():
                 counts["later"]+=1
                 continue
             try:

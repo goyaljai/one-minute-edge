@@ -17,14 +17,15 @@ try{
     const check=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     const link=async name=>page.getByRole('link',{name}).first().click();
     const button=async name=>page.getByRole('button',{name}).first().click();
+    const logo=page.getByRole('img',{name:'Current logo',exact:true});
     const upload=async (name,colour)=>{
       const buffer=await sharp({create:{width:800,height:800,channels:4,background:colour}}).png().toBuffer();
       await page.locator('input[type=file]').setInputFiles({name:'sample.png',mimeType:'image/png',buffer});
       await button(name);
       await page.waitForSelector('[role=status]');
-      await page.waitForFunction(()=>document.querySelector('img').naturalWidth===640);
+      await page.waitForFunction(()=>document.querySelector('img[alt="Current logo"]')?.naturalWidth===640);
       await check();
-      return page.locator('img').getAttribute('src');
+      return logo.getAttribute('src');
     };
     await page.goto(base);
     await page.fill('[name=access]',process.env.TEST_LOGIN);
@@ -56,7 +57,7 @@ try{
     assert.notEqual(new URL(different,base).search,new URL(saved,base).search);
     await button('Restore Studio default');
     await page.waitForSelector('[role=status]');
-    assert.equal(new URL(await page.locator('img').getAttribute('src'),base).search,new URL(saved,base).search);
+    assert.equal(new URL(await logo.getAttribute('src'),base).search,new URL(saved,base).search);
     await link('Back to script');
     assert.equal(page.url(),draft);
     await check();

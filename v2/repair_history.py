@@ -3,7 +3,7 @@ import json
 from hashlib import sha256
 from pathlib import Path
 import shutil
-from jobs import read,write
+from jobs import read,render_fingerprint,require_writable,status,write
 
 LIMIT=2
 FILES=("direction.json","scenes.json","placements.json","previews.json","scene-check.json",
@@ -53,6 +53,7 @@ def record(path,row,outcome,reason,**extra):
 
 
 def recover(job):
+    require_writable(job)
     # A crash after writing stills-approval but before the blind vote must never win.
     changed=False
     for path in sorted((job/"visual-review").glob("attempt-*.json")):
@@ -68,6 +69,29 @@ def recover(job):
         record(path,row,outcome,"Interrupted before both comparisons finished")
         changed=True
     return changed
+
+
+def request_owner_review(job,config):
+    """Publish only a retained repair. Replay this handoff after an interrupted commit."""
+    if not read(job/"approval.json").get("previewFirst"):
+        return False
+    accepted = [row for path in sorted((job/"visual-review").glob("attempt-*.json"))
+                if (row := read(path))["outcome"] == "accepted"]
+    if not accepted:
+        return False
+    winner = accepted[-1]
+    digest = winner["retainedFingerprint"]
+    approval = job/"stills-approval.json"
+    if approval.exists() and read(approval)["digest"] == digest:
+        return False
+    if winner["candidateFingerprint"] != digest or render_fingerprint(job,config) != digest:
+        return False
+    # The original approval remains in the rollback archive. Never transfer it to new frames.
+    require_writable(job)
+    write(job/"scene-check.json",dict(digest=digest))
+    approval.unlink(missing_ok=True)
+    status(job,"scene_review","The visuals changed after review. Check the revised scenes before rendering.")
+    return True
 
 
 def digest(value):

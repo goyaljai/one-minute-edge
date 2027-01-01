@@ -17,13 +17,16 @@ from storyboard import directed_script
 from artwork import acquire
 from display import validate_edits, check_edit, LIMITS
 
-from repair_history import FILES as REPAIR_FILES, recover, restore
+from repair_history import FILES as REPAIR_FILES, recover, request_owner_review, restore
 from evidence import events, sheets
 from repair_loop import run
 
 def recover_interrupted_repair(job,config):
     """Restore the last approved preflight if a repair stopped during file replacement."""
-    if recover(job):
+    restored=recover(job)
+    if request_owner_review(job,config):
+        return True
+    if restored:
         check_render_approval(job,config)
         return True
     archives=sorted((job/"visual-review").glob("before-*"),key=lambda p:int(p.name.split("-")[-1]))
@@ -58,7 +61,7 @@ def preview_sheets(job):
         available=sorted(n for n in files if s["start"]<=n<s["start"]+s["duration"])
         if len(available)<3:
             raise ValueError("Need three preview moments per scene")
-        requested=events(s)
+        requested=events(s,placements)
         if (job/"preflight/evidence.json").exists() and not set(requested)<=set(available):
             raise ValueError(f"{s['id']}: mandatory event still missing")
         frames=sorted({min(available,key=lambda n:abs(n-goal)) for goal in requested})

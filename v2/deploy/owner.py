@@ -1,4 +1,4 @@
-"""Prepare a small owner-only app with a v2 data mount. No source credentials in the snapshot."""
+"""Prepare a small owner-only app with a v3 data mount. No source credentials in the snapshot."""
 from pathlib import Path
 import os
 import secrets
@@ -26,14 +26,14 @@ def stage(cfg):
             publish(path,web/path.relative_to(ROOT))
     target=web.parent/"owner.env"
     if not target.exists():
-        data=dict(DATA="/opt/data",PREFIX="/v2/owner",PORT="8474",SECRET=secrets.token_hex(32),
+        data=dict(DATA="/opt/data",PREFIX="/v3/owner",PORT="8484",SECRET=secrets.token_hex(32),
                   ACCESS=secrets.token_urlsafe(36),WPS=str(cfg.wps),APP_NAME=cfg.app["name"],
                   STORE_URL=cfg.app["storeUrl"],COURSES=dumps(cfg.app["courses"]))
         with os.fdopen(os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w") as stream:
             for key,value in data.items():
                 if "'" in value or "\n" in value:
                     raise ValueError("Supply plain settings for the service")
-                stream.write("STUDIO_V2_"+key+"="+shlex.quote(value)+"\n")
+                stream.write("STUDIO_V3_"+key+"="+shlex.quote(value)+"\n")
     return web
 
 if __name__=="__main__":

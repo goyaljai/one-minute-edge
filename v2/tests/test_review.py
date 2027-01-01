@@ -18,8 +18,8 @@ class Review(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.settings=Settings.load(dict(STUDIO_V2_DATA=str(Path(temp.name)/"new"),
-            STUDIO_V2_SECRET="s"*35,STUDIO_V2_ACCESS="p"*35))
+        self.settings=Settings.load(dict(STUDIO_V3_DATA=str(Path(temp.name)/"new"),
+            STUDIO_V3_SECRET="s"*35,STUDIO_V3_ACCESS="p"*35))
         self.settings.prepare()
         self.job=create(self.settings)
         brief,writing=pilot()
@@ -96,10 +96,10 @@ class Review(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"No worker"):
             work(cfg,True)
         def login(ticket):
-            client.get("/v2/",base_url=base)
-            with client.session_transaction("/v2/",base_url=base) as s:
+            client.get("/v3/",base_url=base)
+            with client.session_transaction("/v3/",base_url=base) as s:
                 csrf=s["csrf"]
-            return client.post("/v2/session",base_url=base,data={"csrf":csrf,"preview":ticket})
+            return client.post("/v3/session",base_url=base,data={"csrf":csrf,"preview":ticket})
         signer=preview_signer(cfg.secret)
         self.assertEqual(login("invalid").status_code,401)
         self.assertEqual(login(signer.dumps(alt.name)).status_code,401)
@@ -108,13 +108,13 @@ class Review(unittest.TestCase):
         self.assertEqual(login(expired).status_code,401)
         self.assertEqual(login(signer.dumps(cfg.preview)).status_code,303)
         status(self.job,"stills","approval locked")
-        self.assertNotIn("Approve stills",client.get("/v2/",base_url=base,follow_redirects=True).text)
-        with client.session_transaction("/v2/",base_url=base) as session:
+        self.assertNotIn("Approve stills",client.get("/v3/",base_url=base,follow_redirects=True).text)
+        with client.session_transaction("/v3/",base_url=base) as session:
             for path in ["jobs","jobs/"+cfg.preview+"/approve","jobs/"+cfg.preview+"/approve-stills","library/x/delete"]:
-                result=client.post("/v2/"+path,base_url=base,data={"csrf":session["csrf"]})
+                result=client.post("/v3/"+path,base_url=base,data={"csrf":session["csrf"]})
                 self.assertEqual(result.status_code,403)
-        self.assertEqual(client.get("/v2/jobs/"+alt.name,base_url=base).status_code,404)
-        self.assertEqual(client.get("/v2/api/jobs/"+alt.name,base_url=base).status_code,404)
+        self.assertEqual(client.get("/v3/jobs/"+alt.name,base_url=base).status_code,404)
+        self.assertEqual(client.get("/v3/api/jobs/"+alt.name,base_url=base).status_code,404)
 
     def test_phone_motion_handoff_denies_public_access(self):
         cfg=replace(self.settings,preview=self.job.name)
@@ -124,15 +124,15 @@ class Review(unittest.TestCase):
         p.mkdir()
         write(p/"proof.json",dict(title="Review",groups=[]))
         (p/"motion.mp4").write_bytes(b"sample")
-        self.assertEqual(client.get("/v2/motion/motion.mp4",base_url=base).status_code,401)
-        client.get("/v2/motion/",base_url=base)
-        with client.session_transaction("/v2/",base_url=base) as s:
+        self.assertEqual(client.get("/v3/motion/motion.mp4",base_url=base).status_code,401)
+        client.get("/v3/motion/",base_url=base)
+        with client.session_transaction("/v3/",base_url=base) as s:
             csrf=s["csrf"]
-        login=client.post("/v2/session",base_url=base,data={"csrf":csrf,
+        login=client.post("/v3/session",base_url=base,data={"csrf":csrf,
             "preview":preview_signer(cfg.secret).dumps(cfg.preview)})
-        self.assertEqual(login.location,"/v2/motion/")
+        self.assertEqual(login.location,"/v3/motion/")
         self.assertIn("nine frames",client.get(login.location,base_url=base).text)
-        with client.get("/v2/motion/motion.mp4",base_url=base) as response:
+        with client.get("/v3/motion/motion.mp4",base_url=base) as response:
             self.assertEqual(response.data,b"sample")
-        self.assertEqual(client.get("/v2/motion/proof.json",base_url=base).status_code,404)
-        self.assertEqual(client.get("/v2/motion/still-10.png",base_url=base).status_code,404)
+        self.assertEqual(client.get("/v3/motion/proof.json",base_url=base).status_code,404)
+        self.assertEqual(client.get("/v3/motion/still-10.png",base_url=base).status_code,404)

@@ -1,18 +1,18 @@
 # Standalone example only. Production uses the existing unit names from deploy/boot.py.
 [Unit]
-Description=Studio v2 preview worker
+Description=Studio v3 preview worker
 After=network.target
 
 [Service]
-User=studio-v2
-Group=studio-v2
-WorkingDirectory=/opt/edge-studio-v2
-EnvironmentFile=/etc/edge-studio-v2.env
+User=studio-v3
+Group=studio-v3
+WorkingDirectory=/opt/edge-studio-v3
+EnvironmentFile=/etc/edge-studio-v3.env
 Environment=PYTHONDONTWRITEBYTECODE=1
-Environment=PATH=/opt/edge-studio-v2/.venv/bin:/usr/local/bin:/usr/bin:/bin
-Environment=TMPDIR=/var/lib/edge-studio-v2/tmp
-Environment=CODEX_HOME=/var/lib/edge-studio-v2/agent
-ExecStart=/opt/edge-studio-v2/.venv/bin/python -B worker.py
+Environment=PATH=/opt/edge-studio-v3/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TMPDIR=/var/lib/edge-studio-v3/tmp
+Environment=CODEX_HOME=/var/lib/edge-studio-v3/agent
+ExecStart=/opt/edge-studio-v3/.venv/bin/python -B worker.py
 Restart=on-failure
 RestartSec=10
 UMask=0077
@@ -25,7 +25,7 @@ ProtectHome=true
 NoNewPrivileges=true
 PrivateTmp=true
 InaccessiblePaths=-/var/lib/edge-studio -/opt/edge-studio
-ReadWritePaths=/var/lib/edge-studio-v2
+ReadWritePaths=/var/lib/edge-studio-v3
 
 [Install]
 WantedBy=multi-user.target

@@ -1,4 +1,4 @@
-"""Single-consumer v2 worker with a one-time pilot preview checkpoint."""
+"""Single-consumer v3 worker with a one-time pilot preview checkpoint."""
 import argparse
 import os
 import subprocess
@@ -6,7 +6,8 @@ import shutil
 import time
 import sys
 from dataclasses import replace
-from jobs import job_app
+from jobs import inherited_ids, job_app, pending_owner_repair, require_writable, writable_job
+from repair_history import request_owner_review
 from threading import Thread
 from allowance import refresh
 
@@ -35,17 +36,19 @@ from promotion import promote_ready,reconcile
 
 
 def run_renderer(job, config, mode):
+    require_writable(job)
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG")}
     root=config.data
     if job.parent!=root/"jobs":
         if job!=edition(config,job.name):
             raise ValueError("Unexpected export path")
         root=edition_settings(config).data
-    env.update(STUDIO_V2_DATA=str(root), TMPDIR=str(config.data / "tmp"),
+    env.update(STUDIO_V3_DATA=str(root), TMPDIR=str(config.data / "tmp"),
                XDG_CACHE_HOME=str(config.data / "tmp"), XDG_CONFIG_HOME=str(config.data / "tmp"))
     if mode in {"preflight","scene"}:
         from evidence import events
-        frames=[n for shot in read(job/"scenes.json")["scenes"] for n in events(shot)]
+        placements=read(job/"placements.json") if (job/"placements.json").exists() else {}
+        frames=[n for shot in read(job/"scenes.json")["scenes"] for n in events(shot,placements)]
         write(job/"review-frames.json",frames)
     result = subprocess.run(["node", "motion/render.mjs", str(job), mode], env=env,
                             cwd=ROOT, capture_output=True, text=True,
@@ -57,8 +60,11 @@ def run_renderer(job, config, mode):
 
 def service_timeout(job,config,error):
     """Bound provider retries per job so an outage cannot spend tokens forever."""
+    require_writable(job)
     state=read(job/"state.json")
     stage=state["stage"]
+    if stage=="visual_review" and request_owner_review(job,config):
+        return
     history=job/"service-timeouts.json"
     counts=read(history) if history.is_file() else {}
     counts[stage]=counts.get(stage,0)+1
@@ -89,6 +95,7 @@ def service_timeout(job,config,error):
 
 def resume_export(job,config):
     """Restart only uncommitted bytes once, after rechecking every pinned input."""
+    require_writable(job)
     with lock(job/"state.lock"):
         state=read(job/"state.json")
         if state["stage"] not in {"rendering","failed"} or (job/"video.mp4").exists():
@@ -108,6 +115,7 @@ def resume_export(job,config):
 
 
 def finish(job, config, selection, stage):
+    require_writable(job)
     check_render_approval(job, config)
     check_previews(job)
     writing = read(job/"writing.json")
@@ -124,6 +132,8 @@ def finish(job, config, selection, stage):
             verdict=job/"visual-verdict.json"
             if not verdict.exists() or read(verdict)["digest"]!=render_fingerprint(job,config):
                 review_before_encode(job,config,run_renderer,accept_preflight)
+                if request_owner_review(job,config):
+                    return
             check_render_approval(job,config)
         status(job, "rendering", "Rendering the approved draft")
         run_renderer(job, config, "video")
@@ -171,6 +181,7 @@ class PreviewLayoutError(ValueError):
 
 
 def presenter_retry(job, problems):
+    require_writable(job)
     """Reserve one local reflow, independent of script and agent retries."""
     marker=job/"presenter-reflow.json"
     if marker.exists() or not (job/"approval.json").is_file() or read(job/"approval.json").get("previewFirst"):
@@ -190,6 +201,7 @@ def presenter_retry(job, problems):
 
 
 def initial_preflight(job,config):
+    require_writable(job)
     marker=job/"presenter-reflow.json"
     if marker.is_file():
         path=job/"placements.json"
@@ -200,6 +212,7 @@ def initial_preflight(job,config):
 
 
 def accept_preflight(job, config):
+    require_writable(job)
     folder=job/"preflight"
     samples=read(folder/"layout.json")
     previews=read(folder/"previews.json")
@@ -222,6 +235,9 @@ def accept_preflight(job, config):
         gallery=read(folder/"scenes.json")
         if len(gallery)!=len(plan["scenes"]) or any(row["frame"] not in covered for row in gallery):
             raise ValueError("A scene preview is missing")
+        if pending_owner_repair(job):
+            # Only inspect the candidate. Both blind comparisons must finish first.
+            return False
         write(job/"scene-check.json",dict(digest=render_fingerprint(job,config)))
         status(job,"scene_review","Check the scene stills. You can adjust individual shots before the one render.")
         return False
@@ -232,6 +248,7 @@ def accept_preflight(job, config):
 
 def recover(job,reason):
     """One bounded repair in place. Reuse the last good checkpoint, never re-encode a movie."""
+    require_writable(job)
     with lock(job/"state.lock"):
         if (not (job/"request.json").is_file() or not read(job/"request.json").get("automatic")
                 or (job/"video.mp4").exists() or (job/"video.partial.mp4").exists()
@@ -281,6 +298,7 @@ def recover(job,reason):
 
 def retry_failed(job,config):
     """Explicit operator retry on a tested release, with the previous failure retained."""
+    require_writable(job)
     from hashlib import sha256
     files=('worker.py','calculations.py','topic-scope.txt','lesson-direction.txt',
            'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs',
@@ -327,6 +345,7 @@ def retry_failed(job,config):
 
 def resume_layout(job,config,*,recall=False):
     """Recheck interrupted automatic work. Preserve the script, pinned assets and old measurements."""
+    require_writable(job)
     with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
         state=read(job/"state.json")
         history=job/("recalled-assets" if recall else "layout-correction")
@@ -358,12 +377,16 @@ def resume_layout(job,config,*,recall=False):
 
 
 def process(job, config):
+    # Outside the error handler, which can itself recover or change a job's state.
+    require_writable(job)
     try:
         if job.parent!=config.data/"jobs":
             verify_source(config,job)
         config=replace(config,app=job_app(job,config))
         stage = read(job/"state.json")["stage"]
         if stage in {"visual_review","previewing"} and recover_interrupted_repair(job,config):
+            if read(job/"state.json")["stage"] not in {"visual_review","previewing"}:
+                return
             status(job,"visual_review","Resuming the last verified visual preview")
             stage="visual_review"
         if stage in {"research_queued","researching","writing"}:
@@ -438,7 +461,10 @@ def work(config, once=False):
             pending = []
             waiting_for_service = False
             tests=test_ids(config)
+            inherited=inherited_ids(config.data)
             for path in (config.data / "jobs").iterdir():
+                if not writable_job(path,inherited):
+                    continue
                 try:
                     job = lookup(config, path.name)
                 except KeyError:
@@ -458,7 +484,7 @@ def work(config, once=False):
                     process(selected, config)
             if once:
                 return
-            if pending and os.getenv("STUDIO_V2_RELOAD")=="1":
+            if pending and os.getenv("STUDIO_V3_RELOAD")=="1":
                 os.execv(sys.executable,[sys.executable,"-B","-u",str(ROOT/"worker.py")])
             if not pending:
                 time.sleep(2)
@@ -482,14 +508,17 @@ if __name__ == "__main__":
     settings=Settings.load()
     if settings.preview:
         raise SystemExit("Preview mode cannot run jobs")
-    locate=edition if options.corrected else lookup
+    def locate(config,ident):
+        folder=(edition if options.corrected else lookup)(config,ident)
+        require_writable(folder)
+        return folder
     if options.corrected and not (options.recover or options.resume_layout or options.repair_assets or options.verify):
         raise SystemExit("Select a correction recovery action")
     if options.queue_all_drafts:
         count=queue_reviewed_drafts(settings,test_ids(settings))
         print(f"Queued {count} corrected editions after the original queue.")
     elif options.retry_failed:
-        retry_failed(lookup(settings,options.retry_failed),settings)
+        retry_failed(locate(settings,options.retry_failed),settings)
     elif options.queue_correction:
         queue_correction(settings,options.queue_correction)
     elif options.repair_assets:
@@ -513,7 +542,7 @@ if __name__ == "__main__":
             if read(folder/"state.json")["stage"]!="draft":
                 raise SystemExit("Review the checks in the job before using the draft.")
     elif options.approve_stills:
-        folder=lookup(settings,options.approve_stills)
+        folder=locate(settings,options.approve_stills)
         check_previews(folder)
         approve_stills(folder,settings,render_fingerprint(folder,settings))
     else:

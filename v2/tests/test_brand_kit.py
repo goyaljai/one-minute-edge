@@ -18,8 +18,8 @@ from fixtures import create
 class BrandKit(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
-        self.cfg=Settings.load(dict(STUDIO_V2_DATA=str(Path(temp.name)/'data'),
-            STUDIO_V2_SECRET='a'*48,STUDIO_V2_ACCESS='b'*48,STUDIO_V2_APP_NAME='Level up with Jai'))
+        self.cfg=Settings.load(dict(STUDIO_V3_DATA=str(Path(temp.name)/'data'),
+            STUDIO_V3_SECRET='a'*48,STUDIO_V3_ACCESS='b'*48,STUDIO_V3_APP_NAME='Level up with Jai'))
         self.cfg.prepare();self.origin='https://studio.test'
         self.client=create_app(self.cfg).test_client()
         with self.client.session_transaction(base_url=self.origin) as s:s.update(authenticated=True,csrf='test')
@@ -27,27 +27,27 @@ class BrandKit(unittest.TestCase):
     def test_private_prefix_and_explicit_selection_preserve_older_jobs(self):
         older=create(self.cfg)
         self.assertIsNone(current_logo(older))
-        self.assertEqual(self.client.get('/v2/brand/kit.zip',base_url=self.origin).status_code,409)
-        page=self.client.get('/v2/brand',base_url=self.origin)
+        self.assertEqual(self.client.get('/v3/brand/kit.zip',base_url=self.origin).status_code,409)
+        page=self.client.get('/v3/brand',base_url=self.origin)
         self.assertIn(b'Use refreshed identity',page.data)
-        r=self.client.post('/v2/brand',base_url=self.origin,data=dict(operation='designed',version='',csrf='test'))
+        r=self.client.post('/v3/brand',base_url=self.origin,data=dict(operation='designed',version='',csrf='test'))
         self.assertEqual(r.status_code,303)
         self.assertEqual(current_logo(self.cfg.data),preset_logo())
         self.assertIsNone(current_logo(older))
         newer=create(self.cfg);self.assertEqual(current_logo(newer),preset_logo())
-        self.assertIn(b'Download brand kit ZIP',self.client.get('/v2/brand',base_url=self.origin).data)
-        r=self.client.get('/v2/brand/kit.zip',base_url=self.origin)
+        self.assertIn(b'Download brand kit ZIP',self.client.get('/v3/brand',base_url=self.origin).data)
+        r=self.client.get('/v3/brand/kit.zip',base_url=self.origin)
         self.assertEqual(r.status_code,200);self.assertEqual(r.mimetype,'application/zip')
         self.assertIn('attachment;',r.headers['Content-Disposition']);r.close()
-        self.assertEqual(self.client.post('/v2/brand',base_url=self.origin,data=dict(operation='designed',version='',csrf='test')).status_code,422)
-        other=create_app(replace(self.cfg,prefix='/v2/owner')).test_client()
-        self.assertEqual(other.get('/v2/owner/brand/kit.zip',base_url=self.origin).status_code,401)
+        self.assertEqual(self.client.post('/v3/brand',base_url=self.origin,data=dict(operation='designed',version='',csrf='test')).status_code,422)
+        other=create_app(replace(self.cfg,prefix='/v3/owner')).test_client()
+        self.assertEqual(other.get('/v3/owner/brand/kit.zip',base_url=self.origin).status_code,401)
         with other.session_transaction(base_url=self.origin) as s:s.update(authenticated=True,csrf='test')
-        self.assertIn(b'/v2/owner/brand/kit.zip',other.get('/v2/owner/brand',base_url=self.origin).data)
+        self.assertIn(b'/v3/owner/brand/kit.zip',other.get('/v3/owner/brand',base_url=self.origin).data)
         preview=create_app(replace(self.cfg,preview='a'*32)).test_client()
         with preview.session_transaction(base_url=self.origin) as s:s.update(authenticated=True,csrf='test')
-        self.assertEqual(preview.get('/v2/brand/kit.zip',base_url=self.origin).status_code,404)
-        self.assertEqual(preview.get('/v2/brand/designed.png',base_url=self.origin).status_code,404)
+        self.assertEqual(preview.get('/v3/brand/kit.zip',base_url=self.origin).status_code,404)
+        self.assertEqual(preview.get('/v3/brand/designed.png',base_url=self.origin).status_code,404)
 
     def test_curated_archive_is_complete_safe_and_matches_manifest(self):
         save_logo(self.cfg.data,preset_logo())

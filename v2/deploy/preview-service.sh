@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run from v2. Only the web snapshot and dependencies are visible under /opt.
+# Run from the V3 application directory. Only the web snapshot and dependencies are visible under /opt.
 set -eu
 : "${PREVIEW_BIND:?Set the private proxy bridge address}"
 : "${PROXY_ADDRESS:?Set the proxy client IP}"
@@ -7,8 +7,8 @@ base=$(pwd -P)
 packages=$("$base/.venv/bin/python" -B -c 'import sysconfig;print(sysconfig.get_paths()["purelib"])')
 test -f "$base/.work/preview.env"
 test -d "$base/.work/preview-web/deps"
-systemd-run --unit=edge-studio-v2-preview --description="Private Studio v2 preview" \
-    --property=DynamicUser=yes --property=User=edge-v2-preview \
+systemd-run --unit=edge-studio-v3-preview --description="Private Studio v3 preview" \
+    --property=DynamicUser=yes --property=User=edge-v3-preview \
     --property="EnvironmentFile=$base/.work/preview.env" \
     --property="BindReadOnlyPaths=$base/.work/preview-web:/opt $packages:/opt/deps" \
     --property=WorkingDirectory=/opt --property=ProtectSystem=strict \
@@ -20,5 +20,5 @@ systemd-run --unit=edge-studio-v2-preview --description="Private Studio v2 previ
     --property=Restart=on-failure --property=RestartSec=5 \
     --property=MemoryMax=256M --property=CPUQuota=25% --property=Nice=10 \
     --setenv=PYTHONDONTWRITEBYTECODE=1 --setenv=PYTHONPATH=/opt/deps \
-    /usr/bin/python3 -B -m gunicorn --bind "$PREVIEW_BIND:8473" --workers 1 --threads 2 \
+    /usr/bin/python3 -B -m gunicorn --bind "$PREVIEW_BIND:8483" --workers 1 --threads 2 \
     --worker-tmp-dir /dev/shm --access-logfile /dev/null 'app:create_app()'

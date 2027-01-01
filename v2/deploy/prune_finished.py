@@ -1,4 +1,4 @@
-"""Remove obsolete repair checkpoints from verified, completed v2 jobs."""
+"""Remove obsolete repair checkpoints from verified, completed v3 jobs."""
 from hashlib import sha256
 from pathlib import Path
 import argparse
@@ -8,7 +8,7 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from config import Settings
-from jobs import lock,read
+from jobs import inherited_ids, lock, read, writable_job
 
 
 def candidates(job):
@@ -23,6 +23,8 @@ def candidates(job):
 
 
 def prune_job(job,*,apply=False):
+    if not writable_job(job):
+        return 0
     state=read(job/"state.json")
     if state["stage"] not in {"draft","ready","complete"}:
         return 0
@@ -40,10 +42,11 @@ def prune_job(job,*,apply=False):
 
 def run(config,*,apply=False):
     totals=[]
+    inherited=inherited_ids(config.data)
     for root in (config.data/"jobs",config.data/"corrections"/"jobs"):
         for state in root.glob("*/state.json"):
             job=state.parent
-            if job.is_symlink():continue
+            if not writable_job(job,inherited):continue
             try:
                 with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
                     amount=prune_job(job,apply=apply)

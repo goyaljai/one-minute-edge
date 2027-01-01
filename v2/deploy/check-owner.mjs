@@ -7,7 +7,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
 const origin='https://'+process.env.PREVIEW_SITE;
-const entry=origin+'/v2/';
+const entry=origin+'/v3/';
 const url=entry+'owner/';
 const shell=readdirSync('.chromium').find(n=>n.startsWith('chromium_headless_shell-'));
 const executablePath=resolve('.chromium',shell,'chrome-headless-shell-linux64/chrome-headless-shell');
@@ -35,8 +35,8 @@ try{
    await page.getByRole('button',{name:'Create video'}).waitFor();
    await check();
    assert.equal(page.url(),url);
-   const session=(await context.cookies(url)).find(c=>c.name==='edge_studio_v2_owner');
-   assert(session?.secure && session.httpOnly && session.sameSite==='Strict' && session.path==='/v2/owner');
+   const session=(await context.cookies(url)).find(c=>c.name==='edge_studio_v3_owner');
+   assert(session?.secure && session.httpOnly && session.sameSite==='Strict' && session.path==='/v3/owner');
    assert.equal((await context.request.get(entry+'library')).status(),401);
    const meter=await context.request.get(url+'api/allowance');
    assert.equal(meter.status(),200);

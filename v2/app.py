@@ -1,4 +1,4 @@
-"""The private Studio v2 portal. All routes and cookies live under /v2."""
+"""The private Studio v3 portal. All routes and cookies live under /v3."""
 from contextlib import nullcontext
 from datetime import timedelta
 from hashlib import sha256
@@ -22,7 +22,7 @@ from timeline import schedule
 from critic import DIMENSIONS
 from companions import timestamp
 from pairing import ticket
-from jobs import job_app
+from jobs import job_app, pending_owner_repair, require_writable, writable_job
 from allowance import latest
 from queue_view import activity, collections
 from corrections import edition,edition_settings
@@ -35,22 +35,22 @@ LINK_SECONDS=7*24*3600
 
 
 def preview_signer(secret):
-    return URLSafeTimedSerializer(secret, salt="v2-private-film-preview")
+    return URLSafeTimedSerializer(secret, salt="v3-private-film-preview")
 
 
 def create_app(config=None):
     config = config or Settings.load()
     config.prepare()
     app = Flask(__name__,static_folder=None)
-    app.config.update(SECRET_KEY=config.secret, SESSION_COOKIE_NAME="edge_studio_v2",
+    app.config.update(SECRET_KEY=config.secret, SESSION_COOKIE_NAME="edge_studio_v3",
                       SESSION_COOKIE_PATH=config.prefix, SESSION_COOKIE_SECURE=True,
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
                       PERMANENT_SESSION_LIFETIME=timedelta(days=7 if config.preview else 30), SESSION_REFRESH_EACH_REQUEST=False,
                       MAX_CONTENT_LENGTH=16384)
     app.jinja_env.globals["private_preview"]=bool(config.preview)
     app.jinja_env.globals["clock"]=timestamp
-    if config.prefix=="/v2/owner":
-        app.config["SESSION_COOKIE_NAME"]="edge_studio_v2_owner"
+    if config.prefix=="/v3/owner":
+        app.config["SESSION_COOKIE_NAME"]="edge_studio_v3_owner"
     web = Blueprint("studio",__name__,url_prefix=config.prefix,static_folder="static")
 
     @app.context_processor
@@ -98,7 +98,7 @@ def create_app(config=None):
 
     @web.get("/health")
     def health():
-        return jsonify(service="studio-v2")
+        return jsonify(service="studio-v3")
 
     @web.get("/")
     def home():
@@ -169,6 +169,8 @@ def create_app(config=None):
         if config.preview and ident!=config.preview:
             abort(404)
         try:
+            if request.method == "POST" and request.endpoint != "studio.revise_job":
+                require_writable(lookup(config,ident))
             if request.args.get("edition")=="corrected":
                 if config.preview or request.method not in {"GET","HEAD"}:
                     abort(403)
@@ -218,6 +220,8 @@ def create_app(config=None):
     @web.route("/jobs/<ident>/brand",methods=["GET","POST"])
     def brand(ident):
         folder=job_path(ident) if ident else config.data
+        if ident and not writable_job(folder):
+            abort(409,description="Inherited jobs are read-only")
         def page(error=None):
             return render_template("studio.html",page="brand",ident=ident,
                                    logo=logo_id(folder),default=logo_id(config.data),
@@ -275,6 +279,7 @@ def create_app(config=None):
     @web.get("/jobs/<ident>")
     def job_page(ident):
         job=job_path(ident)
+        inherited=not config.preview and not writable_job(job)
         state=read(job/"state.json")
         corrected=job.parent==edition_settings(config).data/"jobs" if not config.preview else False
         superseded=(not corrected and (job/"promotion.json").is_file())
@@ -296,9 +301,9 @@ def create_app(config=None):
                 if meta.get("fallback"):
                     substitutes.append((meta.get("kind","image"),meta.get("requestSubject") or path.parent.name))
         duration=None
-        if state["stage"]=="script":
+        if state["stage"]=="script" and not inherited:
             duration=sum(n for _,n in schedule(writing,selected,config.wps))
-        return render_template("studio.html",page="job",state=state,writing=writing,
+        return render_template("studio.html",page="job",state=state,writing=writing,inherited=inherited,
                                product=job_app(job,config),substitutes=substitutes,
                                activity=activity(edition_settings(config) if corrected else config,job,state),
                                corrected=corrected,superseded=superseded,correction_state=correction_state,
@@ -306,9 +311,9 @@ def create_app(config=None):
                                brief=field("brief",params),params=params,selected=selected,scenes=scenes,
                                duration=duration,dimensions=DIMENSIONS,rating=field("rating",{}),
                                has_motion=config.preview and (job/"motion/proof.json").is_file(),
-                               edit_version=None if config.preview else version(job),
-                               previews=read(job/"previews.json") if (job/"previews.json").is_file() else [],
-                               version=render_fingerprint(job,config) if state["stage"]=="stills" and not config.preview else None,
+                               edit_version=None if config.preview or inherited else version(job),
+                               previews=read(job/"previews.json") if (job/"previews.json").is_file() and not pending_owner_repair(job) else [],
+                               version=render_fingerprint(job,config) if state["stage"]=="stills" and not (config.preview or inherited) else None,
                                assessment=read(job/"review.json")["assessment"] if (job/"review.json").is_file() else None,
                                material={file:title for file,title in MATERIAL.items()
                                          if (job/file).is_file()} if (job/"verification.json").is_file() else {},
@@ -371,9 +376,15 @@ def create_app(config=None):
             state["progress"]=read(job/"progress.json")
         return jsonify(state)
 
+    def preview_path(ident):
+        job=job_path(ident)
+        if pending_owner_repair(job):
+            abort(404)
+        return job
+
     @web.get("/jobs/<ident>/art/<slot>.png")
     def job_asset(ident,slot):
-        job=job_path(ident)
+        job=preview_path(ident)
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}",slot):
             abort(404)
         path=job/"assets"/slot/"preview.png"
@@ -402,16 +413,16 @@ def create_app(config=None):
 
     @web.get("/jobs/<ident>/<role>.png")
     def still(ident,role):
-        job=job_path(ident)
+        job=preview_path(ident)
         if role not in {"hook","diagnosis","result"} or not (job/"previews.json").is_file():
             abort(404)
         return send_file(job/(role+".png"))
 
     @web.get("/jobs/<ident>/previews/<role>.webp")
     def poster(ident,role):
-        job=job_path(ident)
+        job=preview_path(ident)
         try:
-            target=preview(job,role,cache=not config.preview)
+            target=preview(job,role,cache=not config.preview and writable_job(job))
         except (FileNotFoundError,ValueError):
             abort(404)
         return send_file(target,mimetype="image/webp",conditional=True)

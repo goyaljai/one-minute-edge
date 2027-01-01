@@ -3,12 +3,13 @@ from contracts import CATALOG, SHOT, obj, array, text, one
 from timeline import schedule, caption_groups, compile_movie
 from config import ROOT
 from display import LIMITS,copy_safety,check_visible
+from quality import check_queue
 import json
 import re
 
 from contracts import CODE_OPTION, ART_BRIEF, ILLUSTRATION, MOVE_BRIEF, PRESETS, TABLEAU, validate
 
-VIEW=one("auto","detail","compare","balance","pivot","resolve","project","compensate")
+VIEW=one("auto","detail","compare","queue","balance","pivot","resolve","project","compensate")
 
 POSITION = one("left","right")
 NOTE = obj(id=text(32),layout=one(*CATALOG),title=text(LIMITS["title"]),result=text(LIMITS["copy.result"]),detail=text(LIMITS["copy.detail"]),
@@ -164,6 +165,8 @@ def directed_script(writing,direction):
 
 def compile_notes(brief,writing,selection,config,result):
     windows=schedule(writing,selection,config.wps)
+    queues={beat["id"] for (beat,_),step in zip(windows[1:-1],result.get("demonstrations",[]))
+            if step["view"]=="queue"}
     shots=[]
     for (beat,frames),note in zip(windows,result["instructions"],strict=True):
         if beat["id"]!=note["id"]:
@@ -187,6 +190,13 @@ def compile_notes(brief,writing,selection,config,result):
                                     label="Illustrative trace" if item["family"]=="trace" else "Example"),
                           transition="cut" if not shots else note["transition"],
                           characters=actors,camera=note["camera"],set=note["set"]))
+        if beat["id"] in queues:
+            intent=result.get("intent",{}).get(beat["id"],{})
+            if (item["family"]!="story" or note.get("code") is not None
+                    or intent.get("view","native")!="native" or result.get("diagram",{}).get("scene")==beat["id"]):
+                raise ValueError(f"{beat['id']}: queue needs a native story shot without code, instrument or schematic")
+            note={**note,"move":dict(preset="build",target="subject",cue=beat["line"].split()[0],
+                                       reason="Keep every arrival and the waiting line visible",label="")}
         if note.get("code") is not None:
             from code_panel import prepare_code
             panel=prepare_code(note["code"],beat,writing["claims"],groups,frames)
@@ -278,6 +288,7 @@ def compile_notes(brief,writing,selection,config,result):
         from action_plan import assigned
         placements=assigned(placements,plan,result["intent"])
     for i,s in enumerate(plan["scenes"]):
+        check_queue(s,i,placements)
         copy_safety(s,i,placements)
         check_visible(s,placements)
     return dict(direction,resources=resources,placements=placements),plan
@@ -301,6 +312,16 @@ def direct_lesson(brief,writing,selection,config,invoke,notes="",commissions=Fal
     if commissions:
         from action_plan import LIBRARY, GUIDANCE, schema_for
         contract=obj(**contract["properties"],intent=schema_for(writing["beats"]))
+        if family=="story":
+            # Make the distinction visible beside the supplied outline, whose
+            # preliminary steps predate the director's choice of presentation.
+            request["waitingLine"]={
+                "useWhen":"Repeated arrivals stay waiting together and the line grows. Reserve this beat before assigning the schematic.",
+                "demonstration":{"view":"queue","change":"inspect"},
+                "intent":{"view":"native","tags":[],"direction":"none"},
+                "endpoints":"A single incoming item and a distinct destination",
+                "avoid":"One delayed item, a fixed count, a full resource alone, processing, or a failure. Overload shows a failure mark."
+            }
         request["supportedActions"]=LIBRARY
         prompt+="\n"+GUIDANCE
     def check(result):

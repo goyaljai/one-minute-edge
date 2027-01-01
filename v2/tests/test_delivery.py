@@ -20,9 +20,9 @@ class Delivery(unittest.TestCase):
     def setUp(self):
         workspace=tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
-        self.config=Settings.load(dict(STUDIO_V2_DATA=str(Path(workspace.name)/"jobs-root"),
-                                       STUDIO_V2_SECRET="Z"*40, STUDIO_V2_ACCESS="Y"*40,
-                                       STUDIO_V2_APP_NAME="Example"))
+        self.config=Settings.load(dict(STUDIO_V3_DATA=str(Path(workspace.name)/"jobs-root"),
+                                       STUDIO_V3_SECRET="Z"*40, STUDIO_V3_ACCESS="Y"*40,
+                                       STUDIO_V3_APP_NAME="Example"))
         self.config.prepare()
         self.job=create(self.config)
         brief,self.writing=pilot()
@@ -85,7 +85,7 @@ class Delivery(unittest.TestCase):
         recording_material(self.job,self.config)
         client=create_app(self.config).test_client()
         base="https://studio.test"
-        route="/v2/jobs/"+self.job.name
+        route="/v3/jobs/"+self.job.name
         media=route+"/video.mp4"
         (self.job/"video.mp4").write_bytes(b"test-player-range")
         self.assertEqual(client.get(media,base_url=base).status_code,401)

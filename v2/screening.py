@@ -43,6 +43,10 @@ def readings(job,rows):
         elif not s.get("code") and 0<i<=len(diagrams.get("steps",[])):
             step=diagrams["steps"][i-1]
             note.update(subjects=[step["source"],step["target"]],mode=placements.get("views",{}).get(s["id"],"auto"))
+            if note["mode"]=="queue":
+                note["relationship"]=("Illustrative arrivals join one growing line and stay visible through the hold. "
+                    "The source and destination are fixed references. No exact count, rejection or completion is implied. "
+                    "Check that the approved line supports accumulation, beyond a busy resource or a single delay.")
         notes.append(note)
     return dict(fps=movie["fps"],rows=notes,claims=read(job/"writing.json")["claims"],
                 appName=movie["appName"],tracks=props,

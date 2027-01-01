@@ -25,8 +25,8 @@ class Workspace:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.tmp = Path(temp.name)
-        self.env = dict(STUDIO_V2_DATA=str(self.tmp / "new"), STUDIO_DATA=str(self.tmp / "protected"),
-                        STUDIO_V2_SECRET="a"*48,STUDIO_V2_ACCESS="b"*48)
+        self.env = dict(STUDIO_V3_DATA=str(self.tmp / "new"), STUDIO_DATA=str(self.tmp / "protected"),
+                        STUDIO_V3_SECRET="a"*48,STUDIO_V3_ACCESS="b"*48)
         self.settings=Settings.load(self.env)
         self.settings.prepare()
 
@@ -35,16 +35,16 @@ class Workspace:
         self.client = app.test_client()
         self.base = "https://studio.test"
         self.client.set_cookie("studio","b"*48,domain="studio.test")
-        self.assertEqual(self.client.get("/v2/library",base_url=self.base).status_code,401)
-        html=self.client.get("/v2/",base_url=self.base).text
+        self.assertEqual(self.client.get("/v3/library",base_url=self.base).status_code,401)
+        html=self.client.get("/v3/",base_url=self.base).text
         csrf=re.search('name="csrf" value="([^"]+)"',html)[1]
-        result=self.client.post("/v2/session",base_url=self.base,
+        result=self.client.post("/v3/session",base_url=self.base,
                                 data={"csrf":csrf,"access":self.settings.access})
         self.assertEqual(result.status_code,303)
         cookie=result.headers["Set-Cookie"]
-        for part in ["edge_studio_v2=","Secure","HttpOnly","Path=/v2","SameSite=Strict"]:
+        for part in ["edge_studio_v3=","Secure","HttpOnly","Path=/v3","SameSite=Strict"]:
             self.assertIn(part,cookie)
-        home=self.client.get("/v2/",base_url=self.base).text
+        home=self.client.get("/v3/",base_url=self.base).text
         self.csrf=re.search('name="csrf" value="([^"]+)"',home)[1]
 
 
@@ -56,7 +56,7 @@ class Isolated(Workspace, unittest.TestCase):
         for root in [old,old/"runs",old.parent,self.tmp/"alias","/var/lib/edge-studio",
                      "/var/lib/edge-studio/runs","/", "relative"]:
             with self.subTest(root=root), self.assertRaises(ValueError):
-                Settings.load(dict(self.env,STUDIO_V2_DATA=str(root)))
+                Settings.load(dict(self.env,STUDIO_V3_DATA=str(root)))
         (self.settings.data/"jobs").rmdir()
         (self.settings.data/"jobs").symlink_to(old)
         with self.assertRaises(ValueError):
@@ -140,7 +140,7 @@ class Isolated(Workspace, unittest.TestCase):
         for role in ("hook","diagnosis","result"):
             (job/(role+".png")).write_bytes(b"preview")
         status(job,"stills","review")
-        url="/v2/jobs/"+job.name
+        url="/v3/jobs/"+job.name
         self.assertEqual(self.client.get(url+"/video.mp4",base_url=self.base).status_code,404)
         def submit(digest):
             return self.client.post(url+"/approve-stills",base_url=self.base,
@@ -172,20 +172,20 @@ class Isolated(Workspace, unittest.TestCase):
     def test_prefix_auth_and_approval(self):
         self.login()
         self.assertEqual(self.client.get("/library",base_url=self.base).status_code,404)
-        self.assertEqual(self.client.post("/v2/jobs",base_url=self.base).status_code,403)
-        response=self.client.post("/v2/jobs",base_url=self.base,data={"csrf":self.csrf,"title":"Show a retry","nonce":"b"*32})
+        self.assertEqual(self.client.post("/v3/jobs",base_url=self.base).status_code,403)
+        response=self.client.post("/v3/jobs",base_url=self.base,data={"csrf":self.csrf,"title":"Show a retry","nonce":"b"*32})
         self.assertIn("Show a retry",self.client.get(response.headers["Location"],base_url=self.base).text)
         folder=create(self.settings)
-        url="/v2/jobs/"+folder.name
-        self.assertTrue(url.startswith("/v2/jobs/"))
+        url="/v3/jobs/"+folder.name
+        self.assertTrue(url.startswith("/v3/jobs/"))
         html=self.client.get(url,base_url=self.base).text
         self.assertEqual(html.count('name="hook"'),3)
         citations={c["url"] for c in read(folder/"writing.json")["claims"]}
-        self.assertTrue(all(path.startswith("/v2/") or path in citations for path in re.findall('(?:href|action|src)="([^"]+)"',html)))
+        self.assertTrue(all(path.startswith("/v3/") or path in citations for path in re.findall('(?:href|action|src)="([^"]+)"',html)))
         self.assertEqual(self.client.post(url+"/approve",base_url=self.base,
                                          data={"csrf":self.csrf,"hook":0}).status_code,409)
         approve(folder,0,self.settings)
-        self.assertEqual(self.client.get(url.replace("v2/","v2/api/"),base_url=self.base).json["stage"],"queued")
+        self.assertEqual(self.client.get(url.replace("v3/","v3/api/"),base_url=self.base).json["stage"],"queued")
 
 
 class Contracts(unittest.TestCase):
@@ -483,9 +483,9 @@ class Library(Workspace, unittest.TestCase):
         duplicate=acquire(self.settings,create(self.settings),self.request,None)
         self.assertEqual(duplicate["id"],result["id"])
         self.login()
-        self.assertIn("Recognition",self.client.get("/v2/library",base_url=self.base).text)
+        self.assertIn("Recognition",self.client.get("/v3/library",base_url=self.base).text)
         for op in ("disable","delete"):
-            self.assertEqual(self.client.post("/v2/library/"+result["id"]+"/"+op,base_url=self.base,
+            self.assertEqual(self.client.post("/v3/library/"+result["id"]+"/"+op,base_url=self.base,
                                               data={"csrf":self.csrf}).status_code,303)
             if op=="disable":
                 self.assertFalse(read(self.settings.data/"library"/result["id"]/"asset.json")["enabled"])

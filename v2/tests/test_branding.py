@@ -25,14 +25,14 @@ class Branding(unittest.TestCase):
     def setUp(self):
         folder=tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.cfg=Settings.load(dict(STUDIO_V2_DATA=str(Path(folder.name)/"data"),
-                STUDIO_V2_SECRET="a"*48,STUDIO_V2_ACCESS="b"*48))
+        self.cfg=Settings.load(dict(STUDIO_V3_DATA=str(Path(folder.name)/"data"),
+                STUDIO_V3_SECRET="a"*48,STUDIO_V3_ACCESS="b"*48))
         self.client=create_app(self.cfg).test_client()
         self.origin="https://studio.test"
         with self.client.session_transaction(base_url=self.origin) as s:
             s.update(authenticated=True,csrf="test")
 
-    def upload(self,path="/v2/brand",colour="gold",version="",operation="upload",csrf="test"):
+    def upload(self,path="/v3/brand",colour="gold",version="",operation="upload",csrf="test"):
         return self.client.post(path,base_url=self.origin,
             data=dict(version=version,operation=operation,csrf=csrf,logo=(graphic(colour),"../../logo.png")))
 
@@ -47,7 +47,7 @@ class Branding(unittest.TestCase):
         self.assertEqual(self.upload(colour="brown",version=old).status_code,303)
         self.assertEqual(old,logo_id(first))
         self.assertNotEqual(old,logo_id(self.cfg.data))
-        url=f"/v2/jobs/{first.name}/brand"
+        url=f"/v3/jobs/{first.name}/brand"
         self.assertEqual(self.upload(url,"red",old).status_code,303)
         self.assertNotEqual(old,logo_id(first))
         self.assertEqual(self.upload(url,"red",old).status_code,422)
@@ -69,11 +69,11 @@ class Branding(unittest.TestCase):
                 normalize_logo(data)
         self.assertEqual(self.upload(csrf="bad").status_code,403)
         self.assertEqual(self.upload().status_code,303)
-        with self.client.get("/v2/brand/logo.png",base_url=self.origin) as response:
+        with self.client.get("/v3/brand/logo.png",base_url=self.origin) as response:
             self.assertEqual(response.data,current_logo(self.cfg.data))
         self.client=create_app(replace(self.cfg,preview="a"*32)).test_client()
         with self.client.session_transaction(base_url=self.origin) as s:
             s.update(authenticated=True,csrf="test")
-        for path in ("/v2/brand","/v2/brand/logo.png"):
+        for path in ("/v3/brand","/v3/brand/logo.png"):
             self.assertEqual(self.client.get(path,base_url=self.origin).status_code,404)
         self.assertEqual(self.upload().status_code,403)

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Studio v2 · One-Minute Edge</title>
+  <title>Studio v3 · One-Minute Edge</title>
   <link rel="stylesheet" href="{{ url_for('studio.static',filename='studio.css') }}">
 </head>
 <body>
 {% macro form(action) -%}
 <form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
 {%- endmacro %}
-<header><a href="{{ url_for('studio.home') }}"><b>Studio</b> <em>v2</em></a>
+<header><a href="{{ url_for('studio.home') }}"><b>Studio</b> <em>v3</em></a>
   {% if session.authenticated %}<nav>{% if not private_preview %}<a href="{{ url_for('studio.videos') }}">My videos</a><a href="{{ url_for('studio.guide') }}">How to use</a><a href="{{ url_for('studio.brand') }}">Logo</a>{% endif %}<a href="{{ url_for('studio.library') }}">Artwork</a>
     {{ form(url_for('studio.logout')) }}<button class="plain">Sign out</button></form></nav>
     {% if not private_preview %}<details id="allowance" data-api="{{ url_for('studio.account_meter') }}">
@@ -131,15 +131,17 @@
       </details>{% endif %}
     </article>
   {% else %}<p>{{ 'No matches. Try another subject or tag.' if query else 'The first approved illustration will appear here.' }}</p>{% endfor %}</div>
-{% elif page == 'owner' or state.stage == 'brief' %}
+{% elif page == 'owner' or (state.stage == 'brief' and not inherited) %}
   {% include "brief.html" %}
-{% elif state.stage == 'script' and not private_preview %}
+{% elif state.stage == 'script' and not private_preview and not inherited %}
   {% include "script.html" %}
 {% elif state.stage == 'scene_review' and not private_preview %}
   {% include "scenes.html" %}
 {% else %}
   <p class="label">{{ writing.language|default(params.language)|title }} · 9:16 · Silent</p>
   <h1 class="compact">{{ brief.title }}</h1>
+  {% if inherited %}<p class="hint">Archived · {{ state.stage|replace('_',' ') }} · Read-only</p>{% endif %}
+  {% if inherited and state.stage=='brief' %}<p>{{ params.brief }}</p>{% endif %}
   {% if correction_state %}
     <p class="hint">{{ 'Accepted correction' if corrected and state.stage=='ready' else 'Final correction · review notes' if corrected and state.stage=='complete' else 'Corrected edition' if corrected else 'Earlier edition retired' if superseded else 'Original export' }} ·
       {% if corrected %}<a href="{{ url_for('studio.job_page',ident=state.id,edition='original') }}">View earlier review</a>
@@ -223,7 +225,7 @@
       {% endfor %}
       <p>{{ assessment.limits }}</p>
     </details>
-    {% if state.stage in ['draft','ready'] and not private_preview and not corrected %}
+    {% if state.stage in ['draft','ready'] and not private_preview and not corrected and not inherited %}
     <details><summary>Your assessment and publication approval</summary>
       {{ form(url_for('studio.score',ident=state.id)) }}
       <input type="hidden" name="version" value="{{ edit_version }}">
@@ -237,7 +239,7 @@
   {% if previews and not superseded %}<div class="tiles">{% for p in previews %}
     <a href="{{ url_for('studio.still',ident=state.id,role=p.role) }}"><img src="{{ url_for('studio.poster',ident=state.id,role=p.role,v=state.updated) }}" alt="{{ p.role }}" loading="lazy" decoding="async">
     {{ p.role|title }} · {{ '%.2f'|format(p.frame/30) }}s</a>{% endfor %}</div>{% endif %}
-  {% if state.stage=='stills' and not private_preview %}
+  {% if state.stage=='stills' and not private_preview and not inherited %}
     {{ form(url_for('studio.accept_stills',ident=state.id)) }}
       <input type="hidden" name="version" value="{{ version }}"><button>Approve stills and render once</button>
     </form>
@@ -245,7 +247,7 @@
   {% if writing and not scenes and not activity %}<h2>Recording lines</h2>
     <p>{{ writing.hooks[selected] }}</p>{% for b in writing.beats[1:] %}<p>{{ b.line }}</p>{% endfor %}
   {% endif %}
-  {% if state.stage in ['draft','review','failed','rewrite','ready'] and not private_preview and not corrected %}
+  {% if (state.stage in ['draft','review','failed','rewrite','ready'] or (inherited and state.stage in ['brief','script','stills'])) and not private_preview and not corrected %}
     {{ form(url_for('studio.revise_job',ident=state.id)) }}<button class="secondary">Start an editable copy</button></form>
   {% endif %}
 {% endif %}

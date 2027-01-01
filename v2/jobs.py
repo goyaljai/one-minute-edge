@@ -1,4 +1,4 @@
-"""Private v2 job spool. Rendering is gated on the exact approved script."""
+"""Private v3 job spool. Rendering is gated on the exact approved script."""
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -32,6 +32,58 @@ def lock(path, *, wait=True):
         yield
 
 
+def inherited_ids(root):
+    """Both editions share a single immutable import index outside job history."""
+    path = root / "inherited.json"
+    if path.resolve() != path or not path.is_file():
+        raise ValueError("Missing or unsafe inherited job index")
+    data = read(path)
+    if (not isinstance(data, dict) or set(data) != {"version", "jobs"}
+            or type(data["version"]) is not int or data["version"] != 1
+            or not isinstance(data["jobs"], list)
+            or not all(isinstance(i, str) and re.fullmatch("[0-9a-f]{32}", i) for i in data["jobs"])
+            or data["jobs"] != sorted(set(data["jobs"]))):
+        raise ValueError("Invalid inherited job index")
+    return frozenset(data["jobs"])
+
+
+def prepare_inheritance(root):
+    """Only initialize an empty installation. Never guess the origin of existing jobs."""
+    index = root / "inherited.json"
+    if not index.exists() and not index.is_symlink():
+        with lock(root / "inherited.lock"):
+            if not index.exists() and not index.is_symlink():
+                if any((root / "jobs").iterdir()) or (root / "corrections").exists():
+                    raise ValueError("Missing inherited job index for an existing installation")
+                write(index, {"version": 1, "jobs": []})
+    inherited_ids(root)
+
+
+def owner_root(job):
+    root = job.parent.parent
+    if root.name == "corrections" and not (root / "inherited.json").exists():
+        return root.parent
+    return root
+
+
+def writable_job(job, inherited=None):
+    """Only V3 submissions may run. A partial import index must never opt old jobs in."""
+    root = owner_root(job)
+    if inherited is None:
+        inherited = inherited_ids(root)
+    if (job.name in inherited or job.parent.name != "jobs"
+            or not re.fullmatch("[a-f0-9]{32}", job.name) or job.resolve() != job):
+        return False
+    # Corrections inherit the original's creation record, never their own eligibility.
+    marker = root / "jobs" / job.name / "v3-created.json"
+    return marker.is_file() and marker.resolve() == marker and read(marker) == {"id": job.name}
+
+
+def require_writable(job):
+    if not writable_job(job):
+        raise ValueError("Inherited jobs are read-only")
+
+
 def lookup(config, ident):
     folder = config.data / "jobs" / ident
     if (not re.fullmatch("[0-9a-f]{32}", ident) or folder.resolve() != folder
@@ -48,7 +100,10 @@ def new_folder(config):
     if config.preview:
         raise ValueError("Preview sessions cannot create jobs")
     job = config.data / "jobs" / secrets.token_hex(16)
+    if job.name in inherited_ids(config.data):
+        raise ValueError("Reserved inherited job ID")
     job.mkdir(mode=0o700)
+    write(job / "v3-created.json", {"id": job.name})
     save_logo(job, current_logo(config.data))
     return job
 
@@ -70,6 +125,7 @@ def fingerprint(job, selection, config):
 
 
 def approve(job, selection, config, *, reviewer="owner"):
+    require_writable(job)
     with lock(job / "state.lock"):
         if read(job / "state.json")["stage"] != "script":
             raise ValueError("This job is no longer awaiting approval")
@@ -85,6 +141,15 @@ def check_approval(job, config):
     if approval["digest"] != fingerprint(job, approval["hook"], config):
         raise ValueError("Script or settings changed after approval")
     return approval["hook"]
+
+
+def pending_owner_repair(job):
+    """A repair renders in place. Its working files are not owner previews yet."""
+    approval = job / "approval.json"
+    return (approval.is_file() and read(approval).get("previewFirst", False)
+            and any(read(path)["outcome"] == "in progress"
+                    for path in (job / "visual-review").glob("attempt-*.json"))
+            and writable_job(job))
 
 
 def sample_manifest(job):
@@ -125,6 +190,7 @@ def render_fingerprint(job, config):
 
 
 def approve_stills(job, config, expected, *, reviewer="owner"):
+    require_writable(job)
     with lock(job / "state.lock"):
         if read(job / "state.json")["stage"] not in {"stills","approved_render"} or (job / "video.mp4").exists():
             raise ValueError("The job is not awaiting stills approval")

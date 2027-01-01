@@ -6,7 +6,7 @@ base=$(pwd -P)
 packages=$("$base/.venv/bin/python" -B -c 'import sysconfig;print(sysconfig.get_paths()["purelib"])')
 test -d "$base/.work/owner-web/data"
 test -f "$base/.work/owner.env"
-systemd-run --unit=edge-studio-v2-owner --description="Private Studio v2 owner workspace" \
+systemd-run --unit=edge-studio-v3-owner --description="Private Studio v3 owner workspace" \
     --property="EnvironmentFile=$base/.work/owner.env" \
     --property="BindReadOnlyPaths=$base/.work/owner-web:/opt $packages:/opt/deps" \
     --property="BindPaths=$base/runtime:/opt/data" --property=WorkingDirectory=/opt \
@@ -19,5 +19,5 @@ systemd-run --unit=edge-studio-v2-owner --description="Private Studio v2 owner w
     --property=Restart=on-failure --property=RestartSec=5 \
     --property=MemoryMax=512M --property=CPUQuota=35% --property=Nice=10 \
     --setenv=PYTHONDONTWRITEBYTECODE=1 --setenv=PYTHONPATH=/opt/deps \
-    /usr/bin/python3 -B -m gunicorn --bind "$PREVIEW_BIND:8474" --workers 1 --threads 3 \
+    /usr/bin/python3 -B -m gunicorn --bind "$PREVIEW_BIND:8484" --workers 1 --threads 3 \
     --worker-tmp-dir /dev/shm --access-logfile /dev/null 'app:create_app()'

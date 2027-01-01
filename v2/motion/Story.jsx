@@ -6,6 +6,7 @@ import {appliedForces,vectorPose,vectors} from './vectors.mjs';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
 import {objectPlane,propMaterial,subjectGeometry,schematicGeometry} from './depth.mjs';
 import {DepthSurface,GroundShadow} from './DepthSurface';
+import {WaitingLine} from './WaitingLine';
 
 export const StudioAssets=createContext({});
 
@@ -192,6 +193,10 @@ function Comparison({row,scene,frame,view,lens,action,result}){
 
 export function Story({scene,frame,stepIndex,schematic,view="auto"}){
   const row=scene.diagram.steps[stepIndex];
+  const assets=useContext(StudioAssets);
+  const queue=view==='queue';
+  if(queue&&(row.source===row.target||row.change!=='inspect'||schematic))
+    throw Error('Queue needs separate incoming items and a destination with no verdict or schematic');
   const {layout}=scene;
   const close=layout==='detail'||layout==='lesson';
   const lower=layout==='handoff';
@@ -209,7 +214,8 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
     <div data-box="stage" style={{...box(70,440,940,h)}}>
       <DepthSurface height={h}/>
       {/* The action verb is a private direction. Only public labels are typeset. */}
-      {paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result}}/>:
+      {queue?<WaitingLine {...{scene,row,frame,assets}}/>:
+        paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result}}/>:
         schematic?.parts&&!(vectors.has(view)&&row.source===row.target)?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
         row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view}/>:<>
       {[[row.source,row.sourceLabel],[row.target,row.targetLabel]].map(([id,label],i)=>{

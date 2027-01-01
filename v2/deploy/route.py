@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 
-PREFIX="edge-v2-preview-"
+PREFIX="edge-v3-preview-"
 
 
 def build(current, site, address, remove=False):
@@ -26,16 +26,16 @@ def build(current, site, address, remove=False):
     routes[:]=[r for r in routes if r.get("@id") not in ids]
     if remove:
         return config
-    if any("/v2" in json.dumps(route.get("match")) for route in routes):
-        raise ValueError("A separate v2 route already exists")
+    if any("/v3" in json.dumps(route.get("match")) for route in routes):
+        raise ValueError("A separate v3 route already exists")
     fallback=routes[-1]
     if "match" in fallback or "group" not in fallback:
         raise ValueError("Missing exclusive site fallback")
     routes[-1:-1]=[
-        {"@id":PREFIX+"redirect","match":[{"path":["/v2"]}],"group":fallback["group"],
-         "handle":[{"handler":"static_response","status_code":308,"headers":{"Location":["/v2/"]}}]},
-        {"@id":PREFIX+"studio","match":[{"path":["/v2/*"]}],"group":fallback["group"],
-         "handle":[{"handler":"reverse_proxy","upstreams":[{"dial":address+":8473"}]}]}]
+        {"@id":PREFIX+"redirect","match":[{"path":["/v3"]}],"group":fallback["group"],
+         "handle":[{"handler":"static_response","status_code":308,"headers":{"Location":["/v3/"]}}]},
+        {"@id":PREFIX+"studio","match":[{"path":["/v3/*"]}],"group":fallback["group"],
+         "handle":[{"handler":"reverse_proxy","upstreams":[{"dial":address+":8483"}]}]}]
     return config
 
 
@@ -46,7 +46,7 @@ def owner_routes(current,site,address,remove=False):
     if len(matches)!=1 or len(matches[0]["handle"])!=1:
         raise ValueError("Expected one named preview site")
     routes=matches[0]["handle"][0]["routes"]
-    ids={"edge-v2-owner-redirect","edge-v2-owner-studio"}
+    ids={"edge-v3-owner-redirect","edge-v3-owner-studio"}
     found=[r for r in routes if r.get("@id") in ids]
     if found and (len(found)!=2 or {r["@id"] for r in found}!=ids):
         raise ValueError("Unexpected owner route configuration")
@@ -54,15 +54,15 @@ def owner_routes(current,site,address,remove=False):
     if remove:
         return config
     anchor=[i for i,r in enumerate(routes) if r.get("@id")==PREFIX+"studio"]
-    if len(anchor)!=1 or any("/v2/owner" in json.dumps(r.get("match")) for r in routes):
+    if len(anchor)!=1 or any("/v3/owner" in json.dumps(r.get("match")) for r in routes):
         raise ValueError("Verify the private preview route first")
     i=anchor[0]
     shared=routes[i]["group"]
     routes[i:i]=[
-        {"@id":"edge-v2-owner-redirect","match":[{"path":["/v2/owner"]}],"group":shared,
-         "handle":[{"handler":"static_response","status_code":308,"headers":{"Location":["/v2/owner/"]}}]},
-        {"@id":"edge-v2-owner-studio","match":[{"path":["/v2/owner/*"]}],"group":shared,
-         "handle":[{"handler":"reverse_proxy","upstreams":[{"dial":address+":8474"}]}]}]
+        {"@id":"edge-v3-owner-redirect","match":[{"path":["/v3/owner"]}],"group":shared,
+         "handle":[{"handler":"static_response","status_code":308,"headers":{"Location":["/v3/owner/"]}}]},
+        {"@id":"edge-v3-owner-studio","match":[{"path":["/v3/owner/*"]}],"group":shared,
+         "handle":[{"handler":"reverse_proxy","upstreams":[{"dial":address+":8484"}]}]}]
     return config
 
 
@@ -90,13 +90,14 @@ def apply(mode):
     current=active()
     for server in current["apps"]["http"]["servers"].values():
         for route in server["routes"]:
-            if route.get("match")==[{"host":[site]}] and "/v2/start.js" in json.dumps(route):
+            if route.get("match")==[{"host":[site]}] and any(
+                    marker in json.dumps(route) for marker in ("/v2/start.js", "/v3/start.js")):
                 raise ValueError("Production Studio routes are persistent. See deploy/README.md.")
     proposed=modify(current,site,address,mode=="remove")
     if mode!="remove":
-        route="8474/v2/owner" if owner else "8473/v2"
+        route="8484/v3/owner" if owner else "8483/v3"
         health=json.loads(call(["wget","-T","4","-t","1","-qO-",f"http://{address}:{route}/health"]))
-        if health!={"service":"studio-v2"}:
+        if health!={"service":"studio-v3"}:
             raise ValueError("Unexpected upstream")
     if modify(proposed,site,address,True)!=modify(current,site,address,True):
         raise ValueError("Other routes would change")

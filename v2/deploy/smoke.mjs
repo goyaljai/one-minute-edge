@@ -11,7 +11,7 @@ const executablePath=resolve('.chromium',shell,'chrome-headless-shell-linux64/ch
 const token=execFileSync('.venv/bin/python',['-B','-c',[
   'from app import preview_signer',
   'env=dict(line.strip().split("=",1) for line in open(".work/preview.env"))',
-  'print(preview_signer(env["STUDIO_V2_SECRET"]).dumps(env["STUDIO_V2_PREVIEW"]))'
+  'print(preview_signer(env["STUDIO_V3_SECRET"]).dumps(env["STUDIO_V3_PREVIEW"]))'
 ].join('\n')],{encoding:'utf8'}).trim();
 const browser=await chromium.launch({executablePath,headless:true});
 try{
@@ -22,15 +22,15 @@ try{
     page.on('request',r=>paths.push(r.url()));
     const check=async()=>{
       assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)),'Horizontal overflow');
-      assert.equal(await page.locator('form:not([action="/v2/logout"])').count(),0);
+      assert.equal(await page.locator('form:not([action="/v3/logout"])').count(),0);
     };
-    await page.goto(origin+'/v2/#preview='+token,{waitUntil:'commit'});
-    await page.waitForURL('**/v2/jobs/*',{timeout:10000});
+    await page.goto(origin+'/v3/#preview='+token,{waitUntil:'commit'});
+    await page.waitForURL('**/v3/jobs/*',{timeout:10000});
     await page.waitForSelector('h1');
     await check();
     const url=page.url();
-    assert.equal((await context.request.get(origin+'/v2/owner/videos')).status(),401);
-    assert.equal((await context.request.get(origin+'/v2/owner/api/allowance')).status(),401);
+    assert.equal((await context.request.get(origin+'/v3/owner/videos')).status(),401);
+    assert.equal((await context.request.get(origin+'/v3/owner/api/allowance')).status(),401);
     if(process.argv.includes('--film')){
       await page.waitForSelector('video',{timeout:7000});
       const length=await page.locator('video').evaluate(async v=>{
@@ -62,9 +62,9 @@ try{
       console.log(width,'px: playback, seek to CTA, range requests and four downloads passed',length);
     }
     if(process.argv.includes('--motion')){
-      assert.equal(await page.locator('a[href="/v2/motion/"]').count(),1);
+      assert.equal(await page.locator('a[href="/v3/motion/"]').count(),1);
       await context.clearCookies();
-      const base=origin+'/v2/motion/';
+      const base=origin+'/v3/motion/';
       assert.equal((await context.request.get(base+'motion.mp4')).status(),401);
       assert.equal((await context.request.get(base+'still-1.png')).status(),401);
       await page.goto(base+'#preview='+token,{waitUntil:'commit'});
@@ -94,7 +94,7 @@ try{
     await page.waitForSelector('article img');
     await page.waitForFunction(()=>[...document.images].every(img=>img.complete && img.naturalWidth>0));
     await check();
-    assert(!paths.some(p=>p.includes(token) || !p.startsWith(origin+'/v2/')),'Unexpected network request');
+    assert(!paths.some(p=>p.includes(token) || !p.startsWith(origin+'/v3/')),'Unexpected network request');
     await page.getByRole('button',{name:'Sign out'}).click();
     await page.waitForSelector('input[type=password]');
     assert.equal((await context.request.get(url)).status(),401);

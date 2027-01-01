@@ -1,5 +1,6 @@
 """Owner-only changes, backed by one job revision at a time on the server."""
 from hashlib import sha256
+from contextlib import nullcontext
 import json
 import re
 from time import time
@@ -10,7 +11,7 @@ from jobs import read,write,new_folder,lock,status,fingerprint
 from timeline import schedule,token
 from critic import DIMENSIONS, needs_attention
 from config import validate_app
-from jobs import job_app
+from jobs import job_app, require_writable, writable_job
 
 
 def clean(text, length, *, required=False):
@@ -46,6 +47,8 @@ def request_fields(form):
 
 
 def submit(config,form,job=None):
+    if job is not None:
+        require_writable(job)
     data=request_fields(form)
     defaults=job_app(job,config) if job else config.app
     data["app"]=validate_app(form.get("appName",defaults["name"]).strip(),
@@ -82,7 +85,8 @@ def submit(config,form,job=None):
 
 
 def revise(config,source):
-    with lock(source/"state.lock"):
+    # Inherited sources are immutable. Opening a lock would change the imported tree.
+    with lock(source/"state.lock") if writable_job(source) else nullcontext():
         if (source/"request.json").is_file():
             params=read(source/"request.json")
         else:
@@ -125,6 +129,7 @@ def phrase_groups(line):
 
 
 def edit_script(job,form,config):
+    require_writable(job)
     with lock(job/"state.lock"):
         editable(job,form,{"script"})
         writing=read(job/"writing.json")
@@ -162,6 +167,7 @@ def edit_script(job,form,config):
 
 
 def scene_request(job,form):
+    require_writable(job)
     with lock(job/"state.lock"):
         editable(job,form,{"scene_review"})
         if (job/"video.mp4").exists():
@@ -179,6 +185,7 @@ def scene_request(job,form):
 
 
 def rating(job,form,config):
+    require_writable(job)
     with lock(job/"state.lock"):
         editable(job,form,{"draft","ready"})
         scores={k:int(form.get(k,0)) for k in DIMENSIONS}

@@ -38,11 +38,11 @@ sys.path.insert(0,sys.argv[1])
 from config import Settings
 from app import create_app
 from publication import blockers
-cfg=Settings.load(dict(STUDIO_V2_DATA=sys.argv[2],STUDIO_V2_PREFIX='/v2/owner',
-    STUDIO_V2_SECRET='a'*48,STUDIO_V2_ACCESS='b'*48))
+cfg=Settings.load(dict(STUDIO_V3_DATA=sys.argv[2],STUDIO_V3_PREFIX='/v3/owner',
+    STUDIO_V3_SECRET='a'*48,STUDIO_V3_ACCESS='b'*48))
 client=create_app(cfg).test_client()
-assert client.get('/v2/owner/').status_code==200
-assert client.get('/v2/owner/videos').status_code==401
+assert client.get('/v3/owner/').status_code==200
+assert client.get('/v3/owner/videos').status_code==401
 """,str(folder),str(self.tmp/'owner')],cwd=folder,check=True)
 
     def test_fresh_brand_snapshot_on_resubmission(self):
