@@ -222,7 +222,15 @@ def signals(job,rows):
             continue
         step=steps[i-1]
         mode=placements.get("views",{}).get(sid,"auto")
-        if (placements.get("diagram") or {}).get("scene")==sid and mode!="compare":
+        diagram=placements.get("diagram") or {}
+        if diagram.get("scene")==sid and mode!="compare":
+            # A rejected schematic has no rendered layers. Ordinary props take its
+            # place, so the diagram assignment alone can no longer prove a change.
+            if "observations" in placements and not binding and mode in ("auto","detail"):
+                meta=job/"assets"/diagram["slot"]/"asset.json"
+                if meta.is_file() and read(meta).get("fallback"):
+                    issue(sid,"binding","The assigned diagram was replaced by ordinary props without a bound demonstration.",
+                          "Redraw the diagram to show the intended action and its held result.")
             continue
         # SingleSubject uses identical local action regardless of changes to the camera,
         # layout name, or the verb overprinted above the same animation.

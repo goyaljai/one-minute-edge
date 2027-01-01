@@ -6,7 +6,7 @@ from PIL import Image
 from unittest.mock import patch
 from review_controls import controls,DEFECT
 from comparison import decide,blind,eligible
-from mechanics import moves,local_failures
+from mechanics import moves,local_failures,signals
 from publication import blockers,file_hash
 from jobs import write
 
@@ -41,6 +41,34 @@ class Evidence(unittest.TestCase):
             for change in [dict(prefer="tie"),dict(prefer="A"),dict(targetFixed="both"),
                            dict(newMajor=[dict(side="B",reason="Collision")]),dict(protocol="legacy")]:
                 self.assertFalse(decide([dict(votes[0],**change),votes[1]])[0])
+
+    def test_missing_schematic_cannot_exempt_an_unbound_subject(self):
+        with TemporaryDirectory() as tmp:
+            job=Path(tmp)
+            scene=dict(id="change",start=30,duration=90,
+                       events=[dict(action="act",offset=30),dict(action="result",offset=45)],diagram=dict(steps=[
+                dict(source="one",target="two",change="inspect")]))
+            write(job/"scenes.json",dict(scenes=[dict(id="intro",layout="open",start=0,duration=30),scene]))
+            asset=job/"assets"/"drawing"/"asset.json"
+            asset.parent.mkdir(parents=True)
+            write(job/"layout.json",[dict(frame=f) for f in (60,75,90)])
+            (job/"video.mp4").touch()
+            index=[dict(sceneId="change",frames=[30,60,90])]
+            placement=dict(diagram=dict(scene="change",slot="drawing"))
+            def finding(**options):
+                write(job/"placements.json",dict(placement,**options))
+                return signals(job,index)["findings"]
+
+            write(asset,dict(kind="diagram",fallback=True))
+            for mode in ("auto","detail"):
+                [issue]=finding(observations={},views={"change":mode})
+                self.assertEqual((issue["sceneId"],issue["severity"],issue["category"],issue["frame"]),
+                                 ("change","major","binding",60))
+            self.assertFalse(finding())  # preserved review contract for archived plans
+            self.assertFalse(finding(observations={},instruments={"change":{"kind":"meter"}}))
+            self.assertFalse(finding(observations={"change":{"kind":"handoff"}}))
+            write(asset,dict(kind="diagram",fallback=False))
+            self.assertFalse(finding(observations={}))
 
     def test_local_rotation_cannot_be_inferred_from_parent_or_zoom(self):
         a=dict(matrix=[1,0,0,1,0,0],camera=0)
