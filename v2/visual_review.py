@@ -206,9 +206,13 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
             raise ValueError("No visible correction was supplied")
         # Recompiling a scene must not restore the writer's original art brief
         # over a reviewed revision. Only explicit redraw requests change it.
-        proposal["resources"]=[dict(resources.get(r["slot"],r),
-            **{k:v for k,v in updates.get(r["slot"],{}).items() if k!="slot"})
-            for r in proposal["resources"]]
+        for i,r in enumerate(proposal["resources"]):
+            saved=dict(resources.get(r["slot"],r))
+            saved.pop("rotations",None)
+            if "rotations" in r:
+                saved["rotations"]=r["rotations"]
+            saved.update({k:v for k,v in updates.get(r["slot"],{}).items() if k!="slot"})
+            proposal["resources"][i]=saved
         return proposal,movie
     return invoke(config,"visual repair director",prompt,contract,images=pages,check=check)
 

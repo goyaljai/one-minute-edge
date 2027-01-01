@@ -7,6 +7,7 @@ import {assertMotion,entranceSamples} from './moves.mjs';
 import {withinFrame} from './kinetics.mjs';
 import {stage} from './presenter.mjs';
 import {reportPrefix} from './layout.mjs';
+import {checkLayers,checkRotation,reviewFrameBudget} from './rotation.mjs';
 
 const job=realpathSync(process.argv[2]);
 if(!process.env.STUDIO_V3_DATA||dirname(job)!==resolve(process.env.STUDIO_V3_DATA,'jobs')
@@ -43,6 +44,7 @@ if(mode==='video' && (read('state.json').stage!=='rendering' ||
   throw Error('Full render requires a fresh, approved queue entry');
 const slots=existsSync(resolve(job,'assets'))?readdirSync(resolve(job,'assets')):[];
 const assets={};
+const pivots=new Map();
 for(const slot of slots){
   if(!/^[a-z][a-z0-9-]{0,39}$/.test(slot))throw Error('Invalid asset slot');
   const folder='assets/'+slot+'/';
@@ -56,6 +58,10 @@ for(const slot of slots){
       throw Error('Invalid saved movement');
     assets[slot]={program:animation};
     continue;
+  }
+  if(animation.some(part=>part.anchor!=null)){
+    if(asset.kind!=='prop')throw Error('Only props can have pivots');
+    pivots.set(slot,checkLayers(animation));
   }
   const vector=readFileSync(resolve(job,folder,'art.svg'),'utf8');
   const layers=vector.match(/<g id="[^"]+">[\s\S]*?<\/g>/g)??[];
@@ -71,6 +77,13 @@ for(const prop of plan.scenes[0].diagram.props??[]){
   if(!Object.hasOwn(assets,prop.slot))throw Error('Missing reviewed artwork for '+prop.slot);
 }
 const placements=existsSync(resolve(job,'placements.json'))?read('placements.json'):{};
+for(const [id,binding] of Object.entries(placements.observations??{})){
+  if(binding?.kind!=='rotation')continue;
+  const index=plan.scenes.findIndex(s=>s.id===id),shot=plan.scenes[index];
+  if(!shot||placements.instruments?.[id]||placements.diagram?.scene===id)
+    throw Error('Rotation needs a visible illustration');
+  checkRotation(shot,shot.diagram.steps?.[index-1],placements.views?.[id]??'auto',binding,pivots.get(binding.slot));
+}
 const artwork=(placements.gallery??['feed','next']).map(slot=>assets[slot]??null);
 const logo=resolve(job,'logo.png');
 if(existsSync(logo)&&realpathSync(logo)!==logo)throw Error('Invalid logo path');
@@ -169,7 +182,7 @@ try {
     }
     if(checking && existsSync(resolve(job,'review-frames.json'))){
       const required=read('review-frames.json');
-      if(!Array.isArray(required)||required.length>plan.scenes.length*9||
+      if(!Array.isArray(required)||required.length>reviewFrameBudget(plan.scenes,placements)||
         required.some(f=>!Number.isInteger(f)||f<0||f>=plan.frames))throw Error('Invalid review event index');
       for(const frame of required)if(!samples.some(p=>p.frame===frame))samples.push({frame,role:String(frame)});
       record('preflight/evidence.json',required);

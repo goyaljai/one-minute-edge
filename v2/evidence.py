@@ -21,6 +21,12 @@ def events(scene,placements=None):
         count=min(4,(b-a)//9)
         arrivals=[a+(b-a)*i//count for i in range(1,count+1)]
         value=[0,a-1,a+4,*arrivals,offsets[-1],n-1]
+    row=(placements or {}).get("observations",{}).get(scene["id"])
+    if row and row["kind"]=="rotation":
+        cues={e["action"]:e["offset"] for e in scene["events"]}
+        for track in row["tracks"]:
+            first,last=cues[track["start"]],cues[track["end"]]
+            value.extend(first+(last-first)*k//4 for k in range(1,5))
     if scene.get("preview")=="hook":
         value=[0,12,22,35,49,59,n-4]
     return sorted(set(scene["start"]+min(n-1,max(0,k)) for k in value))

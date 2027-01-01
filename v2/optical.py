@@ -274,11 +274,23 @@ def verify(job,proof=False):
         view=declaration["modes"][rig["view"]]
         needs[sid]=dict(parts=list(declaration["parts"]),assembly=track["assembly"],
                         sense={"left":-1,"right":1,"none":0}[rig["direction"]],guide=view.get("guide",False))
-    if not needs:
+    turns={sid:binding for sid,binding in placements.get("observations",{}).items()
+           if binding and binding["kind"]=="rotation"}
+    if not (turns or needs):
         return {"applicable":False,"failures":[]}
     folder=job/"proof" if proof else job
-    stream=frames(folder if proof else job/"video.mp4",movie["frames"])
-    try:
-        return examine(movie,read(folder/"layout.json"),stream,needs)
-    finally:
-        stream.close()
+    rows=read(folder/"layout.json")
+    def check(fn,expected):
+        stream=frames(folder if proof else job/"video.mp4",movie["frames"])
+        try:
+            return fn(movie,rows,stream,expected)
+        finally:
+            stream.close()
+    result=check(examine,needs) if needs else dict(applicable=True,failures=[])
+    if turns:
+        from functools import partial
+        from turn_pixels import measure
+        report=check(partial(measure,job),turns)
+        result["rotations"]=report["scenes"]
+        result["failures"].extend(report["failures"])
+    return result

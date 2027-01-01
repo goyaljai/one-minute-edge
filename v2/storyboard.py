@@ -5,6 +5,7 @@ from config import ROOT
 from display import LIMITS,copy_safety,check_visible
 from quality import check_queue
 import outcomes
+import rotation
 import json
 import re
 
@@ -214,7 +215,7 @@ def compile_notes(brief,writing,selection,config,result):
                 note={**note,"move":dict(preset="build",target="subject",reason="Read code then inspect its illustrative result",cue=beat["line"].split()[0],label="")}
         if (result.get("intent",{}).get(beat["id"],{}).get("view","native")!="native"
                 or (result.get("observations",{}).get(beat["id"]) or {}).get("kind")
-                   in {"state","equal","distance","displacement","measured","procedure","subject"}):
+                   in {"state","equal","distance","displacement","measured","procedure","subject","rotation"}):
             # The component owns its camera, cues and result hold. A second
             # diagram camera would crop or stamp over the demonstration.
             note={**note,"move":dict(preset="build",target="subject",
@@ -307,6 +308,7 @@ def compile_notes(brief,writing,selection,config,result):
         check_queue(s,i,placements)
         copy_safety(s,i,placements)
         check_visible(s,placements)
+    rotation.commission(resources,placements.get("observations",{}))
     return dict(direction,resources=resources,placements=placements),plan
 
 

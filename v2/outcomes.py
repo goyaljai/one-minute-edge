@@ -3,6 +3,7 @@ from decimal import Decimal
 import re
 import unicodedata
 
+import rotation
 from contracts import obj, one, text, validate
 
 POSE=one("before","after","change","reverse")
@@ -11,7 +12,7 @@ PAIR=obj(kind=one("state","distance","displacement","measured","equal","procedur
          left=CELL,right=CELL,nearer=one("left","right","none"))
 SUBJECT=obj(kind=one("subject"),slot=text(32),state=one("change","reverse"))
 ROLE=obj(kind=one("static","handoff"))
-OBSERVATION={"anyOf":[PAIR,SUBJECT,ROLE,{"type":"null"}]}
+OBSERVATION={"anyOf":[PAIR,SUBJECT,ROLE,rotation.ROTATION,{"type":"null"}]}
 
 GUIDANCE="""For each middle scene declare an observation. Use null for an instrument, code,
 schematic, queue or force diagram only. For every other native scene, explicitly choose static
@@ -34,7 +35,7 @@ condition names preceding their readings in the spoken explanation. Repeat the a
 for a tie both conditions must explicitly share the result in the script. Measured readings get a common scale. If the result is unknown use procedure with distinct test
 steps and no claimed measurement or winner. Do not repeat conditions as results. Use build on
 bound scenes and assign the separate schematic elsewhere. Keep comparison text, speech, and the
-visual state consistent. Use an available view instead of an imaginary movement."""
+visual state consistent. Use an available view instead of an imaginary movement."""+rotation.GUIDANCE
 
 
 def schema(beats):
@@ -104,7 +105,13 @@ def check(scene,index,placements,spoken):
         return
     if row is None:
         raise ValueError(f"{sid}: bind each comparison condition to a slot, pose and reading")
-    validate(PAIR if paired else SUBJECT,row)
+    rotating=row.get("kind")=="rotation"
+    if rotating:
+        if paired or not same:
+            raise ValueError(f"{sid}: use one illustrated subject for a local rotation")
+        rotation.check(scene,row)
+    else:
+        validate(PAIR if paired else SUBJECT,row)
     if (view not in {"auto","detail","compare"} or scene.get("move",{}).get("preset")!="build"
             or (placements.get("diagram") or {}).get("scene")==sid):
         raise ValueError(f"{sid}: keep the evidence in view, use build and assign the schematic elsewhere")
@@ -113,6 +120,8 @@ def check(scene,index,placements,spoken):
     if (not {"act","result"}<=cues.keys() or cues["result"]-cues["act"]<12
             or scene["duration"]-cues["result"]<hold):
         raise ValueError(f"{sid}: leave time for the change and its result")
+    if rotating and any(t["after"]=="hold" and scene["duration"]-cues[t["end"]]<hold for t in row["tracks"]):
+        raise ValueError(f"{sid}: leave time to hold the completed rotation")
     if not paired:
         if row["slot"] not in (step["source"],step["target"]):
             raise ValueError(f"{sid}: missing subject")

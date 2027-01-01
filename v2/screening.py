@@ -69,7 +69,7 @@ def readings(job,rows):
     return dict(fps=movie["fps"],rows=notes,claims=writing["claims"],
                 language=movie["language"],audience=saved_profile(job,request) or "general",
                 appName=movie["appName"],tracks=props,
-                trackLegend="dx,dy are local translation. 'both' with 0,0 is fixed on the body, before/after replace poses. A view can rotate the whole assembly. When an explicit instrument is present it animates independently instead of using the prop tracks.")
+                trackLegend="dx,dy are local translation. 'both' with 0,0 is fixed on the body, before/after replace poses. An anchor identifies an independently rotating layer attached to its parent pivot in artwork coordinates. Only rotation observations actuate these layers. Use the visible angle relative to the body, including intermediate poses, to judge the result. A view can rotate the whole assembly. When an explicit instrument is present it animates independently instead of using the prop tracks.")
 
 
 def grade(config,job,index,pages,invoke=ask,*,audit=None):

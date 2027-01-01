@@ -118,8 +118,50 @@ export function collides(a,b){
   return Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5&&
          Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5;
 }
+// Recover a layer's pivot from the actual image centre and browser transform.
+// This catches an incorrect CSS rotation origin, even for an off-centre pin.
+function measureRotations(root,rect,issues){
+  const group=[...root.querySelectorAll('[data-turn-body]')].find(g=>!g.closest('[data-outgoing]'));
+  if(!group)return;
+  const stage=group.closest('[data-box="stage"]');
+  const zone=rect(stage.getBoundingClientRect(),'stage');
+  const bounds=rect(group.getBoundingClientRect(),'turn');
+  if(bounds.left<zone.left||bounds.top<zone.top||bounds.right>zone.right||bounds.bottom>zone.bottom)
+    issues.push('rotating subject leaves stage');
+  for(const label of stage.querySelectorAll('[data-check="prop-label"]')){
+    if(collides(bounds,rect(label.getBoundingClientRect(),'legend')))issues.push('label over rotating subject');
+  }
+  const matrix=node=>{
+    const transform=getComputedStyle(node).transform;
+    return transform==='none'?new DOMMatrix():new DOMMatrix(transform);
+  };
+  const degrees=m=>rounded(Math.atan2(m.b,m.a)*180/Math.PI);
+  const body=matrix(group);
+  const point=(el,x,y)=>{
+    const r=rect(el.getBoundingClientRect(),'layer');
+    const m=body.multiply(matrix(el));
+    const dx=x-el.offsetWidth/2,dy=y-el.offsetHeight/2;
+    return [rounded((r.left+r.right)/2+m.a*dx+m.c*dy),rounded((r.top+r.bottom)/2+m.b*dx+m.d*dy)];
+  };
+  const rotations={};
+  for(const layer of group.querySelectorAll('[data-pivot]')){
+    const {parent,x,y}=JSON.parse(layer.dataset.pivot);
+    const base=group.querySelector('[data-layer="'+parent+'"]');
+    if(!base||!painted(layer,root)||!painted(base,root)){
+      issues.push('missing visible rotating part or parent');
+      continue;
+    }
+    rotations[layer.dataset.layer]={pivot:point(layer,x,y),tip:point(layer,x+50,y),
+      parentPivot:point(base,x,y),angle:degrees(matrix(layer)),body:degrees(body),
+      scale:rounded(Math.hypot(body.a,body.b))};
+  }
+  return rotations;
+}
+
 export function measureActions(root,rect,presenters,issues,actorIssues=issues){
   const result={};
+  const rotations=measureRotations(root,rect,issues);
+  if(rotations)result.rotations=rotations;
   if(presenters.length){
     const visitor=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
     for(let node=visitor.nextNode();node;node=visitor.nextNode()){

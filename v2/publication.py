@@ -32,7 +32,7 @@ def audit(job,config):
     # encode as a separate mandatory gate, including when an agent says "pass".
     from optical import verify
     try:
-        physical=verify(job) if placements.get("instruments") else {"applicable":False,"failures":[]}
+        physical=verify(job) if placements else {"applicable":False,"failures":[]}
         issues.extend(row["id"]+" · "+row["issue"] for row in physical["failures"])
     except (OSError,ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
         physical={"failures":[{"issue":"Unable to establish optical evidence"}]}

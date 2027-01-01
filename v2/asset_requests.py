@@ -3,8 +3,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 import re
 
-from artwork import REQUEST
-from contracts import validate
+from artwork import compatible_parts,validate_request
 from jobs import read,write
 
 
@@ -14,7 +13,7 @@ def reconcile_assets(job,resources):
     slots=set()
     for spec in resources:
         request={k:v for k,v in spec.items() if k!='kind'}
-        validate(REQUEST,request)
+        validate_request(request,spec["kind"])
         slot=request['slot']
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,39}',slot) or slot in slots:
             raise ValueError('Use distinct valid asset slots')
@@ -25,7 +24,7 @@ def reconcile_assets(job,resources):
         if not (target/'asset.json').is_file():
             continue
         saved=read(target/'asset.json')
-        if (saved.get('kind','image')==spec['kind'] and
+        if (saved.get('kind','image')==spec['kind'] and compatible_parts(saved,request) and
                 saved.get('requestSubject',saved.get('subject')) in (None,request['subject'])):
             continue
         changes.append((slot,target,saved,spec))

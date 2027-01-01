@@ -21,9 +21,15 @@ LAYERED=obj(layers=array(obj(name=dict(text(32),pattern=r"^[a-z][a-z0-9-]*$"),
     shapes=text(12000),dx=integer(-10,10),dy=integer(-10,10)),2,6))
 PROP_LAYERS=obj(layers=array(obj(**LAYERED["properties"]["layers"]["items"]["properties"],
     visible=one("both","before","after")),2,6))
+SLUG=dict(text(32),pattern=r"^[a-z][a-z0-9-]*$")
+ANCHOR=obj(parent=SLUG,x=integer(0,409),y=integer(0,335))
+ROTATIONS=array(obj(part=SLUG,purpose=text(72)),1,3)
+ROTATING_LAYERS=obj(layers=array(obj(**LAYERED["properties"]["layers"]["items"]["properties"],
+    visible=one("both"),anchor={"anyOf":[ANCHOR,{"type":"null"}]}),2,6))
 KEY=obj(at=integer(0,100),plate=integer(0,100),x=integer(-8,8),y=integer(-7,7),angle=integer(-11,11),scale=integer(90,105))
 PERFORMANCE=obj(clip=one("idle","directed-pointup","celebrate"),keys=array(KEY,3,7))
 REQUEST = obj(slot=text(40), subject=text(), style=text(), tags=array(text(40),2,12))
+ROTATING_REQUEST=obj(**REQUEST["properties"],rotations=ROTATIONS)
 NS = "{http://www.w3.org/2000/svg}"
 ET.register_namespace("", NS[1:-1])
 SHAPES = {"path":"d","rect":"x y width height rx ry","circle":"cx cy r",
@@ -37,9 +43,60 @@ COMMON = {
 HEADER = {"width":"410", "height":"336", "viewBox":"0 0 410 336"}
 
 
-def assemble(candidate, *, prop=False):
+def validate_request(request,kind):
+    validate(ROTATING_REQUEST if "rotations" in request else REQUEST,request)
+    if "rotations" in request:
+        if kind!="prop":
+            raise ValueError("Only props accept pivot attachments")
+        check_rotations(request["rotations"])
+
+
+def check_rotations(rotations):
+    validate(ROTATIONS,rotations)
+    names={row["part"] for row in rotations}
+    if len(names)!=len(rotations):
+        raise ValueError("Request each moving part only once")
+    return names
+
+
+def compatible_parts(old,request):
+    """The same attachment can serve a different speed, direction or scene timing."""
+    return sorted(old.get("rotations",[]),key=lambda r:r["part"])==sorted(
+        request.get("rotations",[]),key=lambda r:r["part"])
+
+
+def check_anchors(layers,rotations):
+    required=check_rotations(rotations)
+    fixed=set()
+    offset=None
+    for layer in layers:
+        name=layer["name"]
+        if layer["anchor"] is None:
+            delta=layer["dx"],layer["dy"]
+            if offset is not None and offset!=delta:
+                raise ValueError("Keep one common offset for fixed layers")
+            offset=delta
+            fixed.add(name)
+            continue
+        if layer["anchor"]["parent"] not in fixed:
+            raise ValueError(f"{name} needs an earlier fixed layer as parent")
+        if layer["dx"] or layer["dy"]:
+            raise ValueError(f"{name} inherits its parent's offset. Use dx=dy=0.")
+        if name not in required:
+            raise ValueError("Anchor the requested layers only")
+        required.remove(name)
+    if required:
+        raise ValueError("Missing named pivot layer: "+", ".join(sorted(required)))
+
+
+def assemble(candidate, *, prop=False, rotations=None):
     """Derive SVG part IDs and motion metadata once, then sanitize the full document."""
-    layers=validate(PROP_LAYERS if prop else LAYERED,candidate)["layers"]
+    if rotations is not None and not prop:
+        raise ValueError("Only props accept pivot attachments")
+    schema=ROTATING_LAYERS if rotations is not None else PROP_LAYERS if prop else LAYERED
+    layers=validate(schema,candidate)["layers"]
+    if rotations is not None:
+        check_anchors(layers,rotations)
     if prop and not any(layer["visible"]=="both" for layer in layers):
         raise ValueError("Keep a shared silhouette visible in both poses")
     groups=[]
@@ -49,10 +106,12 @@ def assemble(candidate, *, prop=False):
         groups.append('<g id="'+layer["name"]+'">'+layer["shapes"]+'</g>')
     raw='<svg xmlns="http://www.w3.org/2000/svg" width="410" height="336" viewBox="0 0 410 336">'
     drawing=dict(svg=raw+''.join(groups)+'</svg>',parts=parts)
-    svg=sanitize(drawing,state_change=prop and any(layer["visible"]!="both" for layer in layers))
+    svg=sanitize(drawing,state_change=rotations is not None or prop and any(layer["visible"]!="both" for layer in layers))
     if prop:
         for part,layer in zip(parts,layers,strict=True):
             part["visible"]=layer["visible"]
+            if rotations is not None:
+                part["anchor"]=layer["anchor"]
     return svg,parts
 
 
@@ -107,9 +166,20 @@ def render_previews(folder, svg, parts, *, transparent=False, build=False):
                               result.stderr,re.M)
         if explanation:
             raise ValueError(explanation[1]+" Give the affected object more room around all four edges.")
+        rotation_error=re.search(r"^Error: (Pivot [a-z0-9-]+ [A-Za-z0-9., -]+)$",result.stderr,re.M)
+        if rotation_error:
+            raise ValueError(rotation_error[1])
         if "No visible pose change" in result.stderr:
             raise ValueError("The phone previews match. Reveal a clearly visible change or move a part.")
         raise ValueError("Raster check failed. Verify paths, part visibility and motion staying in bounds.")
+    if any(part.get("anchor") for part in parts):
+        # Do not approve a layer that the decoded-video verifier cannot track.
+        from turn_pixels import template
+        for index,part in enumerate(parts):
+            if anchor:=part.get("anchor"):
+                template(folder/f"{index}.png",anchor)
+        return [folder/name for name in ("preview.png","early.png","late.png","end.png",
+                                         "phone.png","phone-early.png","phone-late.png","phone-end.png")]
     return [folder / name for name in ("preview.png","end.png","phone.png","phone-end.png")]
 
 
@@ -121,6 +191,7 @@ def search(config, request, excluded=(), *, kind="image"):
             continue
         meta = read(path)
         if (not meta["enabled"] or meta["hash"] in excluded or meta.get("kind","image")!=kind
+                or not compatible_parts(meta,request)
                 or meta["review"].get("decision","approve")!="approve"
                 or any(meta["review"].get(k,0)<4 for k in SCORES)):
             continue
@@ -171,7 +242,8 @@ def review_limit(kind,history):
 
 
 def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair=False):
-    validate(REQUEST, request)
+    validate_request(request,kind)
+    rotations=request.get("rotations")
     if kind not in {"image","prop","scenery","diagram","action"}:
         raise ValueError("Unknown asset role")
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}",request["slot"]):
@@ -186,6 +258,17 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
         if timeout_file.exists() and read(timeout_file).get("role")==role:
             timeout_file.unlink()
 
+    def unavailable(label,reason):
+        destination.mkdir(parents=True,exist_ok=True)
+        fallback=dict(slot=request["slot"],fallback=True,kind=kind,requestSubject=request["subject"],
+                      label=label,reason=reason)
+        if rotations:
+            fallback.update(rotations=rotations)
+        write(destination/"asset.json",fallback)
+        if rotations:
+            raise ValueError(f"{request['slot']}: {reason} Review the required moving parts before rendering.")
+        return fallback
+
     def service_timeout(error, role):
         if repair:
             # The repair loop owns this retry and restores the original assets.
@@ -197,17 +280,15 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
         write(timeout_file, {"count": count, "role":role,"reason": str(error)[:200]})
         if count < 2:
             raise TimeoutError("Artwork service timed out; this asset will be retried") from error
-        destination.mkdir(parents=True, exist_ok=True)
-        fallback = {"slot": request["slot"], "fallback": True, "kind": kind,
-                    "requestSubject": request["subject"],
-                    "label": "Draft · Artwork service unavailable",
-                    "reason": "The artwork service timed out on two separate attempts"}
-        write(destination / "asset.json", fallback)
-        return fallback
+        return unavailable("Draft · Artwork service unavailable",
+                           "The artwork service timed out on two separate attempts.")
     if (destination / "asset.json").is_file():
         saved=read(destination/"asset.json")
-        if saved.get("kind","image")!=kind or saved.get("requestSubject",saved.get("subject")) not in (None, request["subject"]):
+        if (saved.get("kind","image")!=kind or not compatible_parts(saved,request)
+                or saved.get("requestSubject",saved.get("subject")) not in (None,request["subject"])):
             raise ValueError("This slot already contains a different approved asset. Use a new slot.")
+        if rotations and saved.get("fallback"):
+            raise ValueError(f"{request['slot']}: No approved pivot artwork. Review the requested parts.")
         if not (saved.get("fallback") and len(history)==3 and review_limit(kind,history)>3
                 and (job/"state.json").is_file() and read(job/"state.json")["stage"]=="artwork"
                 and not any((job/f).exists() for f in ("stills-approval.json","video.mp4","video.partial.mp4"))):
@@ -233,7 +314,24 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
               "Judge a writing surface by its silhouette and recognizable objects around it. "
               "If the concept needs words to distinguish states, show a physical change in the object.")
     judge_prompt+=boundary
-    if kind=="prop":
+    if rotations:
+        details=json.dumps(rotations,ensure_ascii=False)
+        draw_prompt=draw_prompt.split("Move one or two details meaningfully.",1)[0]+brief+(
+            "\nMake the following independent parts turn about real attachments. "+details+
+            "\nEach requested part must have one layer with that exact name and anchor={parent,x,y}. "
+            "The parent is an earlier fixed layer name. The pixel pivot (x,y) must lie on solid ink in "
+            "both layers. Show a solid hub and a large, contrasting asymmetrical moving silhouette. "
+            "Do not draw duplicates of the moving features on fixed layers. Keep the entire circular "
+            "sweep inside the canvas, even on a full turn. Avoid overlapping the sweeps of different "
+            "parts. Other layers have anchor=null. Use visible=both and dx=dy=0 throughout. "
+            "Studio moves each part around its own pin. Transparent backdrop, no enclosing panel. "
+            "Leave 14 pixels around the shape. Never draw lettering or numbers.")
+        judge_prompt=judge_prompt.replace("the two rendered poses","four rendered poses")+(
+            "\nInspect the initial pose, two intermediate angles and a full turn at both sizes. "
+            "The endpoints may match. Reject a misplaced pivot, hidden or indistinguishable motion, "
+            "an unattached layer or an unreadable silhouette. The film supplies timing and direction. "
+            "Required moving parts: "+details)
+    elif kind=="prop":
         draw_prompt+=("\nUse visible=both for the fixed silhouette and shared details. For a change of state, "
             "use before for the old content and after for the new content in matching positions. Studio "
             "crossfades them. Keep a single object and two clear states. For a simple gesture all layers "
@@ -303,10 +401,10 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
                     animation=invoke(config,"choreographer",prompt,PERFORMANCE)
                     clear_timeout("choreographer")
                 else:
-                    schema=PROP_LAYERS if kind=="prop" else LAYERED
+                    schema=ROTATING_LAYERS if rotations else PROP_LAYERS if kind=="prop" else LAYERED
                     candidate=invoke(config,"illustrator",prompt,schema)
                     clear_timeout("illustrator")
-                    svg,animation=assemble(candidate,prop=kind=="prop")
+                    svg,animation=assemble(candidate,prop=kind=="prop",rotations=rotations)
                 digest=hashlib.sha256((svg+json.dumps(animation,sort_keys=True)).encode()).hexdigest()
                 if digest in used:
                     raise ValueError("An adjacent post already uses this drawing. Change the subject and silhouette.")
@@ -371,11 +469,7 @@ def acquire(config, job, request, invoke=ask, *, kind="image",excluded=(),repair
                           "hash":digest,"enabled":True,"review":review,"fallback":False})
                     staging.rename(match)
                 return pin_request(match,destination,request)
-    destination.mkdir(parents=True,exist_ok=True)
-    fallback = {"slot":request["slot"],"fallback":True,"kind":kind,"requestSubject":request["subject"],
-                "label":"Draft · Artwork unavailable"}
-    write(destination / "asset.json",fallback)
-    return fallback
+    return unavailable("Draft · Artwork unavailable","No artwork passed the bounded review.")
 
 
 def pin_request(source,destination,request):

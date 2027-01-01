@@ -7,6 +7,7 @@ from PIL import Image, ImageChops
 from calculations import check_numeric
 from jobs import read
 from outcomes import evidence_errors
+import rotation
 
 
 def key(obj):
@@ -61,6 +62,17 @@ def area(box):
     return (box[2]-box[0])*(box[3]-box[1])
 
 
+def attached(parts):
+    """On ordinary shots, a pivoted layer still travels with its parent."""
+    parents={p["name"]:p for p in parts if not p.get("anchor")}
+    for part in parts:
+        if anchor:=part.get("anchor"):
+            fixed=parents[anchor["parent"]]
+            yield dict(part,dx=fixed["dx"],dy=fixed["dy"])
+        else:
+            yield part
+
+
 def pinned(folder):
     """For films without local transform logs, reconstruct renderer tracks from actual
     pinned RGBA layers. This is a conservative evidence test, never a spin-rate estimate.
@@ -69,7 +81,7 @@ def pinned(folder):
     """
     if not (folder/"animation.json").is_file():
         return None
-    animation=read(folder/"animation.json")
+    animation=attached(read(folder/"animation.json"))
     pieces=[]
     for i,track in enumerate(animation):
         path=folder/f"{i}.png"
@@ -170,8 +182,15 @@ def signals(job,rows):
         binding=placements.get("observations",{}).get(sid)
         if binding:
             def tracks(slot):
-                return read(job/"assets"/slot/"animation.json")
-            for err in dict.fromkeys(evidence_errors(s,binding,samples,art,tracks)):
+                return list(attached(read(job/"assets"/slot/"animation.json")))
+            if binding["kind"]=="rotation":
+                parts=tracks(binding["slot"]) if art(binding["slot"]) else []
+                from turn_pixels import check_speed
+                problems=[*rotation.evidence(s,binding,samples,parts),
+                          *check_speed(job/"assets"/binding["slot"],s,binding,parts)]
+            else:
+                problems=evidence_errors(s,binding,samples,art,tracks)
+            for err in dict.fromkeys(problems):
                 issue(sid,"binding",err,"Bind the declared state to a visible part or choose a supported view.")
         if req and req.get("parts"):
             for err in local_failures(req,samples):
@@ -215,6 +234,11 @@ def signals(job,rows):
                 action=[binding["kind"],binding.get("nearer"),
                         [binding[k]["state"] for k in ("left","right") if k in binding],
                         binding.get("state")]
+                if binding["kind"]=="rotation":
+                    # A description or list reordering cannot create a new action.
+                    motion={t["part"]:{k:v for k,v in t.items() if k not in {"part","purpose"}}
+                            for t in binding["tracks"]}
+                    action.extend([binding["tilt"],motion])
                 if binding["kind"]=="measured":
                     action.extend(binding[k]["reading"] for k in ("left","right"))
             concept=req.get("concept") or tuple(w.casefold() for w in (step["sourceLabel"],step["targetLabel"]))

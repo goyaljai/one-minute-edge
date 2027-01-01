@@ -2,6 +2,7 @@ import React,{createContext,useContext} from 'react';
 import {objectLens,stageBounds,comparisonShot,comparisonTile,quotedPair} from './moves.mjs';
 import {Img} from 'remotion';
 import {poseAt,panelAt} from './outcomes.mjs';
+import {rotationAt,rotationGeometry,entranceFrames} from './rotation.mjs';
 import {layerOpacity} from './kinetics.mjs';
 import {appliedForces,vectorPose,vectors} from './vectors.mjs';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
@@ -42,10 +43,10 @@ export function EventSymbol({row,phase,target=false}){
 }
 
 // The asset registry chooses the object. Only the timing functions live here.
-export function StageProp({subject=false,slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false,row,target=false,flat=false}){
+export function StageProp({subject=false,slot,x,y,width,frame,phase,hero=false,heroDuration=0,angle=0,shadow=true,label,muted=false,row,target=false,flat=false}){
   const asset=useContext(StudioAssets)[slot];
   const h=width*336/410;
-  const first=ease((frame+1)/16);
+  const first=ease((frame+1)/entranceFrames(asset?.parts,heroDuration));
   const p=phase??smooth(frame/42);
   const scale=width/410;
   const scaleIn=hero?.9+.1*first:1;
@@ -55,8 +56,12 @@ export function StageProp({subject=false,slot,x,y,width,frame,phase,hero=false,a
   return <div data-observation={subject?'subject':undefined} data-box={hero?'hero-art':undefined} style={{...box(x,y,width,h),transform,opacity:muted?.55:1,overflow:hero?'hidden':'visible'}}>
     {shadow&&<GroundShadow x={width*.08} y={h*.84} width={width*.84} phase={p}/>}
     <div style={{...box(0,0,width,h),overflow:'hidden',filter:material.filter}}>
-      {asset?.parts?.map(part=><Img key={part.name} src={part.image}
-        style={{...box(part.dx*p*scale,part.dy*p*scale,width,h),opacity:layerOpacity(part,p)}}/>)}
+      {asset?.parts?.map(part=>{
+        // A reusable hinged layer stays attached even in a shot without a turn.
+        const mount=part.anchor?asset.parts.find(base=>base.name===part.anchor.parent):part;
+        return <Img key={part.name} src={part.image}
+          style={{...box(mount.dx*p*scale,mount.dy*p*scale,width,h),opacity:layerOpacity(part,p)}}/>;
+      })}
       {!asset?.parts&&<EventSymbol row={row} phase={p} target={target}/>}
     </div>
     {label&&<div data-check="prop-label" style={{...box(0,h+8,width,62),...text(Math.min(46,1.55*width/label.length),c.ivory),
@@ -106,6 +111,33 @@ function Vector({x=0,y=0,dx=0,dy=0,ink,opacity=1}){
     <path d="M-24 -14L3 0L-24 14Z" transform={'translate('+length+' 0)'}
       stroke={c.ink} strokeWidth="3" fill={ink} strokeLinejoin="round"/>
   </g>;
+}
+
+// All transforms use the original SVG plane. Children share the parent transform
+// and rotate independently around their own artwork coordinates.
+function RotatingSubject({scene,frame,row,height,observation}){
+  const {parts}=useContext(StudioAssets)[observation.slot];
+  const {cy,scale}=rotationGeometry(height,observation.tilt);
+  const {body,x,y,angles}=rotationAt(scene,observation,frame,parts[0]);
+  const transform='scale('+scale+') translate('+x+'px,'+y+'px) rotate('+body+'deg)';
+  const width=410*scale;
+  return <>
+    <GroundShadow x={470-width*.5} y={cy+scale*142} width={width}/>
+    <div data-turn-body="" style={{...box(470-205,cy-168,410,336),transform,overflow:'hidden',
+      filter:propMaterial(410,'prop').filter}}>
+      {parts.map(part=>{
+        const anchor=part.anchor;
+        const turn=anchor?{transformOrigin:anchor.x+'px '+anchor.y+'px',
+          transform:'rotate('+(angles.get(part.name)??0)+'deg)'}:{};
+        return <Img key={part.name} src={part.image} data-layer={part.name}
+          data-pivot={anchor?JSON.stringify(anchor):undefined}
+          style={{...box(0,0,410,336),...turn}}/>;
+      })}
+    </div>
+    {[row.sourceLabel,row.targetLabel].map((label,i)=><div key={i} data-check="prop-label" style={{
+      ...box(40+i*455,height-103,405,56),textAlign:'center',whiteSpace:'nowrap',
+      ...text(Math.min(42,625/label.length),i?c.mint:c.amber)}}>{label}</div>)}
+  </>;
 }
 
 // Several forces or states can belong to the same object. Keep its center fixed.
@@ -240,7 +272,8 @@ export function Story({scene,frame,stepIndex,schematic,observation,view="auto"})
     <div data-box="stage" style={{...box(70,440,940,h)}}>
       <DepthSurface height={h}/>
       {/* The action verb is a private direction. Only public labels are typeset. */}
-      {queue?<WaitingLine {...{scene,row,frame,assets}}/>:
+      {observation?.kind==='rotation'?<RotatingSubject {...{scene,frame,row,height:h,observation}}/>:
+        queue?<WaitingLine {...{scene,row,frame,assets}}/>:
         paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result,observation}}/>:
         schematic?.parts&&!(vectors.has(view)&&row.source===row.target)?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
         row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view} observation={observation}/>:<>
