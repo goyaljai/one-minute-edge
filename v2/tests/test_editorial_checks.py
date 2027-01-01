@@ -2,6 +2,7 @@ from copy import deepcopy
 from unittest import TestCase
 from unittest.mock import patch
 
+from agent import AgentRejected
 from config import ROOT
 from citations import verify_sources
 from editor import submit
@@ -122,8 +123,7 @@ class FinalCopy(Workspace,TestCase):
         original=self.before["beats"][2]
         def fix(config,role,prompt,schema,check):
             self.assertEqual(role,"source wording editor")
-            return dict(edits=[dict(id=original["id"],
-                                    line="Examine the measured result.",stress="measured")])
+            return dict(line="Examine the measured result.",stress="measured")
         path,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
         self.assertEqual(corrected["beats"][2]["line"],"Examine the measured result.")
         self.assertEqual(corrected["beats"][:2],self.before["beats"][:2])
@@ -132,6 +132,10 @@ class FinalCopy(Workspace,TestCase):
         self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,self.fail)[1],corrected)
         self.assertIsNone(repair_source_wording(self.job,self.settings,self.before,0,
             dict(verdict,issues=["An unrelated topic problem"]),self.fail))
+        path.unlink()
+        def reject(*args,**kwargs):
+            raise AgentRejected("source wording editor",2,"Invalid response")
+        self.assertIsNone(repair_source_wording(self.job,self.settings,self.before,0,verdict,reject))
 
     def test_first_rejected_edit_can_use_remaining_copy_pass(self):
         calls=[]
