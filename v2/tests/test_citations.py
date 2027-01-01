@@ -55,6 +55,29 @@ class SourceChecks(unittest.TestCase):
         self.assertEqual(private["lines"][0]["line"],self.script["hooks"][1])
         self.assertNotIn(self.script["hooks"][0],self.calls[1][1])
 
+    def test_locator_is_navigation_only_and_still_invalidates_both_checks(self):
+        claim=self.script["claims"][0]
+        claim.update(location="Appendix or unverified editorial gloss",url=self.url+"#local-hint")
+        before=self.review()
+        public=json.loads(self.calls[0][1].splitlines()[-1])
+        self.assertEqual(public[self.url][0]["location"],claim["location"])
+        self.assertEqual(public[self.url][0]["anchor"],"local-hint")
+        private=json.loads(self.calls[1][1].splitlines()[-1])
+        self.assertNotIn("editorial gloss",json.dumps(private))
+        self.assertNotIn("local-hint",json.dumps(private))
+        self.assertEqual(private["claims"][0],dict(id=claim["id"],claim=claim["claim"]))
+        self.assertEqual(private["sources"]["pages"],self.pages["pages"])
+        claim["url"]=self.url+"#another-hint"
+        self.assertNotEqual(self.review()["digest"],before["digest"])
+        self.assertEqual([role for role,_ in self.calls],["source verifier","source reader"]*2)
+
+    def test_existing_objection_is_never_waived_or_retried_for_paraphrasing(self):
+        self.reading["claims"][0].update(supports=False,reason="Condition missing")
+        self.reading["wordingIssues"]=["body: Overstates certainty"]
+        for _ in range(2):
+            self.assertEqual(self.review()["issues"],["body: Overstates certainty","first: Condition missing"])
+        self.assertEqual(len(self.calls),2)
+
     def test_edited_words_hook_claim_and_locator_get_new_checks(self):
         base=self.review()
         path=self.job/base["file"]
