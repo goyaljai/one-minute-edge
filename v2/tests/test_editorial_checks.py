@@ -170,6 +170,23 @@ class FinalCopy(Workspace,TestCase):
             with self.assertRaisesRegex(ValueError,"eligible indices"):
                 review_script(self.job,self.settings,self.invoke)
 
+    def test_final_edit_can_select_an_existing_clear_on_topic_opening(self):
+        write(self.job/"editorial-before-polish.json",self.before)
+        self.data["script reviewer"].update(decision="copy",hook=1,changes=["Clarify the result"])
+        beat=self.before["beats"][-2]
+        self.data["final editor"]=dict(decision="approve",reason="Clear",direction="Compare",
+            edits=[dict(id=beat["id"],line="Compare the measured results.",stress="measured")])
+        def impressions(job,config,request,script,invoke):
+            after=script["beats"][-2]["line"]=="Compare the measured results."
+            return [dict(clear=True,curiosity=2,subject="Example",question="What?",reason="",unfamiliar=[]),
+                    dict(clear=not after,curiosity=5,subject="Example",question="How?",
+                         reason="Needs context" if after else "",unfamiliar=[]),
+                    dict(clear=True,curiosity=4,subject="Example",question="Why?",reason="",unfamiliar=[])]
+        with patch("script_check.read_openings",side_effect=impressions):
+            review_script(self.job,self.settings,self.invoke)
+        self.assertEqual(check_approval(self.job,self.settings),2)
+        self.assertEqual(read(self.job/"writing.json")["beats"][-2]["line"],"Compare the measured results.")
+
     def test_interrupted_copy_is_committed_before_further_review(self):
         self.data["script reviewer"].update(decision="copy",changes=["Finish the thought."])
         lines=[b["line"] for b in self.before["beats"][1:-1]]

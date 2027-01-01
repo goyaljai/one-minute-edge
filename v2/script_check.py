@@ -446,6 +446,19 @@ def review_script(job,config,invoke=ask):
                 status(job,"script_check","Verifying the final corrections against the source material")
                 path,checked=finalize(job,config,script,review,invoke)
             verdict=verify_final(job,config,checked,review["hook"],invoke)
+            if (attempt==2 and len(verdict["issues"])==1 and
+                    verdict["issues"][0].startswith("Opening needs context.")):
+                # A final sentence edit can make the earlier opening choice unclear.
+                # Reuse an already written, independently clear and on-topic hook.
+                openings=read_openings(job,config,request,checked,invoke)
+                for alternative in eligible(openings,verdict["scope"]):
+                    if alternative==review["hook"]:
+                        continue
+                    candidate=verify_final(job,config,checked,alternative,invoke)
+                    if candidate["passed"]:
+                        review=dict(review,hook=alternative)
+                        verdict=candidate
+                        break
             if attempt==2 and not verdict["passed"]:
                 repaired=repair_source_wording(job,config,checked,review["hook"],verdict,invoke)
                 if repaired:
