@@ -27,6 +27,7 @@ from timeline import NeedsRewrite, compile_movie
 from production import prepare_script
 from appearance import ensure_palette
 from script_check import review_script,check_resume,EditorialHold
+from source_retry import recover_unreadable_source
 from scene_edit import adjust
 from verify import check_previews, check_mp4
 from queue_view import ACTIVE,order,test_ids
@@ -389,6 +390,10 @@ def resume_layout(job,config,*,recall=False):
 def process(job, config):
     # Outside the error handler, which can itself recover or change a job's state.
     require_writable(job)
+    source_retry=job/"source-retry.json"
+    if source_retry.exists() and not read(source_retry).get("completed"):
+        if recover_unreadable_source(job,"Interrupted source refresh"):
+            return
     try:
         if job.parent!=config.data/"jobs":
             verify_source(config,job)
@@ -447,7 +452,8 @@ def process(job, config):
         if initial_preflight(job,config):
             finish(job,config,selection,"render_queued")
     except EditorialHold as error:
-        status(job,"rewrite",str(error)[:400])
+        if not recover_unreadable_source(job,error):
+            status(job,"rewrite",str(error)[:400])
     except RepairDeferred as error:
         write(job/"state.json",dict(id=job.name,stage="visual_review",message=str(error),
                                     retryAfter=error.until,updated=time.time()))

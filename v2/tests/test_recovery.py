@@ -166,6 +166,41 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(len(archives),1)
         self.assertEqual(read(archives[0])['message'],'Earlier source objection')
 
+    def test_unreadable_source_gets_one_fresh_research_pass_with_history(self):
+        from source_retry import recover_unreadable_source
+        from production import research_check
+        job=self.automatic()
+        blocked='https://docs.example.org/unreadable'
+        available='https://docs.example.org/working'
+        evidence=dict(focus='Example',gap='Gap',mustShow=[dict(concept='Example',claimIds=['S1']),
+                     dict(concept='Result',claimIds=['S1'])],avoid='No guess',
+                     claims=[dict(id='S1',claim='An example fact.',url=blocked,location='Body')])
+        write(job/'research.json',evidence)
+        write(job/'editorial-hold.json',dict(message='Source inaccessible'))
+        write(job/'source-pages-example.json',dict(review=dict(pages=[
+            dict(url=blocked,status='inaccessible'),dict(url=available,status='available')])))
+        self.assertTrue(recover_unreadable_source(job,'Source inaccessible'))
+        self.assertEqual(read(job/'state.json')['stage'],'researching')
+        self.assertFalse((job/'research.json').exists())
+        self.assertEqual(read(job/'source-retry-history/research.json'),evidence)
+        self.assertEqual(read(job/'source-retry.json')['blocked'],[blocked])
+        self.assertFalse(recover_unreadable_source(job,'Again'))
+        with self.assertRaisesRegex(ValueError,'different public reference'):
+            research_check(evidence,[blocked])
+        evidence['claims'][0]['url']=available
+        self.assertEqual(research_check(evidence,[blocked]),evidence)
+
+    def test_interrupted_source_archive_replays_before_any_agent_call(self):
+        job=self.automatic()
+        write(job/'research.json',dict(saved='old draft'))
+        write(job/'source-retry.json',dict(blocked=['https://docs.example.org/old'],
+                                          available=[],reason='Unreadable',completed=False))
+        status(job,'script_check','Interrupted source archive')
+        process(job,self.settings)
+        self.assertEqual(read(job/'state.json')['stage'],'researching')
+        self.assertEqual(read(job/'source-retry-history/research.json'),dict(saved='old draft'))
+        self.assertTrue(read(job/'source-retry.json')['completed'])
+
     def test_live_agent_validation_routes_overlong_line_to_editor_once(self):
         from agent import ask, AgentRejected, rejected_by
         from pathlib import Path

@@ -15,11 +15,13 @@ PLAN=obj(format=FORMAT,rationale=text(),middle=array(text(240),4,9),
          diagram={"anyOf":[STORY,TRACE,CLASSIFIER,CLASSIFIER_SINGLE,DECODER]})
 
 
-def research_check(evidence):
+def research_check(evidence,blocked=()):
     validate(RESEARCH,evidence)
     ids=set()
     for claim in evidence["claims"]:
         url=urlsplit(claim["url"])
+        if claim["url"].partition("#")[0] in blocked:
+            raise ValueError("This source page could not be read. Find a different public reference.")
         if (not url.hostname or "." not in url.hostname or url.username or url.password or
                 claim["id"] in ids or not claim["claim"].strip() or not claim["location"].strip()):
             raise ValueError("Give distinct claim IDs, a supporting page and an exact locator")
@@ -58,8 +60,15 @@ def reframe_script(job,config,reading,review,invoke=ask):
                   "The early beats must connect the technical incident to that question. The final teaching "
                   "beat must answer the owner's question with a usable judgment, not only repeat the test "
                   "procedure. Preserve verifiable facts, but replace an unsuitable example or research focus.\n")
+    source_retry=read(job/"source-retry.json") if (job/"source-retry.json").exists() else {}
+    if source_retry:
+        feedback["sourceRetry"]={k:source_retry[k] for k in ("blocked","available")}
+        reminder+=("This job already rejected unreadable source URLs in sourceRetry.blocked. "
+                   "Do not cite them again. Use sourceRetry.available only where its passage directly supports "
+                   "the claim, or find another public page.\n")
     evidence=invoke(config,"researcher",(ROOT/"research.txt").read_text()+"\n"+reminder+
-                    json.dumps(feedback,ensure_ascii=False),RESEARCH,check=research_check)
+                    json.dumps(feedback,ensure_ascii=False),RESEARCH,
+                    check=lambda value:research_check(value,source_retry.get("blocked",())))
     plan=invoke(config,"story editor",(ROOT/"writing-stage.txt").read_text()+"\n"+reminder+
                 json.dumps(dict(request=info,evidence=evidence,feedback=feedback),ensure_ascii=False),
                 PLAN,check=lambda value:plan_check(request,value))
@@ -78,14 +87,21 @@ def reframe_script(job,config,reading,review,invoke=ask):
 def prepare_script(job,config,invoke=ask):
     request=read(job/"request.json")
     info={k:request[k] for k in ("title","brief","prompt","format","language")}
+    source_retry=read(job/"source-retry.json") if (job/"source-retry.json").exists() else {}
+    if source_retry:
+        info["sourceRetry"]={k:source_retry[k] for k in ("blocked","available")}
     def call(role,path,params,contract,check):
-        return invoke(config,role,(ROOT/path).read_text()+"\n"+json.dumps(params,ensure_ascii=False),
+        instruction=("Previously cited pages in sourceRetry.blocked were unreadable. Do not cite them again. "
+                     "Use a sourceRetry.available page only if it directly supports this claim, or find a new "
+                     "public page.\n" if role=="researcher" and source_retry else "")
+        return invoke(config,role,(ROOT/path).read_text()+"\n"+instruction+json.dumps(params,ensure_ascii=False),
                       contract,check=check)
     if not (job/"research.json").exists():
         status(job,"researching","Checking claims against sources")
-        evidence=call("researcher","research.txt",info,RESEARCH,research_check)
+        evidence=call("researcher","research.txt",info,RESEARCH,
+                      lambda value:research_check(value,source_retry.get("blocked",())))
         write(job/"research.json",evidence)
-    evidence=research_check(read(job/"research.json"))
+    evidence=research_check(read(job/"research.json"),source_retry.get("blocked",()))
     status(job,"writing","Preparing three hooks and a timed script")
     def check(plan):
         return plan_check(request,plan)
