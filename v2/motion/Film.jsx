@@ -147,7 +147,8 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
   const rig=placements.instruments?.[scene.id];
   const handoff=handoffEnd(scene,rig);
   const oldRig=placements.instruments?.[previous?.id];
-  const family=rig?.kind||Object.values(placements.instruments??{})[0]?.kind;
+  // Older films shared the first instrument wall across the entire movie.
+  const family=rig?.kind??(placements.observations?undefined:Object.values(placements.instruments??{})[0]?.kind);
   validatePlan(scene,rig);
   if(rig)scene={...scene,language};
   const Visual=rig?instruments[rig.kind]:code?CodeResult:instrument?FoldingScope:components[scene.layout]??(scene.diagram.kind==='story'?Story:Lesson);
@@ -172,9 +173,9 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
       <Direction scene={scene} frame={frame} handoff={handoff}
         previous={Prior&&<Prior scene={{...previous,language}} rig={oldRig} requirement={placements.requirements?.[previous?.id]} frame={previous.duration-1} name={appName} logo={logo}
-          stepIndex={index-2} cover={cover} view={placements.views?.[previous.id]} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
+          observation={placements.observations?.[previous.id]} stepIndex={index-2} cover={cover} view={placements.views?.[previous.id]} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
       <Visual scene={scene} frame={frame} name={appName} logo={logo} rig={rig} requirement={placements.requirements?.[scene.id]}
-        stepIndex={index-1} cover={cover} view={placements.views?.[scene.id]} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
+        observation={placements.observations?.[scene.id]} stepIndex={index-1} cover={cover} view={placements.views?.[scene.id]} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
       </Direction>
       {!rig&&!code&&!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>

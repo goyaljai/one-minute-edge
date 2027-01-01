@@ -69,7 +69,15 @@ def mocked_chain(topic):
     def fake(config,role,prompt,schema,check):
         if role=="writer":
             assert schema["properties"]["beats"]["items"]["properties"]["claimIds"]["items"]["enum"]==["example"]
-        return check(validate(schema,copy.deepcopy(results[role])))
+        response=copy.deepcopy(results[role])
+        if role=="director" and "observations" in schema["properties"]:
+            cells=response.setdefault("observations",{})
+            for sid,step in zip(schema["properties"]["observations"]["properties"],response["demonstrations"]):
+                note=next(n for n in response["instructions"] if n["id"]==sid)
+                ordinary=(step["view"] in ("auto","detail") and not note["code"] and
+                          (response.get("diagram") or {}).get("scene")!=sid and response["intent"][sid]["view"]=="native")
+                cells.setdefault(sid,dict(kind="static") if ordinary else None)
+        return check(validate(schema,response))
     return results,fake
 
 

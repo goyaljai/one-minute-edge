@@ -58,6 +58,9 @@ Keep labels short. Leave a subject still when no extra emphasis is needed.\n"""
         proposed=compile_movie(brief,directed_script(script,proposal),selection,config.wps,config.app["name"])
         if any(new!=prior for i,(new,prior) in enumerate(zip(proposed["scenes"],plan["scenes"],strict=True)) if i!=index):
             raise ValueError("A different shot changed. Revert the scene revision.")
+        from outcomes import check as check_outcome
+        check_outcome(proposed["scenes"][index],index,direction.get("placements",{}),
+                      " ".join(s["line"] for s in proposed["scenes"][:index+1]))
         validate_edits(plan,proposed,direction.get("placements",{}))
         return proposal,proposed
     revised,movie=invoke(config,"scene director",prompt+json.dumps(data,ensure_ascii=False),

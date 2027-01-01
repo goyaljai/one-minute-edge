@@ -1,6 +1,7 @@
 import React,{createContext,useContext} from 'react';
 import {objectLens,stageBounds,comparisonShot,comparisonTile,quotedPair} from './moves.mjs';
 import {Img} from 'remotion';
+import {poseAt,panelAt} from './outcomes.mjs';
 import {layerOpacity} from './kinetics.mjs';
 import {appliedForces,vectorPose,vectors} from './vectors.mjs';
 import {at,box,c,cap,clamp,ease,smooth,step,text} from './design.mjs';
@@ -41,7 +42,7 @@ export function EventSymbol({row,phase,target=false}){
 }
 
 // The asset registry chooses the object. Only the timing functions live here.
-export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false,row,target=false,flat=false}){
+export function StageProp({subject=false,slot,x,y,width,frame,phase,hero=false,angle=0,shadow=true,label,muted=false,row,target=false,flat=false}){
   const asset=useContext(StudioAssets)[slot];
   const h=width*336/410;
   const first=ease((frame+1)/16);
@@ -51,7 +52,7 @@ export function StageProp({slot,x,y,width,frame,phase,hero=false,angle=0,shadow=
   const material=propMaterial(width,asset?.kind,{hero,shadow});
   const plane=objectPlane(asset?.kind,hero,flat);
   const transform='perspective(1600px) rotateX('+plane.x+'deg) rotateY('+(plane.y+angle+(1-first)*9)+'deg) scale('+scaleIn+')';
-  return <div data-box={hero?'hero-art':undefined} style={{...box(x,y,width,h),transform,opacity:muted?.55:1,overflow:hero?'hidden':'visible'}}>
+  return <div data-observation={subject?'subject':undefined} data-box={hero?'hero-art':undefined} style={{...box(x,y,width,h),transform,opacity:muted?.55:1,overflow:hero?'hidden':'visible'}}>
     {shadow&&<GroundShadow x={width*.08} y={h*.84} width={width*.84} phase={p}/>}
     <div style={{...box(0,0,width,h),overflow:'hidden',filter:material.filter}}>
       {asset?.parts?.map(part=><Img key={part.name} src={part.image}
@@ -108,7 +109,7 @@ function Vector({x=0,y=0,dx=0,dy=0,ink,opacity=1}){
 }
 
 // Several forces or states can belong to the same object. Keep its center fixed.
-function SingleSubject({scene,frame,row,height,view}){
+function SingleSubject({scene,frame,row,height,view,observation}){
   const t=smooth((frame-at(scene,'act'))/Math.max(12,at(scene,'result')-at(scene,'act')));
   const result=step(scene,'result',frame,12);
   const physical=vectors.has(view);
@@ -124,7 +125,7 @@ function SingleSubject({scene,frame,row,height,view}){
     <GroundShadow x={470-size*.53} y={cy+size*.4} width={size*1.06} phase={result}/>
     <div style={{...box(470-size/2,cy-size*.41,size,size*.82),
         transform:'rotate('+(pose?.degrees??0)+'deg) scale('+(1+.06*(lens?.phase??0))+')'}}>
-      <StageProp slot={row.source} row={row} x={0} y={0} width={size} frame={frame} phase={physical?0:t} shadow={false} flat={physical}/>
+      <StageProp subject={!!observation} slot={row.source} row={row} x={0} y={0} width={size} frame={frame} phase={physical||observation?.kind==='static'?0:observation?.kind==='subject'?poseAt(observation.state,t):t} shadow={false} flat={physical}/>
     </div>
     {physical?<svg viewBox={'0 0 940 '+height} style={box(0,0,940,height)}>
       <g transform={'translate(470 '+cy+')'}>
@@ -147,17 +148,22 @@ function SingleSubject({scene,frame,row,height,view}){
   </>;
 }
 
-function Comparison({row,scene,frame,view,lens,action,result}){
+function Comparison({row,scene,frame,view,lens,action,result,observation}){
+  const progress=smooth((frame-at(scene,'act'))/Math.max(1,at(scene,'result')-at(scene,'act')));
   const assets=useContext(StudioAssets);
   const actor=!!scene.characters.length;
   const objects=[row.source,row.target].every(slot=>assets[slot]?.kind==='prop');
   const paired=view==='compare';
-  const quotes=!paired&&(!assets[row.source]?.parts||!assets[row.target]?.parts)&&quotedPair(scene.line);
+  const quotes=!observation&&!paired&&(!assets[row.source]?.parts||!assets[row.target]?.parts)&&quotedPair(scene.line);
   return [row.source,row.target].map((slot,i)=>{
     const p=comparisonTile(actor,i,lens);
     const label=i?row.targetLabel:row.sourceLabel;
     const reading=i?scene.copy.result:scene.copy.detail;
-    const arrive=i?action:ease((frame+1)/13);
+    const arrive=i&&!observation?action:ease((frame+1)/13);
+    const panel=observation?panelAt(observation,i,progress,p):{...p,phase:i?result:0};
+    const binding=observation?.[i?'right':'left'];
+    if(binding&&(binding.slot!==slot||binding.condition!==label||(paired&&binding.reading!==reading)))
+      throw Error('Observation detached from condition or result');
     const tone=i?c.amber:c.ivory;
     const top=91,base=actor?522:paired?704:600;
     if(quotes){
@@ -179,19 +185,33 @@ function Comparison({row,scene,frame,view,lens,action,result}){
         background:i?'linear-gradient(135deg,#604e3b,#392e27)':'linear-gradient(135deg,#414b52,#27333b)',
         boxShadow:'inset 0 2px #ffefce32,0 9px #101b21,0 14px 18px #1012185e'}}/>}
       <div style={{opacity:arrive}}>
-        <StageProp slot={slot} row={row} target={!!i} x={p.x} y={p.y} width={p.width} frame={frame}
-          phase={i?result:0} angle={(i?-5:5)*(1-arrive)}/>
+        {panel.origin!==undefined&&<svg style={box(p.mid-210,0,420,p.label)} viewBox={'0 0 420 '+p.label}>
+          <g data-marker={i?'right':'left'} transform={'translate(29 '+panel.cy+')'}>
+            <path data-post="" d="M0 -83V87 M-16 87H16" stroke={c.ivory} strokeWidth="9" strokeLinecap="round"/>
+            <circle cy="-85" r="12" fill={c.amber}/>
+            <path d={'M0 87H'+(9+panel.gap+panel.width/2)} stroke={tone} strokeWidth="6" strokeDasharray="9 5"/>
+            <path data-cap="" d={'M'+(9+panel.gap+panel.width/2)+' 73v28'} stroke={tone} strokeWidth="6"/>
+          </g>
+        </svg>}
+        <div data-observation={binding?(i?'right':'left'):undefined}
+             style={box(panel.x,panel.y,panel.width,panel.width*336/410)}>
+          <StageProp slot={slot} row={row} target={!!i} x={0} y={0} width={panel.width} frame={frame}
+            phase={panel.phase} angle={(i?-5:5)*(1-arrive)}/>
+        </div>
+        {panel.fraction!==undefined&&<div style={{...box(p.mid-155,p.label-33,310,15),background:'#ffffff30',borderRadius:8}}>
+          <div style={{width:(panel.fraction*100)+'%',height:'100%',background:tone,borderRadius:8}}/>
+        </div>}
         <div data-check="prop-label" style={{...box(p.mid-196,p.label,392,58),
           ...text(Math.min(43,580/label.length),tone),whiteSpace:'nowrap',textAlign:'center'}}>{label}</div>
       </div>
       {paired&&<div data-check="prop-label" style={{...box(p.mid-193,p.reading,386,65),
-        opacity:i?result:action,borderRadius:17,background:tone,color:c.ink,display:'grid',placeItems:'center',
+        opacity:observation?progress:i?result:action,borderRadius:17,background:tone,color:c.ink,display:'grid',placeItems:'center',
         textAlign:'center',...text(Math.min(39,530/reading.length),c.ink,1000),whiteSpace:'nowrap'}}>{reading}</div>}
     </React.Fragment>;
   });
 }
 
-export function Story({scene,frame,stepIndex,schematic,view="auto"}){
+export function Story({scene,frame,stepIndex,schematic,observation,view="auto"}){
   const row=scene.diagram.steps[stepIndex];
   const assets=useContext(StudioAssets);
   const queue=view==='queue';
@@ -205,6 +225,12 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
   const result=step(scene,'result',frame,14),hold=step(scene,'hold',frame,14),action=step(scene,'act',frame,19);
   const left=scene.characters[0]?.position==='left'?421:74;
   const paired=comparisonShot(row,view);
+  const phaseFor=(id,i)=>{
+    if(!observation)return i?result:action;
+    if(observation.kind!=='subject'||observation.slot!==id)return 0;
+    const a=at(scene,'act'),b=at(scene,'result');
+    return poseAt(observation.state,smooth((frame-a)/Math.max(1,b-a)));
+  };
   const color=paired?c.ivory:['overload','reject'].includes(row.change)?c.coral:
     row.change==='recover'?c.mint:c.amber;
   const width=lonely?900:579;
@@ -215,15 +241,15 @@ export function Story({scene,frame,stepIndex,schematic,view="auto"}){
       <DepthSurface height={h}/>
       {/* The action verb is a private direction. Only public labels are typeset. */}
       {queue?<WaitingLine {...{scene,row,frame,assets}}/>:
-        paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result}}/>:
+        paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result,observation}}/>:
         schematic?.parts&&!(vectors.has(view)&&row.source===row.target)?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
-        row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view}/>:<>
+        row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view} observation={observation}/>:<>
       {[[row.source,row.sourceLabel],[row.target,row.targetLabel]].map(([id,label],i)=>{
         const pos=stageBounds(layout,!lonely,i,lens);
         const fixed=stageBounds(layout,!lonely,i,null);
         const caption=lens?.target===i&&lens.landed&&scene.move.preset==='map_dive'&&scene.move.label||label;
         return <div key={i} style={{...box(0,0,940,h),opacity:pos.opacity*(i?(.26+.74*action):1)}}>
-          <StageProp slot={id} row={row} target={i===1} x={pos.x} y={pos.y} width={pos.width} frame={frame} phase={i?result:action}
+          <StageProp subject={observation?.slot===id} slot={id} row={row} target={i===1} x={pos.x} y={pos.y} width={pos.width} frame={frame} phase={phaseFor(id,i)}
             angle={pos.angle} muted={i===0&&layout==='solve'&&result>.9&&fade===1}/>
           <div data-check="prop-label" style={{...box(pos.x,pos.y+pos.width*336/410+8,pos.width,62),
             ...text(Math.min(46,1.52*fixed.width/Math.max(1,caption.length)),c.ivory),textAlign:'center',

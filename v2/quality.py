@@ -2,6 +2,7 @@
 from calculations import check_numeric
 from display import copy_safety, exposed, check_edit, value
 from contracts import CTA_FRAMES
+import outcomes
 
 
 def check_queue(scene,position,placements):
@@ -34,6 +35,7 @@ def inspect_plan(movie, placements):
     last=None
     for i,s in enumerate(movie["scenes"]):
         try:
+            outcomes.check(s,i,placements," ".join(r["line"] for r in movie["scenes"][:i+1]))
             check_queue(s,i,placements)
             copy_safety(s,i,placements)
             if s.get("code"):

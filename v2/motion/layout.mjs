@@ -134,6 +134,29 @@ export function measureActions(root,rect,presenters,issues,actorIssues=issues){
     }
     result.presenter=presenters.map(b=>[b.left,b.top,b.right,b.bottom].map(rounded));
   }
+  for(const node of root.querySelectorAll('[data-observation]')){
+    if(node.closest('[data-outgoing]')||!painted(node,root))continue;
+    const id=node.dataset.observation;
+    const surface=node.closest('[data-box="stage"]');
+    const marker=surface?.querySelector('[data-marker="'+id+'"] [data-post]');
+    const b=rect(node.getBoundingClientRect(),id);
+    const layers=[...node.querySelectorAll('img')].map(img=>{
+      const style=getComputedStyle(img);
+      return [style.left,style.top,style.opacity,style.width];
+    });
+    const state={layers};
+    if(marker&&painted(marker,root)){
+      const m=rect(marker.getBoundingClientRect(),'marker');
+      state.mark=rounded((m.left+m.right)/2);
+      state.gap=rounded((b.left+b.right)/2-state.mark);
+      const cap=marker.parentElement.querySelector('[data-cap]');
+      if(cap&&painted(cap,root)){
+        const point=rect(cap.getBoundingClientRect(),'endpoint');
+        state.line=rounded((point.left+point.right)/2-state.mark);
+      }
+    }
+    (result.observations??={})[id]=state;
+  }
   const active=[...root.querySelectorAll('[data-subject]')].find(g=>!g.closest('[data-outgoing]'));
   if(!active)return result;
   result.subject={action:active.dataset.subject,states:JSON.parse(active.dataset.states)};

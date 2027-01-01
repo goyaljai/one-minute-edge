@@ -47,6 +47,8 @@ def readings(job,rows):
                 note["relationship"]=("Illustrative arrivals join one growing line and stay visible through the hold. "
                     "The source and destination are fixed references. No exact count, rejection or completion is implied. "
                     "Check that the approved line supports accumulation, beyond a busy resource or a single delay.")
+        if binding:=placements.get("observations",{}).get(s["id"]):
+            note["observation"]=binding
         notes.append(note)
     return dict(fps=movie["fps"],rows=notes,claims=read(job/"writing.json")["claims"],
                 appName=movie["appName"],tracks=props,

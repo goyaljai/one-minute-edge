@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from PIL import Image
 from agent import ask
+import outcomes
 from config import ROOT
 from contracts import obj,array,text,validate,one
 from critic import REVIEW,assess,needs_attention,display_bindings
@@ -102,6 +103,9 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
     if existing_intent:
         from action_plan import INTENT
         fields["intent"]=obj(**{k:{"anyOf":[INTENT,{"type":"null"}]} for k in existing_intent})
+    prior_observations=old.get("placements",{}).get("observations")
+    if prior_observations is not None:
+        fields["observations"]=outcomes.schema(writing["beats"])
     contract=obj(**fields)
     payload=dict(script=writing,scenePlan=read(job/"scenes.json"),findings=review["findings"],
                  layouts=eligible(family),moves=PRESETS,placements=old.get("placements",{}))
@@ -117,6 +121,8 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
     if existing_intent:
         from action_plan import GUIDANCE,LIBRARY
         prompt+="\n"+GUIDANCE+"\nRepair only the flagged actions. Send null for other intents. Replacing a hidden prop cannot repair an active instrument.\n"+json.dumps(LIBRARY)
+    if prior_observations is not None:
+        prompt+="\n"+outcomes.GUIDANCE+" Return the full set of observations. Keep unflagged bindings unchanged."
     def check(response):
         validate(contract,response)
         for key in payload["displayBindings"]:
@@ -170,6 +176,11 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
             if lead and lead!=placements.get("cover") and not may_replace_lead:
                 raise ValueError("Change the opening artwork only when the opening was flagged with a major or critical finding")
             result["lead"]=lead or placements.get("cover")
+        if prior_observations is not None:
+            for sid,value in response["observations"].items():
+                if sid not in flagged and value!=prior_observations.get(sid):
+                    raise ValueError("Preserve observations in unflagged scenes")
+            result["observations"]=response["observations"]
         if existing_intent:
             edits=response["intent"]
             if any(k not in flagged and v is not None for k,v in edits.items()):

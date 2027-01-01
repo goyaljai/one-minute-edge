@@ -4,6 +4,7 @@ from timeline import schedule, caption_groups, compile_movie
 from config import ROOT
 from display import LIMITS,copy_safety,check_visible
 from quality import check_queue
+import outcomes
 import json
 import re
 
@@ -37,7 +38,7 @@ def note_schema(family, commissions=False, chart=None):
         request=obj(scene=text(32),art=ILLUSTRATION)
         props["performance"]=request
         if family=="story":
-            props["diagram"]=request
+            props["diagram"]={"anyOf":[request,{"type":"null"}]}
             if chart is not None:
                 slot=one(*(p["slot"] for p in chart["props"]))
                 step=obj(**{**TABLEAU["properties"],"source":slot,"target":slot},view=VIEW)
@@ -193,7 +194,7 @@ def compile_notes(brief,writing,selection,config,result):
         if beat["id"] in queues:
             intent=result.get("intent",{}).get(beat["id"],{})
             if (item["family"]!="story" or note.get("code") is not None
-                    or intent.get("view","native")!="native" or result.get("diagram",{}).get("scene")==beat["id"]):
+                    or intent.get("view","native")!="native" or (result.get("diagram") or {}).get("scene")==beat["id"]):
                 raise ValueError(f"{beat['id']}: queue needs a native story shot without code, instrument or schematic")
             note={**note,"move":dict(preset="build",target="subject",cue=beat["line"].split()[0],
                                        reason="Keep every arrival and the waiting line visible",label="")}
@@ -204,7 +205,9 @@ def compile_notes(brief,writing,selection,config,result):
                 shots[-1]["code"]=panel
                 # A code panel has fixed readable framing; never zoom or stamp it.
                 note={**note,"move":dict(preset="build",target="subject",reason="Read code then inspect its illustrative result",cue=beat["line"].split()[0],label="")}
-        if result.get("intent",{}).get(beat["id"],{}).get("view","native")!="native":
+        if (result.get("intent",{}).get(beat["id"],{}).get("view","native")!="native"
+                or (result.get("observations",{}).get(beat["id"]) or {}).get("kind")
+                   in {"state","equal","distance","displacement","measured","procedure","subject"}):
             # The component owns its camera, cues and result hold. A second
             # diagram camera would crop or stamp over the demonstration.
             note={**note,"move":dict(preset="build",target="subject",
@@ -235,7 +238,8 @@ def compile_notes(brief,writing,selection,config,result):
                 step=dict(step,source=body,target=body)
             if view=="compare":
                 left,right=shot["copy"]["detail"],shot["copy"]["result"]
-                if left.strip().casefold()==right.strip().casefold():
+                if (left.strip().casefold()==right.strip().casefold() and
+                        (result.get("observations",{}).get(shot["id"]) or {}).get("kind")!="equal"):
                     raise ValueError(f"Show the different observations on {shot['id']} in detail and result")
                 if not (numbers(left)|numbers(right))<=confirmed:
                     raise ValueError(f"Only compare quantities already established by this point on {shot['id']}")
@@ -267,7 +271,7 @@ def compile_notes(brief,writing,selection,config,result):
         placements["cover"]="scene-cover"
     by_id={s["id"]:s for s in shots}
     for key,kind in (("performance","action"),("diagram","diagram")):
-        if key not in result:
+        if not result.get(key):
             continue
         request=result[key]
         scene=by_id.get(request["scene"])
@@ -287,7 +291,11 @@ def compile_notes(brief,writing,selection,config,result):
     if "intent" in result:
         from action_plan import assigned
         placements=assigned(placements,plan,result["intent"])
+    if "observations" in result:
+        observations=validate(outcomes.schema(writing["beats"]),result["observations"])
+        placements["observations"]={k:v for k,v in observations.items() if v is not None}
     for i,s in enumerate(plan["scenes"]):
+        outcomes.check(s,i,placements," ".join(r["line"] for r in plan["scenes"][:i+1]))
         check_queue(s,i,placements)
         copy_safety(s,i,placements)
         check_visible(s,placements)
@@ -313,6 +321,8 @@ def direct_lesson(brief,writing,selection,config,invoke,notes="",commissions=Fal
         from action_plan import LIBRARY, GUIDANCE, schema_for
         contract=obj(**contract["properties"],intent=schema_for(writing["beats"]))
         if family=="story":
+            contract=obj(**contract["properties"],observations=outcomes.schema(writing["beats"]))
+            prompt+="\n"+outcomes.GUIDANCE
             # Make the distinction visible beside the supplied outline, whose
             # preliminary steps predate the director's choice of presentation.
             request["waitingLine"]={

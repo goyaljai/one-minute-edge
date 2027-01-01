@@ -6,6 +6,7 @@ import json
 from PIL import Image, ImageChops
 from calculations import check_numeric
 from jobs import read
+from outcomes import evidence_errors
 
 
 def key(obj):
@@ -153,6 +154,8 @@ def signals(job,rows):
         facts.append(dict(sceneId=sid,frame=ids[sid]["frames"][-2],category=kind,severity="major",
                           observation=what,suggestion=suggestion,patch=None))
     layout=job/"preflight/layout.json"
+    if placements.get("observations") and (job/"video.mp4").is_file() and (job/"layout.json").is_file():
+        layout=job/"layout.json"
     sampled=read(layout) if layout.exists() else []
     for i,s in enumerate(plan["scenes"]):
         sid=s["id"]
@@ -164,6 +167,12 @@ def signals(job,rows):
             continue
         req=placements.get("requirements",{}).get(sid,{})
         samples=[x for x in sampled if s["start"]<=x["frame"]<s["start"]+s["duration"]]
+        binding=placements.get("observations",{}).get(sid)
+        if binding:
+            def tracks(slot):
+                return read(job/"assets"/slot/"animation.json")
+            for err in dict.fromkeys(evidence_errors(s,binding,samples,art,tracks)):
+                issue(sid,"binding",err,"Bind the declared state to a visible part or choose a supported view.")
         if req and req.get("parts"):
             for err in local_failures(req,samples):
                 issue(sid,"part",err,"Actuate the required visible part in its local space.")
@@ -201,6 +210,13 @@ def signals(job,rows):
         src,dst=step["source"],step["target"]
         if src==dst and mode in ("detail","auto","compare") and (item:=art(src)):
             action="paired" if mode=="compare" else "inspect"
+            if binding:
+                # Distinguish real pose differences without counting changed labels.
+                action=[binding["kind"],binding.get("nearer"),
+                        [binding[k]["state"] for k in ("left","right") if k in binding],
+                        binding.get("state")]
+                if binding["kind"]=="measured":
+                    action.extend(binding[k]["reading"] for k in ("left","right"))
             concept=req.get("concept") or tuple(w.casefold() for w in (step["sourceLabel"],step["targetLabel"]))
             rehearsals.append(dict(id=sid,concept=concept,action=action,states=item["states"]))
     for previous,current in repeated(rehearsals):

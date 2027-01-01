@@ -75,6 +75,14 @@ class WaitingLine(Workspace, unittest.TestCase):
         for change in ("transfer","reject","inspect","recover","contrast","overload"):
             with self.subTest(change=change):
                 self.row.update(change=change,view="auto")
+                if change=="contrast":
+                    self.note["observations"]={}
+                    self.note["observations"]["step-1"]=dict(kind="state",nearer="none",**{
+                        side:dict(slot=self.row[field],condition=self.row[field+"Label"],
+                                  reading=self.row[field+"Label"],state="before")
+                        for side,field in (("left","source"),("right","target"))})
+                else:
+                    self.note.pop("observations",None)
                 direction,movie=self.direct()
                 self.assertNotIn("views",direction["placements"])
                 scene=movie["scenes"][1]
@@ -115,7 +123,8 @@ class WaitingLine(Workspace, unittest.TestCase):
         for key,data in (("scenes",movie),("direction",original),("writing",self.script),("approval",{"hook":0})):
             write(self.job/(key+".json"),data)
         response={s["id"]:None for s in movie["scenes"][1:-1]}
-        response.update(lead=None,artwork=[],demonstrations=candidate,intent=dict.fromkeys(self.note["intent"]))
+        response.update(lead=None,artwork=[],demonstrations=candidate,intent=dict.fromkeys(self.note["intent"]),
+                        observations={"step-1":None,"step-2":{"kind":"static"},"step-3":None,"step-4":{"kind":"static"}})
         def judge(c,r,p,s,images,check):
             return check(deepcopy(response))
         finding={"sceneId":"step-2","severity":"major"}
