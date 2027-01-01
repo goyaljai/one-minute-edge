@@ -8,7 +8,7 @@ from citations import verify_sources
 from editor import submit
 from jobs import check_approval,read,write
 from production import prepare_script
-from script_check import (EditorialHold,check_resume,eligible,repair_source_wording,review_script,verify_final)
+from script_check import (EditorialHold,check_resume,eligible,repair_source_bindings,repair_source_wording,review_script,verify_final)
 from test_owner import mocked_chain
 from test_phase1 import Workspace
 from worker import process,recover
@@ -123,7 +123,7 @@ class FinalCopy(Workspace,TestCase):
         original=self.before["beats"][2]
         def fix(config,role,prompt,schema,check):
             self.assertEqual(role,"source wording editor")
-            return check(dict(line="Examine the measured result.",stress="measured"))
+            return check(dict(line="Examine the measured result.",concise="Examine the measured result.",stress="measured"))
         path,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
         self.assertEqual(corrected["beats"][2]["line"],"Examine the measured result.")
         self.assertEqual(corrected["beats"][:2],self.before["beats"][:2])
@@ -136,6 +136,8 @@ class FinalCopy(Workspace,TestCase):
         def reject(*args,**kwargs):
             raise AgentRejected("source wording editor",2,"Invalid response")
         self.assertIsNone(repair_source_wording(self.job,self.settings,self.before,0,verdict,reject))
+        self.assertIsNone(repair_source_wording(self.job,self.settings,self.before,0,verdict,self.fail))
+        path.unlink()
         def wrapped(*args,**kwargs):
             raise AgentRejected("source wording editor",2,"Wrong wrapper",
                 dict(edits=[dict(id=original["id"],line="Examine the measured result.",stress="measured")]))
@@ -151,14 +153,58 @@ class FinalCopy(Workspace,TestCase):
             calls.append(role)
             if '"id": "step-2"' in prompt:
                 self.assertNotIn("step-3 —",prompt)
-                return check(dict(line="Examine the measured target.",stress="target"))
+                return check(dict(line="Examine the measured target.",concise="Examine the measured target.",stress="target"))
             self.assertNotIn("step-2 —",prompt)
-            return check(dict(line="Check the supported result.",stress="supported"))
+            return check(dict(line="Check the supported result.",concise="Check the supported result.",stress="supported"))
         _,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
         self.assertEqual(calls,["source wording editor"]*2)
         self.assertEqual(corrected["beats"][2]["line"],"Examine the measured target.")
         self.assertEqual(corrected["beats"][3]["line"],"Check the supported result.")
         self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,self.fail)[1],corrected)
+
+    def test_source_repair_keeps_valid_short_copy_when_a_later_edit_is_rejected(self):
+        self.data["source reader"]["wordingIssues"]=[
+            "step-2 — Narrow the result", "step-3 — Qualify the result"]
+        source=verify_sources(self.job,self.settings,self.before,0,self.invoke)
+        verdict=dict(sourceReview=source["file"],issues=source["issues"])
+        def fix(config,role,prompt,schema,check):
+            if '"id": "step-2"' in prompt:
+                return check(dict(line="This proposed sentence deliberately has far too many words "
+                    "and keeps adding extra explanation beyond its allowed reading window.",
+                    concise="Examine the measured target.",stress="target"))
+            raise AgentRejected(role,2,"The other sentence exceeded its word budget")
+        _,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
+        self.assertEqual(corrected["beats"][2]["line"],"Examine the measured target.")
+        self.assertEqual(corrected["beats"][3],self.before["beats"][3])
+        self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,self.fail)[1],corrected)
+        self.assertFalse((self.job/"approval.json").exists())
+
+    def test_stale_binding_repair_only_removes_existing_citations_and_locks_words(self):
+        source=verify_sources(self.job,self.settings,self.before,0,self.invoke)
+        script=deepcopy(self.before)
+        script["claims"].append(dict(script["claims"][0],id="extra"))
+        script["beats"][2]["claimIds"].append("extra")
+        record=read(self.job/source["file"])
+        record["review"]["claims"].append(dict(id="extra",supports=False,causality=True,
+            reason="The cited page does not support this use"))
+        write(self.job/source["file"],record)
+        verdict=dict(sourceReview=source["file"],issues=["extra: The cited page does not support this use"])
+        def fix(config,role,prompt,schema,check):
+            self.assertEqual(role,"source binding editor")
+            ident=script["beats"][2]["id"]
+            with self.assertRaises(ValueError):
+                check(dict(bindings=[dict(id=ident,claimIds=["unknown"])]))
+            with self.assertRaises(ValueError):
+                check(dict(bindings=[dict(id=ident,claimIds=[])]))
+            return check(dict(bindings=[dict(id=ident,claimIds=script["beats"][2]["claimIds"][:1])]))
+        _,corrected=repair_source_bindings(self.job,self.settings,script,verdict,fix)
+        self.assertEqual(corrected["claims"],script["claims"])
+        self.assertEqual([b["line"] for b in corrected["beats"]],[b["line"] for b in script["beats"]])
+        self.assertEqual(corrected["beats"][2]["claimIds"],script["beats"][2]["claimIds"][:1])
+        self.assertEqual(repair_source_bindings(self.job,self.settings,script,verdict,self.fail)[1],corrected)
+        record["review"]["wordingIssues"]=["The fact itself is unsupported"]
+        write(self.job/source["file"],record)
+        self.assertIsNone(repair_source_bindings(self.job,self.settings,script,verdict,self.fail))
 
     def test_final_source_wording_repair_must_pass_the_full_review(self):
         self.data["source reader"]["claims"][0].update(supports=False,
@@ -170,8 +216,8 @@ class FinalCopy(Workspace,TestCase):
             if role=="source wording editor":
                 edits.append(role)
                 if "step-3" in prompt and "step-2" not in prompt:
-                    return check(dict(line="Check the supported result.",stress="supported"))
-                return check(dict(line="Examine the measured target.",stress="target"))
+                    return check(dict(line="Check the supported result.",concise="Check the supported result.",stress="supported"))
+                return check(dict(line="Examine the measured target.",concise="Examine the measured target.",stress="target"))
             if role=="source reader" and "Examine the measured target." in prompt:
                 answer=deepcopy(self.data[role])
                 answer["claims"][0].update(supports=True,reason="The revised target wording matches")
