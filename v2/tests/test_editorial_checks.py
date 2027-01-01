@@ -146,18 +146,26 @@ class FinalCopy(Workspace,TestCase):
             reason="The wording claims an actual result instead of a target")
         materials=(read(self.job/"research.json"),read(self.job/"outline.json"),
                    self.before,read(self.job/"brief.json"))
+        edits=[]
         def invoke(config,role,prompt,schema,check):
             if role=="source wording editor":
+                edits.append(role)
+                if "step-3" in prompt and "step-2" not in prompt:
+                    return check(dict(line="Check the supported result.",stress="supported"))
                 return check(dict(line="Examine the measured target.",stress="target"))
             if role=="source reader" and "Examine the measured target." in prompt:
                 answer=deepcopy(self.data[role])
                 answer["claims"][0].update(supports=True,reason="The revised target wording matches")
+                if "Check the supported result." not in prompt:
+                    answer["wordingIssues"]=["step-3 — Clarify the supported result"]
                 return check(answer)
             return self.invoke(config,role,prompt,schema,check)
         with patch("script_check.reframe_script",return_value=materials):
             review_script(self.job,self.settings,invoke)
         self.assertEqual(read(self.job/"state.json")["stage"],"queued")
         self.assertEqual(read(self.job/"writing.json")["beats"][2]["line"],"Examine the measured target.")
+        self.assertEqual(read(self.job/"writing.json")["beats"][3]["line"],"Check the supported result.")
+        self.assertEqual(len(edits),2)
         self.assertEqual(check_approval(self.job,self.settings),0)
 
     def test_first_rejected_edit_can_use_remaining_copy_pass(self):

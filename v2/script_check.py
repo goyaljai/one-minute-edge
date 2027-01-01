@@ -265,10 +265,11 @@ def repair_source_wording(job,config,script,hook,verdict,invoke):
         return None
     rejected={c["id"] for c in reading.get("claims",[])
               if not c["supports"] or not c["causality"]}
-    named={issue.split(":",1)[0].strip() for issue in reading.get("wordingIssues",[])
-           if ":" in issue}
+    named={issue.split(separator,1)[0].strip()
+           for issue in reading.get("wordingIssues",[])
+           for separator in (":"," — ") if separator in issue}
     affected=[beat for beat in script["beats"][1:-1]
-              if rejected.intersection(beat["claimIds"]) or beat["id"] in named]
+              if (beat["id"] in named if named else rejected.intersection(beat["claimIds"]))]
     if not affected or len(affected)>3:
         return None
     issues=reading.get("wordingIssues",[])+[
@@ -481,9 +482,13 @@ def review_script(job,config,invoke=ask):
                         review=dict(review,hook=alternative)
                         verdict=candidate
                         break
-            if attempt==2 and not verdict["passed"]:
-                repaired=repair_source_wording(job,config,checked,review["hook"],verdict,invoke)
-                if repaired:
+            if attempt==2:
+                for _ in range(2):
+                    if verdict["passed"]:
+                        break
+                    repaired=repair_source_wording(job,config,checked,review["hook"],verdict,invoke)
+                    if not repaired:
+                        break
                     path,checked=repaired
                     verdict=verify_final(job,config,checked,review["hook"],invoke)
             if not verdict["passed"]:
