@@ -88,12 +88,18 @@ try{
       assert.equal(download.status(),206);
       assert.match(download.headers()['content-disposition'],/attachment/);
       assert.equal((await context.request.get(base+'proof.json')).status(),404);
+      await page.getByRole('link',{name:/Open the original/}).click();
+      await page.waitForURL(url,{timeout:10000});
       console.log(width,'px: private direct link, 12s portrait playback, seek, download and nine full-res stills passed');
     }
     await page.getByRole('link',{name:'Artwork'}).click();
     await page.waitForSelector('article img');
     await page.waitForFunction(()=>[...document.images].every(img=>img.complete && img.naturalWidth>0));
     await check();
+    await page.getByRole('link',{name:'Return to the video'}).click();
+    await page.waitForURL(url,{timeout:10000});
+    assert.equal(await page.locator('header > a').getAttribute('href'),'/v3/review/');
+    assert(!paths.some(p=>p.startsWith(origin+'/v3/owner/')),'Unexpected owner navigation');
     assert(!paths.some(p=>p.includes(token) || !p.startsWith(origin+'/v3/')),'Unexpected network request');
     await page.getByRole('button',{name:'Sign out'}).click();
     await page.waitForSelector('input[type=password]');

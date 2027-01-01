@@ -9,7 +9,8 @@
 {% macro form(action) -%}
 <form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
 {%- endmacro %}
-<header><a href="{{ url_for('studio.home') }}"><b>Studio</b> <em>v3</em></a>
+{% set studio_home = url_for('studio.home') ~ ('review/' if private_preview else '') %}
+<header><a href="{{ studio_home }}"><b>Studio</b> <em>v3</em></a>
   {% if session.authenticated %}<nav>{% if not private_preview %}<a href="{{ url_for('studio.videos') }}">My videos</a><a href="{{ url_for('studio.guide') }}">How to use</a><a href="{{ url_for('studio.brand') }}">Logo</a>{% endif %}<a href="{{ url_for('studio.library') }}">Artwork</a>
     {{ form(url_for('studio.logout')) }}<button class="plain">Sign out</button></form></nav>
     {% if not private_preview %}<details id="allowance" data-api="{{ url_for('studio.account_meter') }}">
@@ -32,7 +33,7 @@
   <label class="compose">Device link<input type="text" id="device-link" readonly data-path="{{ pair_link }}"></label>
   <button id="copy-link">Copy private link</button>
   <script src="{{ url_for('studio.static',filename='pair.js') }}" defer></script>
-  <p><a href="{{ url_for('studio.home') }}">Return to Studio</a></p>
+  <p><a href="{{ studio_home }}">Return to Studio</a></p>
 {% elif page == 'motion' %}
   <p class="label">Motion review · 12 seconds · Silent</p>
   <h1 class="compact">From scroll to trace</h1>
@@ -44,7 +45,7 @@
       <p>The same phone opens into an illustrative trace. Watch the refresh marker cross the work bar and the time left appear.</p>
       <a class="download" href="{{ url_for('studio.motion_file',filename='motion.mp4',download=1) }}">Download the test MP4</a>
       <p><a href="#frames">See all nine frames ↓</a></p>
-      <p><a href="{{ url_for('studio.home') }}">Open the original Android pilot →</a></p>
+      <p><a href="{{ studio_home }}">Open the original Android pilot →</a></p>
     </div>
   </div>
   <section id="frames">
@@ -63,7 +64,7 @@
 {% elif page == 'problem' %}
   <p class="label">Changes were not saved</p><h1 class="compact">Check your edit</h1><p role="alert">{{ message }}</p>
   <p>Use Back to adjust the form. If another device saved changes, open the latest version.</p>
-  <a href="{{ url_for('studio.job_page',ident=ident) if ident else url_for('studio.home') }}">Open latest version →</a>
+  <a href="{{ url_for('studio.job_page',ident=ident) if ident else studio_home }}">Open latest version →</a>
 {% elif page == 'brand' %}
   <p class="label">{{ 'This video' if ident else 'Studio default' }}</p>
   <h1>{{ 'App logo' if ident else 'Brand studio' }}</h1>
@@ -105,7 +106,7 @@
     </section>
     {% else %}<p class="brand-selected">✓ Refreshed identity selected · editable source files included</p>{% endif %}
     {% endif %}
-    <p><a href="{{ url_for('studio.job_page',ident=ident) if ident else url_for('studio.home') }}">← {{ 'Back to script' if ident else 'Back to Studio' }}</a></p>
+    <p><a href="{{ url_for('studio.job_page',ident=ident) if ident else studio_home }}">← {{ 'Back to script' if ident else 'Back to Studio' }}</a></p>
   </div></div>
 {% elif page == 'videos' %}
   {% include 'videos.html' %}
@@ -113,7 +114,7 @@
   {% include 'guide.html' %}
 {% elif page == 'library' %}
   <p class="label">Approved illustrations</p><h1>Artwork</h1>
-  {% if private_preview %}<p>These are the {{ total }} reviewed drawings used in this preview. The presenter, diagrams and type are separate components. <a href="{{ url_for('studio.home') }}">Return to the video</a></p>
+  {% if private_preview %}<p>These are the {{ total }} reviewed drawings used in this preview. The presenter, diagrams and type are separate components. <a href="{{ studio_home }}">Return to the video</a></p>
   {% else %}<p>The director searches these {{ total }} reviewed assets before commissioning new art. Disable a design to stop future reuse. Old videos keep their own copy.</p>
   <form action="{{ url_for('studio.library') }}" method="get" class="compose actions"><input type="search" aria-label="Find artwork" name="q" value="{{ query }}" placeholder="Find a subject, tag, prop or scenery"><button>Search</button></form>{% endif %}
   <div class="tiles">{% for asset in assets %}
@@ -152,7 +153,7 @@
   {% if activity %}
     <script src="{{ url_for('studio.static',filename='progress.js') }}" defer></script>
     <div class="making">
-    <div id="live" data-stage="{{ state.stage }}" data-revision="{{ activity.revision|join('-') }}" data-home="{{ url_for('studio.home') }}" data-endpoint="{{ url_for('studio.job_state',ident=state.id) }}">
+    <div id="live" data-stage="{{ state.stage }}" data-revision="{{ activity.revision|join('-') }}" data-home="{{ studio_home }}" data-endpoint="{{ url_for('studio.job_state',ident=state.id) }}">
       <div class="label">Step {{ activity.index+1 }} of {{ activity.steps|length }}</div>
       <h2>{{ activity.name }}</h2>
       <p aria-live="polite">{{ activity.detail }}{% if progress and state.stage=='rendering' %} · {{ progress.percent }}%{% endif %}</p>

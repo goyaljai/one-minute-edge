@@ -68,6 +68,12 @@ class Replica(TestCase):
             client.set_cookie(key,data,domain="studio.test",path=path)
             self.assertEqual(client.get(path+"/videos",base_url=base).status_code,401)
 
+    def test_review_navigation_does_not_open_owner_dispatch(self):
+        for cfg,expected in ((self.cfg,"/v3/owner/"),(replace(self.cfg,preview="c"*32,prefix="/v3"),"/v3/review/")):
+            client = create_app(cfg).test_client()
+            login = client.get(cfg.prefix+"/").get_data(as_text=True)
+            self.assertIn(f'<header><a href="{expected}">',login)
+
     def test_private_review_stages_new_code_around_copied_evidence(self):
         web,env = self.root/"preview-web",self.root/"preview.env"
         ident = "a"*32
