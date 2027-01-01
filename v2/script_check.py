@@ -258,7 +258,7 @@ def finalize(job,config,script,review,invoke):
     return path,corrected
 
 
-def repair_source_wording(job,config,script,hook,verdict,invoke):
+def repair_source_wording(job,config,script,hook,verdict,invoke,*,target_ids=None):
     """Give supported claims one final, sentence-only wording correction."""
     source_file=verdict.get("sourceReview")
     if not source_file or not (job/source_file).is_file():
@@ -282,6 +282,22 @@ def repair_source_wording(job,config,script,hook,verdict,invoke):
         if c["id"] in rejected]
     if sorted(issues)!=sorted(verdict["issues"]):
         return None
+    if target_ids is not None:
+        affected=[beat for beat in affected if beat["id"] in target_ids]
+        if len(affected)!=1:
+            return None
+    elif len(affected)>1:
+        # One disputed sentence per response keeps a valid edit when another
+        # sentence misses its reading window or source qualifier.
+        current=script
+        last=None
+        for beat in affected:
+            result=repair_source_wording(job,config,current,hook,verdict,invoke,
+                                         target_ids={beat["id"]})
+            if not result:
+                return None
+            last,current=result
+        return last,current
     cap=budget(config.wps,len(script["beats"])-2)
     ids=[b["id"] for b in affected]
     item=obj(id=one(*ids),line=spoken_line(cap,220),stress=text(36))

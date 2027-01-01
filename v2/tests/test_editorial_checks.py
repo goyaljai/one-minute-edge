@@ -141,6 +141,23 @@ class FinalCopy(Workspace,TestCase):
                 dict(edits=[dict(id=original["id"],line="Examine the measured result.",stress="measured")]))
         self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,wrapped)[1],corrected)
 
+    def test_source_repair_saves_each_disputed_sentence_separately(self):
+        self.data["source reader"]["wordingIssues"]=[
+            "step-2 — State only the measured target", "step-3 — State the supported result"]
+        source=verify_sources(self.job,self.settings,self.before,0,self.invoke)
+        verdict=dict(sourceReview=source["file"],issues=source["issues"])
+        calls=[]
+        def fix(config,role,prompt,schema,check):
+            calls.append(role)
+            if '"id": "step-2"' in prompt:
+                return check(dict(line="Examine the measured target.",stress="target"))
+            return check(dict(line="Check the supported result.",stress="supported"))
+        _,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
+        self.assertEqual(calls,["source wording editor"]*2)
+        self.assertEqual(corrected["beats"][2]["line"],"Examine the measured target.")
+        self.assertEqual(corrected["beats"][3]["line"],"Check the supported result.")
+        self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,self.fail)[1],corrected)
+
     def test_final_source_wording_repair_must_pass_the_full_review(self):
         self.data["source reader"]["claims"][0].update(supports=False,
             reason="The wording claims an actual result instead of a target")
