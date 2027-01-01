@@ -197,6 +197,22 @@ class FinalCopy(Workspace,TestCase):
             with self.assertRaisesRegex(ValueError,"eligible indices"):
                 review_script(self.job,self.settings,self.invoke)
 
+    def test_no_clear_on_topic_opening_is_a_topic_failure(self):
+        openings=[dict(clear=True,curiosity=5,reason="",unfamiliar=[]),
+                  dict(clear=False,curiosity=2,reason="Unexplained term",unfamiliar=["term"]),
+                  dict(clear=True,curiosity=3,reason="",unfamiliar=[])]
+        scope=dict(matches=[False,True,False],reasons=["Off topic","On topic","Off topic"])
+        with patch("script_check.read_openings",return_value=openings), \
+             patch("script_check.compare_scope",return_value=scope):
+            verdict=verify_final(self.job,self.settings,self.before,1,self.invoke)
+        self.assertFalse(verdict["passed"])
+        self.assertIn("No clear opening answers the owner's topic at the same scope.",verdict["issues"])
+        path=self.job/("editorial-check-"+verdict["key"][:20]+".json")
+        old=read(path)
+        old.pop("failureCacheRev")
+        write(path,old)
+        self.assertTrue(verify_final(self.job,self.settings,self.before,1,self.invoke)["passed"])
+
     def test_final_edit_can_select_an_existing_clear_on_topic_opening(self):
         write(self.job/"editorial-before-polish.json",self.before)
         self.data["script reviewer"].update(decision="copy",hook=1,changes=["Clarify the result"])

@@ -221,7 +221,7 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(read(job/'source-retry-history/research.json'),dict(saved='old draft'))
         self.assertTrue(read(job/'source-retry.json')['completed'])
 
-    def test_topic_mismatch_gets_one_brief_scoped_research_pass(self):
+    def test_distinct_topic_failure_gets_one_bounded_second_research_pass(self):
         from topic_retry import recover_topic_mismatch
         job=self.automatic()
         objection="Final editorial repair still does not answer the owner's topic. The example is too narrow."
@@ -234,6 +234,13 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(read(job/'topic-retry-history/research.json'),dict(saved='narrow draft'))
         self.assertEqual(read(job/'source-retry.json')['blocked'],['https://docs.example.org/unreadable'])
         self.assertFalse(recover_topic_mismatch(job,objection))
+        second="No clear opening answers the owner's topic at the same scope."
+        write(job/'research.json',dict(saved='still too narrow'))
+        write(job/'editorial-hold.json',dict(message=second))
+        self.assertTrue(recover_topic_mismatch(job,second))
+        self.assertEqual(read(job/'topic-retry-history-2/research.json'),dict(saved='still too narrow'))
+        self.assertEqual(read(job/'topic-retry.json')['attempt'],2)
+        self.assertFalse(recover_topic_mismatch(job,"Final editorial repair still does not answer the owner's topic. Third objection."))
 
     def test_interrupted_topic_archive_replays_before_any_agent_call(self):
         job=self.automatic()

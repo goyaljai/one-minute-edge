@@ -19,6 +19,7 @@ RESPONSE=obj(decision=one("use","copy","repair","visual"),hook=integer(0,2),topi
 
 
 CHECK_VERSION=5
+FAILURE_CACHE_REV=2
 
 
 class EditorialHold(ValueError):
@@ -56,7 +57,8 @@ def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
     # Successful decisions require the component records, even after a restart.
     # Their own caches are keyed to the exact prompt, including the source readings.
     previous=read(path) if path.is_file() else None
-    if previous and previous.get("key")==key and previous.get("passed") is False:
+    if (previous and previous.get("key")==key and previous.get("passed") is False and
+            previous.get("failureCacheRev")==FAILURE_CACHE_REV):
         return previous
     scheduled=schedule(script,hook,config.wps)
     request=read(job/"request.json")
@@ -66,6 +68,8 @@ def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
     issues=[f"Incomplete line {beat['id']}. It ends in an opening delimiter." for beat,_ in scheduled if broken_ending(beat["line"])]
     if not manual and not scope["matches"][hook]:
         issues.append("Final editorial repair still does not answer the owner's topic. "+scope["reasons"][hook])
+    if not manual and any(scope["matches"]) and not eligible(openings,scope):
+        issues.append("No clear opening answers the owner's topic at the same scope.")
     if not openings[hook]["clear"]:
         issues.append("Opening needs context. "+openings[hook]["reason"])
     if not manual and openings[hook]["clear"] and scope["matches"][hook] and hook not in eligible(openings,scope):
@@ -77,7 +81,8 @@ def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
     if not issues:
         sources=verify_sources(job,config,script,hook,invoke)
         issues.extend(sources["issues"])
-    result=dict(key=key,version=CHECK_VERSION,hook=hook,reading=reading,scope=scope,
+    result=dict(key=key,version=CHECK_VERSION,failureCacheRev=FAILURE_CACHE_REV,
+                hook=hook,reading=reading,scope=scope,
                 opening=openings[hook],passed=not issues,issues=issues,
                 sourceReview=sources.get("file"),sourceDigest=sources.get("digest"))
     if previous!=result:
