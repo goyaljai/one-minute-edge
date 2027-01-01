@@ -152,6 +152,10 @@ function SingleSubject({scene,frame,row,height,view,observation,priorPhases}){
   const lens=objectLens(scene,frame);
   const ink=c.amber;
   const color=c.mint;
+  const focus=useContext(StudioAssets)[row.source]?.focus;
+  const radius=focus?Math.max(82,Math.min(340,size*(focus.span+36)/820)):95;
+  const ringX=focus?470-size/2+size*focus.x/410:385+165*t;
+  const ringY=focus?cy-size*.41+size*focus.y/410:cy-10;
   const labels=[row.sourceLabel,row.targetLabel];
   return <>
     <GroundShadow x={470-size*.53} y={cy+size*.4} width={size*1.06} phase={result}/>
@@ -172,8 +176,8 @@ function SingleSubject({scene,frame,row,height,view,observation,priorPhases}){
           <circle r="10" fill={c.ivory} stroke={c.ink} strokeWidth="4"/>
         </>}
       </g>
-    </svg>:<div style={{...box(290+165*t,cy-105,190,190),border:'6px solid '+ink,
-       borderRadius:100,opacity:step(scene,'act',frame)}}/>}
+    </svg>:<div data-check="changed-part-ring" style={{...box(ringX-radius,ringY-radius,radius*2,radius*2),border:'6px solid '+ink,
+       borderRadius:'50%',opacity:step(scene,'act',frame)}}/>}
     {labels.map((label,i)=><div data-check="prop-label" key={i} style={{
       ...box(i?labelRight:labelLeft,cy-49,labelWidth,116),display:'grid',alignItems:'center',textAlign:'center',textWrap:'balance',
       overflowWrap:'anywhere',opacity:i?.32+.68*t:1,...text(Math.min(42,Math.max(25,356/label.length)),i?color:ink)}}>{label}</div>)}

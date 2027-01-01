@@ -8,6 +8,7 @@ import {withinFrame} from './kinetics.mjs';
 import {stage} from './presenter.mjs';
 import {reportPrefix} from './layout.mjs';
 import {checkLayers,checkRotation,reviewFrameBudget} from './rotation.mjs';
+import {movementFocus} from './focus.mjs';
 
 const job=realpathSync(process.argv[2]);
 if(!process.env.STUDIO_V3_DATA||dirname(job)!==resolve(process.env.STUDIO_V3_DATA,'jobs')
@@ -72,6 +73,7 @@ for(const slot of slots){
     const data='<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1344" viewBox="0 0 410 336">'+layers[i]+'</svg>';
     return {...part,image:'data:image/svg+xml;base64,'+Buffer.from(data).toString('base64')};
   })};
+  assets[slot].focus=await movementFocus(layers,animation);
 }
 for(const prop of plan.scenes[0].diagram.props??[]){
   if(!Object.hasOwn(assets,prop.slot))throw Error('Missing reviewed artwork for '+prop.slot);
