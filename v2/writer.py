@@ -2,7 +2,7 @@
 import json
 from math import floor
 from copy import deepcopy
-from agent import ask, rejected_by
+from agent import AgentRejected, ask, rejected_by
 from config import ROOT
 from contracts import SpokenLine, BEAT, array, obj, text, validate, bounded, one
 from timeline import NeedsRewrite,schedule,token,reflow,significant
@@ -131,7 +131,52 @@ def draft(config, brief, research, purposes, invoke=ask):
             for selection in range(3):
                 schedule(repaired,selection,config.wps)
             return repaired
-        return invoke(config,"timing copy editor",instruction+json.dumps(payload,ensure_ascii=False),contract,check=fit)
+        try:
+            return invoke(config,"timing copy editor",instruction+json.dumps(payload,ensure_ascii=False),contract,check=fit)
+        except AgentRejected as error:
+            if error.role!="timing copy editor" or not isinstance(error.response,dict):
+                raise
+            # A large response often misses one word count. Keep its valid
+            # sentences and correct only the offending fields, one at a time.
+            response=error.response
+            hooks=response.get("hooks")
+            lines=response.get("lines")
+            if not (isinstance(hooks,list) and len(hooks)==3 and isinstance(lines,list)
+                    and len(lines)==len(candidate["beats"])-2):
+                raise
+            fixed_hooks=[]
+            fixed_lines=[]
+            def correct(value,original,cap,kind,used=()):
+                rule=spoken_line(cap,64 if kind=="hook" else 240)
+                def valid(line):
+                    validate(rule,line)
+                    if broken_ending(line) or (kind=="hook" and line in used):
+                        raise ValueError("Write a distinct complete sentence")
+                    return line
+                try:
+                    return valid(value)
+                except (ValueError,TypeError):
+                    pass
+                try:
+                    return valid(original)
+                except (ValueError,TypeError):
+                    pass
+                narrow=obj(line=rule)
+                prompt=(f"Rewrite only this {kind} as one complete {candidate['language']} sentence "
+                        f"of at most {cap} words. Keep its specific meaning, numbers and factual scope. "
+                        "Use Roman script for Hinglish. Do not truncate, merge words or introduce a new fact. "
+                        "Return only the requested JSON.\n"+
+                        json.dumps(dict(line=value,original=original,used=list(used),
+                                        claims=candidate["claims"]),ensure_ascii=False))
+                def check_line(result):
+                    validate(narrow,result)
+                    return valid(result["line"])
+                return invoke(config,"timing line editor",prompt,narrow,check=check_line)
+            for value,original in zip(hooks,candidate["hooks"],strict=True):
+                fixed_hooks.append(correct(value,original,7,"hook",fixed_hooks))
+            for value,beat in zip(lines,candidate["beats"][1:-1],strict=True):
+                fixed_lines.append(correct(value,beat["line"],limit,"line"))
+            return fit(dict(hooks=fixed_hooks,lines=fixed_lines))
 
 
 def scorecard(d):

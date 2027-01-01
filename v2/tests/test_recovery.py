@@ -3,6 +3,7 @@ from time import time
 from copy import deepcopy
 import unittest
 from unittest.mock import patch
+from agent import AgentRejected
 from allowance import latest, public_window
 from config import ROOT
 from editor import submit
@@ -142,6 +143,29 @@ class Recovery(Workspace,unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'unexported'):
             retry_failed(job,self.settings)
 
+    def test_release_retry_resumes_saved_research(self):
+        from worker import retry_failed
+        job=self.automatic()
+        write(job/'research.json',dict(saved='source work'))
+        status(job,'failed','Timing editor exceeded its word limit')
+        retry_failed(job,self.settings)
+        self.assertEqual(read(job/'state.json')['stage'],'writing')
+        self.assertEqual(read(job/'research.json'),dict(saved='source work'))
+
+    def test_release_retry_archives_source_hold(self):
+        from worker import retry_failed
+        other=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/'fixtures/topics.json')[3])
+        prepare_script(other,self.settings,invoke)
+        write(other/'editorial-hold.json',dict(message='Earlier source objection'))
+        status(other,'rewrite','Earlier source objection')
+        retry_failed(other,self.settings)
+        self.assertEqual(read(other/'state.json')['stage'],'script_check')
+        self.assertFalse((other/'editorial-hold.json').exists())
+        archives=list((other/'release-retries').glob('*/editorial-hold.json'))
+        self.assertEqual(len(archives),1)
+        self.assertEqual(read(archives[0])['message'],'Earlier source objection')
+
     def test_live_agent_validation_routes_overlong_line_to_editor_once(self):
         from agent import ask, AgentRejected, rejected_by
         from pathlib import Path
@@ -199,6 +223,31 @@ class Recovery(Workspace,unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"timing copy editor rejected twice"):
             draft(self.settings,read(job/"brief.json"),context,["hook",*(["Example"]*4),"CTA"],fail)
         self.assertEqual(roles,["writer","timing copy editor"])
+
+    def test_timing_editor_salvages_valid_copy_and_repairs_only_bad_fields(self):
+        job=self.automatic()
+        answers,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        before=read(job/"writing.json")
+        proposal=deepcopy(answers["writer"])
+        proposal["beats"][2]["line"]=" ".join(["Long"]*23)
+        proposal["hooks"][1]="Could this longer question still count as a short hook?"
+        response=dict(hooks=deepcopy(before["hooks"]),lines=[b["line"] for b in before["beats"][1:-1]])
+        response["hooks"][1]="Can this very long opening ever fit within seven spoken words?"
+        roles=[]
+        def edit(c,role,prompt,schema,check):
+            roles.append(role)
+            if role=="writer":
+                try:check(proposal)
+                except ValueError as error:raise AgentRejected(role,2,error) from error
+            if role=="timing copy editor":
+                raise AgentRejected(role,2,"hooks.1 exceeds seven words",response)
+            self.assertEqual(role,"timing line editor")
+            return check(dict(line=before["hooks"][1]))
+        context={k:before[k] for k in ("topicId","format","language","claims","diagram")}
+        result=draft(self.settings,read(job/"brief.json"),context,["hook",*(["Example"]*4),"CTA"],edit)
+        self.assertEqual(roles,["writer","timing copy editor","timing line editor"])
+        self.assertEqual(result["beats"],before["beats"])
 
     def test_script_reviewer_cannot_override_failed_blind_topic_scope(self):
         job=self.automatic()

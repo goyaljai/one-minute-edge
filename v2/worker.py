@@ -306,7 +306,7 @@ def retry_failed(job,config):
     files=('worker.py','calculations.py','topic-scope.txt','lesson-direction.txt',
            'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs',
            'storyboard.py','quality.py','display.py','asset_requests.py',
-           'writer.py','script_check.py','final-editor.txt')
+           'writer.py','agent.py','citations.py','script_check.py','final-editor.txt')
     release=sha256(b''.join((ROOT/p).read_bytes() for p in files)).hexdigest()
     with lock(job/'execution.lock',wait=False),lock(job/'state.lock'):
         state=read(job/'state.json')
@@ -330,6 +330,8 @@ def retry_failed(job,config):
             target='queued'
         elif (job/'writing.json').exists() and (job/'brief.json').exists():
             target='script_check'
+        elif (job/'research.json').exists():
+            target='writing'
         else:
             raise ValueError('No validated script checkpoint to resume')
         write(record,dict(previous=state,resume=target,release=release,planErrors=invalid))
@@ -343,6 +345,11 @@ def retry_failed(job,config):
                 path=job/name
                 if path.exists():
                     path.rename(archive/name)
+        hold=job/'editorial-hold.json'
+        if hold.exists():
+            archive=history/release
+            archive.mkdir(exist_ok=True,mode=0o700)
+            hold.rename(archive/hold.name)
         status(job,target,'Retrying saved work after a tested release fix')
 
 

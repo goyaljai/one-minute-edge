@@ -54,6 +54,8 @@ class SourceChecks(unittest.TestCase):
         private=json.loads(self.calls[1][1].splitlines()[-1])
         self.assertEqual(private["lines"][0]["line"],self.script["hooks"][1])
         self.assertNotIn(self.script["hooks"][0],self.calls[1][1])
+        self.assertIn("same available page",self.calls[1][1])
+        self.assertIn("Never borrow evidence from a different page",self.calls[1][1])
 
     def test_locator_is_navigation_only_and_still_invalidates_both_checks(self):
         claim=self.script["claims"][0]

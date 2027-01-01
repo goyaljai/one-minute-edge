@@ -50,9 +50,10 @@ def failure_category(result):
 class AgentRejected(ValueError):
     """Route recovery by agent role, independent of error wording."""
 
-    def __init__(self, role, attempts, error):
+    def __init__(self, role, attempts, error, response=None):
         self.role=role
         self.attempts=attempts
+        self.response=response
         noun="attempt" if attempts==1 else "attempts"
         super().__init__(f"{role} rejected after {attempts} {noun}: {error}")
 
@@ -139,7 +140,7 @@ def ask(config, role, prompt, schema, images=(), check=None):
                 return check(response) if check else response
             except ValueError as error:
                 if attempt+1==attempts:
-                    raise AgentRejected(role,attempts,error) from error
+                    raise AgentRejected(role,attempts,error,response) from error
                 feedback = "\n" + json.dumps({"prior":response,
                     "repair_required": str(error),
                     "instruction":"Fix the specific issue. Preserve the valid evidence and return the complete corrected object."})
