@@ -406,6 +406,18 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertEqual(actual["hash"],meta["hash"])
         verify_source(self.settings,corrected)
 
+    def test_repair_offers_only_the_original_demonstration_family(self):
+        def available():
+            schema=repair(self.job,self.settings,self.bad,[],lambda c,r,p,s,**kw:s)
+            return schema["properties"]["demonstrations"]["items"]["properties"]["view"]["enum"]
+        ordinary={"auto","detail","compare","queue"}
+        self.assertEqual(set(available()),ordinary)
+        # A later job using forces still needs those options in the shared grammar.
+        old=read(self.job/"direction.json")
+        old["placements"]["views"]={old["shots"][1]["id"]:"balance"}
+        write(self.job/"direction.json",old)
+        self.assertEqual(set(available()),ordinary|{"balance","pivot","resolve","project","compensate"})
+
     def test_minor_hook_polish_cannot_replace_the_valid_main_subject(self):
         script=read(self.job/"writing.json")
         response={s["id"]:None for s in self.movie["scenes"][1:-1]}

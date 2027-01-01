@@ -113,6 +113,15 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
         fields["observations"]=obj(**{s["id"]:{"$ref":"#/$defs/observation"} for s in writing["beats"][1:-1]})
     contract=obj(**fields)
     contract["$defs"]=definitions
+    # Do not spend one of the two proposals on a view the reviewer must reject.
+    # Keep the independent local guard for stored proposals and custom invokers.
+    force_views={"balance","pivot","resolve","project","compensate"}
+    allow_forces=bool(force_views.intersection(old.get("placements",{}).get("views",{}).values()))
+    offered=contract
+    if "demonstrations" in fields and not allow_forces:
+        offered=deepcopy(contract)
+        step=offered["properties"]["demonstrations"]["items"]["properties"]
+        step["view"]=one(*(v for v in step["view"]["enum"] if v not in force_views))
     payload=dict(script=writing,scenePlan=read(job/"scenes.json"),findings=review["findings"],
                  layouts=eligible(family),moves=PRESETS,placements=old.get("placements",{}))
     if feedback:
@@ -143,8 +152,7 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
                     check_edit(key,payload["displayBindings"][key]["patchFields"],field,edit[sub])
         flagged={f["sceneId"] for f in review["findings"]}
         if family=="story":
-            force_views={"balance","pivot","resolve","project","compensate"}
-            if not force_views.intersection(placements.get("views",{}).values()) and any(r["view"] in force_views for r in response["demonstrations"]):
+            if not allow_forces and any(r["view"] in force_views for r in response["demonstrations"]):
                 raise ValueError("Preserve the demonstration family. Do not introduce force diagrams to repair a state or data comparison; use auto, detail or compare.")
             oldsteps=old.get("demonstrations",writing["diagram"]["steps"])
             for shot,before,after in zip(old["shots"][1:-1],oldsteps,response["demonstrations"],strict=True):
@@ -220,7 +228,7 @@ def repair(job,config,review,pages,invoke=ask,feedback=""):
             saved.update({k:v for k,v in updates.get(r["slot"],{}).items() if k!="slot"})
             proposal["resources"][i]=saved
         return proposal,movie
-    return invoke(config,"visual repair director",prompt,contract,images=pages,check=check)
+    return invoke(config,"visual repair director",prompt,offered,images=pages,check=check)
 
 
 def review_before_encode(job,config,render,inspect,invoke=ask):
