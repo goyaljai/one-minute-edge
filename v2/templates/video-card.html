@@ -4,7 +4,7 @@
     <img src="{{ url_for('studio.poster',ident=job.id,role='hook',v=job.updated) }}" alt="" loading="lazy" decoding="async" width="56" height="96">
   {% else %}<span class="frame-icon" aria-hidden="true">{{ '▶' if job.playable else '···' if job.live else '◷' }}</span>{% endif %}
   <span><strong>{{ job.title }}</strong>
-    <small>{{ job.language|title }}<b>{{ job.label }}</b></small>
+    <small>{{ job.language|title }} · {{ 'Desk + motion' if job.appearance.scenery and job.appearance.animation else 'Story Desk' if job.appearance.scenery else 'Moving background' if job.appearance.animation else 'Plain wall' }}<b>{{ job.label }}</b></small>
   </span>
 </a>
 {% endmacro %}

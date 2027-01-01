@@ -41,6 +41,14 @@ def context_issues(reading):
             for g in reading["contextGaps"]]
 
 
+def source_claim_gap(source):
+    """A weak citation needs new research, not only a smoother sentence."""
+    return bool(source["issues"] and (
+        any(page["status"]!="available" for page in source["pages"]) or
+        any(not claim["supports"] or not claim["causality"]
+            for claim in source.get("claims",[]))))
+
+
 def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
     """Bind the independent decision to exactly the words that will be scheduled."""
     key=verification_key(job,config,script,hook,manual)
@@ -275,6 +283,15 @@ def review_script(job,config,invoke=ask):
         if not choices and any(scope["matches"]):
             review=dict(review,decision="repair",topicMatch=False,
                         changes=["Write three clear openings that the story answers for this audience.",*[o["reason"] for o in openings]])
+        if attempt<2 and review["topicMatch"] and scope["matches"][review["hook"]]:
+            # Check the claim ledger before spending a final edit on wording.
+            # The exact edited lines still receive their own source check below.
+            source=verify_sources(job,config,script,review["hook"],invoke)
+            if source_claim_gap(source):
+                revised=dict(review,decision="repair",changes=[*review["changes"],*source["issues"]],
+                             sourceEvidence=dict(issues=source["issues"],pages=source["pages"]))
+                rebuild(job,config,attempt,script,reading,revised,invoke)
+                continue
         defects=[f["id"]+" "+f["reason"] for f in reading["fragments"]]
         if reading["contextGaps"] and review["topicMatch"] and choices:
             # The selected question may already identify the example. This exact

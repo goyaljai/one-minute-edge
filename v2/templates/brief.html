@@ -15,6 +15,12 @@
         <option value="auto">Let the writer choose</option><option value="A" {% if params.format=='A' %}selected{% endif %}>Comedy</option><option value="B" {% if params.format=='B' %}selected{% endif %}>Curiosity</option>
       </select></label>
     </div>
+    <fieldset><legend>Background</legend>
+      <input type="hidden" name="appearancePresent" value="1">
+      <label class="appearance-option"><input type="checkbox" name="showScenery" {% if params.appearance is not defined or params.appearance.scenery %}checked{% endif %}> Show Story Desk background</label>
+      <label class="appearance-option"><input type="checkbox" name="showAnimation" {% if params.appearance is defined and params.appearance.animation %}checked{% endif %}> Show this animation</label>
+      <small>The animation adds a moving glow and particles. Both choices can be used together; colors are selected for this topic.</small>
+    </fieldset>
     <fieldset><legend>App for this video</legend>
       <label>App name<input type="text" name="appName" maxlength="36" value="{{ product.name }}" placeholder="Your app name"></label>
       <label>Google Play link<input type="url" name="storeUrl" maxlength="2048" value="{{ product.storeUrl }}" placeholder="https://play.google.com/store/apps/details?id=…" autocapitalize="off" spellcheck="false"></label>

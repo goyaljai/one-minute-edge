@@ -81,6 +81,7 @@ def running(folder):
 
 def collections(config,rows):
     from promotion import promoted_edition
+    from appearance import choices
     videos=[]
     tests=test_ids(config)
     inherited=inherited_ids(config.data)
@@ -97,6 +98,10 @@ def collections(config,rows):
             row={**row,**read(promoted/"state.json")}
             row["promoted"]=True
         stage=row["stage"]
+        request=folder/"request.json"
+        if not request.is_file():
+            request=config.data/"jobs"/row["id"]/"request.json"
+        row["appearance"]=choices(read(request)) if request.is_file() else {"scenery":True,"animation":False}
         editable=writable_job(folder,inherited)
         row["live"]=editable and stage in ACTIVE and running(folder)
         row["label"]=LABELS.get(stage,stage.replace("_"," ").capitalize())

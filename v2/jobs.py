@@ -119,6 +119,10 @@ def job_app(job, config):
 
 def fingerprint(job, selection, config):
     payload = [read(job / "brief.json"), read(job / "writing.json"), selection, config.wps, job_app(job,config)]
+    request = job / "request.json"
+    if request.is_file() and "appearance" in read(request):
+        from appearance import choices
+        payload.append(choices(read(request)))
     if logo := logo_id(job):
         payload.append(logo)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -174,6 +178,10 @@ def render_fingerprint(job, config):
     files.extend(sorted((job / "assets").glob("*/*")))
     if (job/"placements.json").exists():
         files.append(job/"placements.json")
+    if (job/"request.json").is_file():
+        from appearance import choices
+        if choices(read(job/"request.json"))["animation"]:
+            files.append(job/"palette.json")
     manifest=job/"evidence-index.json"
     if manifest.exists():
         if (job/"preflight").is_dir() and sample_manifest(job)!=read(manifest):

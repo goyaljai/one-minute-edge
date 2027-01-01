@@ -95,6 +95,23 @@ class FinalCopy(Workspace,TestCase):
         self.assertEqual(read(self.job/"editorial-original.json"),self.before)
         self.assertEqual(read(self.job/"editorial-before-polish.json"),self.before)
 
+    def test_unsupported_claim_gets_source_evidence_before_final_edit(self):
+        self.data["source reader"]["claims"][0].update(supports=False,
+            reason="The cited passage does not establish that relation")
+        materials=(read(self.job/"research.json"),read(self.job/"outline.json"),
+                   self.before,read(self.job/"brief.json"))
+        with patch("script_check.reframe_script",return_value=materials) as reframe:
+            with self.assertRaisesRegex(EditorialHold,"does not establish"):
+                review_script(self.job,self.settings,self.invoke)
+            self.assertEqual(reframe.call_count,2)
+            for call in reframe.call_args_list:
+                feedback=call.args[3]
+                self.assertEqual(feedback["decision"],"repair")
+                self.assertIn("sourceEvidence",feedback)
+                self.assertEqual(feedback["sourceEvidence"]["pages"],
+                                 self.data["source verifier"]["pages"])
+        self.assertFalse((self.job/"approval.json").exists())
+
     def test_first_rejected_edit_can_use_remaining_copy_pass(self):
         calls=[]
         def fake(c,role,prompt,schema,check):

@@ -87,7 +87,16 @@ for(const [id,binding] of Object.entries(placements.observations??{})){
 const artwork=(placements.gallery??['feed','next']).map(slot=>assets[slot]??null);
 const logo=resolve(job,'logo.png');
 if(existsSync(logo)&&realpathSync(logo)!==logo)throw Error('Invalid logo path');
-const inputProps={...plan,artwork,assets,placements,logo:existsSync(logo)?'data:image/png;base64,'+readFileSync(logo).toString('base64'):null};
+const request=existsSync(resolve(job,'request.json'))?read('request.json'):{};
+const appearance=request.appearance??{scenery:true,animation:false};
+if(typeof appearance.scenery!=='boolean'||typeof appearance.animation!=='boolean'
+    ||Object.keys(appearance).sort().join(',')!=='animation,scenery')throw Error('Invalid background choices');
+const paletteRecord=appearance.animation?read('palette.json'):null;
+const palette=paletteRecord?.colors??null;
+if(appearance.animation&&(!palette||Object.keys(palette).sort().join(',')!=='explain,problem,reveal'
+    ||Object.values(palette).some(color=>!/^#[0-9a-f]{6}$/.test(color))))throw Error('Invalid saved background palette');
+const inputProps={...plan,artwork,assets,placements,appearance,palette,seed:basename(job),
+  logo:existsSync(logo)?'data:image/png;base64,'+readFileSync(logo).toString('base64'):null};
 const browserRoot=resolve('.chromium');
 const version=readdirSync(browserRoot).find(n=>n.startsWith('chromium_headless_shell-'));
 if(!version)throw Error('Install the isolated Playwright headless shell first');

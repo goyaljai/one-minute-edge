@@ -12,6 +12,7 @@ from timeline import schedule,token
 from critic import DIMENSIONS, needs_attention
 from config import validate_app
 from jobs import job_app, require_writable, writable_job
+from appearance import from_form
 
 
 def clean(text, length, *, required=False):
@@ -41,6 +42,8 @@ def request_fields(form):
     values=dict(title=clean(form.get("title",""),180,required=True),
                 brief=clean(form.get("brief",""),3000),prompt=clean(form.get("prompt",""),1800),
                 language=form.get("language","hinglish"),format=form.get("format","auto"))
+    if form.get("appearancePresent") is not None:
+        values["appearance"] = from_form(form)
     if values["format"] not in {"auto","A","B"} or values["language"] not in {"hinglish","english"}:
         raise ValueError("Choose a supported format and language")
     return values

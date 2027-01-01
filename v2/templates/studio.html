@@ -139,7 +139,7 @@
 {% elif state.stage == 'scene_review' and not private_preview %}
   {% include "scenes.html" %}
 {% else %}
-  <p class="label">{{ writing.language|default(params.language)|title }} · 9:16 · Silent</p>
+  <p class="label">{{ writing.language|default(params.language)|title }} · 9:16 · Silent · {{ 'Desk + motion' if params.appearance is defined and params.appearance.scenery and params.appearance.animation else 'Moving background' if params.appearance is defined and params.appearance.animation else 'Plain wall' if params.appearance is defined and not params.appearance.scenery else 'Story Desk' }}</p>
   <h1 class="compact">{{ brief.title }}</h1>
   {% if inherited %}<p class="hint">Archived · {{ state.stage|replace('_',' ') }} · Read-only</p>{% endif %}
   {% if inherited and state.stage=='brief' %}<p>{{ params.brief }}</p>{% endif %}

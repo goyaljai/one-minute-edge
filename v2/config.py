@@ -46,7 +46,8 @@ def private_root(env):
     if root != raw or any((root / child).is_symlink() for child in (
             "jobs", "worker.lock", "tmp", "library", "library.lock", "asset-versions.json",
             "requests.lock","requests.json","logo.png","logo.lock","devices.json",
-            "devices.lock","corrections","inherited.json","inherited.lock")):
+            "devices.lock","corrections","inherited.json","inherited.lock",
+            "palettes","palettes.lock")):
         raise ValueError("Use a canonical, non-symlinked v3 data directory")
     return root
 

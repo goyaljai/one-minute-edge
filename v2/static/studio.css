@@ -60,6 +60,8 @@ main{overflow-wrap:anywhere}
 .compose label{display:block;font-weight:600;margin:13px 0;color:#ebe3d9}
 .compose input:is([type=text],[type=search],[type=url]),.compose select,.compose textarea{display:block;background:#222325;color:#fff7e8;border:1px solid #60574e;margin-top:6px;width:100%;min-width:0;font:400 1rem/1.5 system-ui,sans-serif;padding:12px 14px;border-radius:10px}
 input[type=checkbox]{accent-color:#ffbd59}
+.compose label.appearance-option{display:flex;align-items:center;gap:12px;min-height:44px;margin:5px 0}
+.appearance-option input{width:20px;height:20px;flex:none}
 .compose textarea{resize:vertical}
 .compose .choice label{margin:0 0 8px}
 .compose .source{font-size:.92rem;font-weight:400}

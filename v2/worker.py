@@ -25,6 +25,7 @@ from jobs import (approve_stills, check_approval, check_render_approval, lock,
                   lookup, read, render_fingerprint, status, write)
 from timeline import NeedsRewrite, compile_movie
 from production import prepare_script
+from appearance import ensure_palette
 from script_check import review_script,check_resume,EditorialHold
 from scene_edit import adjust
 from verify import check_previews, check_mp4
@@ -418,6 +419,7 @@ def process(job, config):
             return
         if stage not in {"queued","directing","artwork","previewing"}:
             return
+        ensure_palette(job,config)
         if not (job / "scenes.json").exists():
             status(job, "directing", "Planning the visual story")
             direction, movie = direct(job, read(job / "brief.json"), read(job / "writing.json"),

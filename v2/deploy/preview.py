@@ -16,7 +16,7 @@ ENV=ROOT/".work/preview.env"
 # Allowlist only web dependencies. In particular do not ship worker credentials,
 # CLI state, the live spool or the Remotion build to either web sandbox.
 WEB_CODE = (
-    "app.py", "editor.py", "critic.py", "companions.py", "artwork.py", "agent.py",
+    "app.py", "editor.py", "appearance.py", "critic.py", "companions.py", "artwork.py", "agent.py",
     "config.py", "contracts.py", "jobs.py", "branding.py", "brand_kit.py", "pairing.py",
     "queue_view.py", "corrections.py", "promotion.py", "posters.py", "allowance.py",
     "timeline.py", "display.py", "calculations.py", "publication.py",

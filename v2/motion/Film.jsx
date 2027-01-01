@@ -20,6 +20,9 @@ import {Trace, Ruler, Result, Evidence, Outcome} from './Instruments';
 import {Direction} from './Direction';
 import {panelCamera,coverSlot,handoffEnd} from './moves.mjs';
 import {FoldingScope} from './FoldingScope';
+import {NightBackground} from './NightBackground';
+
+const bareWall='#1f1b1a';
 
 function Workbench({scene,frame,scenery}) {
   const art=useContext(StudioAssets)[scenery];
@@ -131,7 +134,7 @@ function Captions({scene,frame}) {
 const components={hero:Poster,split:Devices,ruler:Ruler,scope:Trace,focus:Trace,
   lanes:Trace,replay:Result,receipts:Evidence,end:EndCard,teaser:Poster};
 
-function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
+function Scene({scene,appName,logo,index,placements,previous,retest,language,scenes,appearance,palette,seed}) {
   const frame=useCurrentFrame();
   scene=readout(scene,placements,!!placements.requirements);
   previous=previous&&readout(previous,placements,!!placements.requirements);
@@ -162,8 +165,11 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
   const wipe=!scene.move&&scene.transition==='wipe';
   const title=scene.move?.preset==='map_dive'&&panelCamera(scene,frame)?.landed&&scene.move.label||scene.title;
   const titleSize=Math.min(type.title,scene.title.length>21?65:scene.title.length>15?76:85);
-  return <AbsoluteFill ref={container} style={{fontFamily:type.family,background:c.night,overflow:'hidden',fontVariantNumeric:'tabular-nums'}}>
-    {family?<Wall family={family} frame={frame} scene={scene}/>:<Workbench scene={scene} frame={frame} scenery={placements.scenery}/>}
+  const showScenery=appearance.scenery||!!family;
+  return <AbsoluteFill ref={container} style={{fontFamily:type.family,background:showScenery?c.night:bareWall,overflow:'hidden',fontVariantNumeric:'tabular-nums'}}>
+    {appearance.animation&&!showScenery&&<NightBackground scenes={scenes} palette={palette} seed={seed} frame={scene.start+frame}/>}
+    {showScenery&&(family?<Wall family={family} frame={frame} scene={scene}/>:<Workbench scene={scene} frame={frame} scenery={placements.scenery}/>)}
+    {appearance.animation&&showScenery&&<NightBackground scenes={scenes} palette={palette} seed={seed} frame={scene.start+frame} overlay/>}
     {scene.preview==='hook'&&<Headline scene={scene} frame={frame}/>}
     {scene.preview!=='hook'&&<div data-box="title" style={{...box(spacing.edge,spacing.top,936,'auto'),
       ...text(titleSize,c.ivory,1000),textWrap:'balance',maxHeight:196,paddingBottom:18,
@@ -191,7 +197,8 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language}) {
   </AbsoluteFill>;
 }
 
-export function Film({scenes,appName,artwork,logo,language="english",assets={},placements={}}) {
+export function Film({scenes,appName,artwork,logo,language="english",assets={},placements={},
+                      appearance={scenery:true,animation:false},palette=null,seed=''}) {
   const {delayRender,continueRender,cancelRender}=useDelayRender();
   const [ready,setReady]=useState(false);
   const [handle]=useState(()=>delayRender('Loading the local Nunito family'));
@@ -206,7 +213,8 @@ export function Film({scenes,appName,artwork,logo,language="english",assets={},p
   const retest=scenes.find(s=>s.layout==='replay')?.start;
   return <Artwork.Provider value={artwork}><StudioAssets.Provider value={assets}><AbsoluteFill style={{background:c.night}}>
     {scenes.map((s,i)=><Sequence key={s.id} from={s.start} durationInFrames={s.duration}>
-      <Scene scene={s} language={language} appName={appName} logo={logo} placements={placements} index={i} previous={scenes[i-1]} retest={retest}/>
+      <Scene scene={s} language={language} appName={appName} logo={logo} placements={placements} index={i} previous={scenes[i-1]} retest={retest}
+        scenes={scenes} appearance={appearance} palette={palette} seed={seed}/>
     </Sequence>)}
   </AbsoluteFill></StudioAssets.Provider></Artwork.Provider>;
 }

@@ -1,6 +1,6 @@
 # Studio V3 operations
 
-The V3 entry is `/v3/`. The device login and all existing owner job URLs remain under `/v3/owner/`. A plain visit opens the owner workspace. Fresh V3 pilot links use a client-side fragment. The entry page sends those links to the isolated review login at `/v3/review/`. Existing `/v3/motion/` and `/v3/jobs/…` links still use the read-only snapshot. All V2 paths, credentials and service units stay independent.
+The V3 entry is `/v3/`. The device login and all existing owner job URLs remain under `/v3/owner/`. A plain visit opens the owner workspace. Fresh V3 pilot links use a client-side fragment. The entry page sends those links to the isolated review login at `/v3/review/`. Existing `/v3/motion/` and `/v3/jobs/…` links still use the read-only snapshot. V3 runs without the retired V2 checkout or service.
 
 Use a trusted terminal in the V3 application directory (`/root/Jai-v3/v2`). The source subdirectory retains its original name. Set `STUDIO_V3_DATA` to this installation’s canonical `runtime` path. Keep the whole installation private, including `.env`, `.work/`, `runtime/`, the owner and review signing environments, device invitations and the CLI login. Never print secrets, save access links in Git or expose the worktree as a static document root. A repository checkout alone cannot open the production workspace.
 
@@ -124,6 +124,8 @@ For a web regression, restore the last reviewed V3 snapshot and reload only its 
 ## Visual review and corrected editions
 
 Automatic jobs now review rendered scene sequences before encoding. A separate critic examines the actual previews. The director may repair rejected scenes twice. Replacements of existing artwork need independent art approval. Code validates the revised plan and checks the rendered layout again. A failed repair restores the last valid preview. The final MP4 receives its own frame checks and review.
+
+New V3 briefs can independently show the Story Desk scenery and the moving glow with particles. The defaults preserve the original look. The exact choice is stored in `request.json`, and animated jobs pin a topic palette in `palette.json` before preview. A shared `runtime/palettes/` cache makes repeated briefs use the same colors. Both the choice and palette are bound to render approval; existing exports remain unchanged.
 
 Unresolved findings remain visible in a downloadable draft. A missing app logo is recorded separately. Neither a technically valid MP4 nor a passing unit test is a visual acceptance.
 
