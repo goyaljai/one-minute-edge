@@ -289,11 +289,14 @@ def repair_source_wording(job,config,script,hook,verdict,invoke):
         if corrected==script:
             raise ValueError("The unsupported wording was not changed")
         return corrected
+    def check_answer(answer):
+        apply(answer)
+        return answer
     if path.is_file():
         answer=read(path)["answer"]
     else:
         try:
-            answer=invoke(config,"source wording editor",prompt,schema,check=apply)
+            answer=invoke(config,"source wording editor",prompt,schema,check=check_answer)
         except AgentRejected as error:
             if error.role!="source wording editor":
                 raise

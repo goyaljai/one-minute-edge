@@ -123,7 +123,7 @@ class FinalCopy(Workspace,TestCase):
         original=self.before["beats"][2]
         def fix(config,role,prompt,schema,check):
             self.assertEqual(role,"source wording editor")
-            return dict(line="Examine the measured result.",stress="measured")
+            return check(dict(line="Examine the measured result.",stress="measured"))
         path,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
         self.assertEqual(corrected["beats"][2]["line"],"Examine the measured result.")
         self.assertEqual(corrected["beats"][:2],self.before["beats"][:2])
@@ -140,6 +140,25 @@ class FinalCopy(Workspace,TestCase):
             raise AgentRejected("source wording editor",2,"Wrong wrapper",
                 dict(edits=[dict(id=original["id"],line="Examine the measured result.",stress="measured")]))
         self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,wrapped)[1],corrected)
+
+    def test_final_source_wording_repair_must_pass_the_full_review(self):
+        self.data["source reader"]["claims"][0].update(supports=False,
+            reason="The wording claims an actual result instead of a target")
+        materials=(read(self.job/"research.json"),read(self.job/"outline.json"),
+                   self.before,read(self.job/"brief.json"))
+        def invoke(config,role,prompt,schema,check):
+            if role=="source wording editor":
+                return check(dict(line="Examine the measured target.",stress="target"))
+            if role=="source reader" and "Examine the measured target." in prompt:
+                answer=deepcopy(self.data[role])
+                answer["claims"][0].update(supports=True,reason="The revised target wording matches")
+                return check(answer)
+            return self.invoke(config,role,prompt,schema,check)
+        with patch("script_check.reframe_script",return_value=materials):
+            review_script(self.job,self.settings,invoke)
+        self.assertEqual(read(self.job/"state.json")["stage"],"queued")
+        self.assertEqual(read(self.job/"writing.json")["beats"][2]["line"],"Examine the measured target.")
+        self.assertEqual(check_approval(self.job,self.settings),0)
 
     def test_first_rejected_edit_can_use_remaining_copy_pass(self):
         calls=[]
