@@ -95,6 +95,25 @@ def check_resume(job,config,hook,invoke=ask):
     """Verify the approved words on unfinished jobs without replacing an owner selection."""
     if not (job/"request.json").is_file() or (job/"video.mp4").exists():
         return
+    if job.parent==config.data/"corrections"/"jobs":
+        # A visual edition reuses the exact original script and approval. Its
+        # original passing decision is bound to these words and this release's
+        # check versions; a second subjective reading can disagree needlessly.
+        from corrections import verify_source
+        verify_source(config,job)
+        original=config.data/"jobs"/job.name
+        approval=read(job/"approval.json")
+        key=verification_key(job,config,read(job/"writing.json"),hook,False)
+        checkpoint=original/("editorial-check-"+key[:20]+".json")
+        if (read(job/"request.json")==read(original/"request.json") and
+                approval.get("editorialKey")==key and checkpoint.is_file()):
+            decision=read(checkpoint)
+            source_ref=decision.get("sourceReview")
+            if (decision.get("key")==key and decision.get("passed") is True and
+                    isinstance(source_ref,str) and source_ref.startswith("source-check-") and
+                    source_ref.endswith(".json") and "/" not in source_ref and "\\" not in source_ref and
+                    (original/source_ref).is_file()):
+                return
     approval=read(job/"approval.json")
     manual=not read(job/"request.json").get("automatic") or approval.get("reviewedBy")=="owner"
     if (job/"editorial-hold.json").exists():

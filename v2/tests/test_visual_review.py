@@ -12,7 +12,7 @@ from config import ROOT
 from jobs import read,write,status,check_approval,check_render_approval,render_fingerprint
 from editor import submit
 from production import prepare_script
-from script_check import review_script
+from script_check import EditorialHold,check_resume,review_script
 from storyboard import compile_notes
 from critic import DIMENSIONS
 from corrections import queue_correction,queue_reviewed_drafts,edition,verify_source,pending_editions,withdraw_unstarted
@@ -21,7 +21,7 @@ from deploy.pin_default_logo import pin
 from deploy.prune_finished import prune_job
 from branding import current_logo,save_logo
 from promotion import promote_ready,promoted_edition,reconcile
-from worker import service_timeout
+from worker import retry_failed,service_timeout
 
 class VisualReview(Workspace,unittest.TestCase):
     def test_finished_checkpoint_pruning_keeps_video_and_review(self):
@@ -391,6 +391,26 @@ class VisualReview(Workspace,unittest.TestCase):
         self.assertEqual(read(corrected/"state.json")["stage"],"queued")
         self.assertFalse(promote_ready(self.settings,corrected))
         self.assertFalse((self.job/"promotion.json").exists())
+
+    def test_correction_keeps_the_original_current_verified_script_decision(self):
+        original=b"APPROVED DRAFT"
+        (self.job/"video.mp4").write_bytes(original)
+        write(self.job/"verification.json",dict(ok=True))
+        write(self.job/"review.json",dict(videoHash=sha256(original).hexdigest(),assessment=self.bad))
+        status(self.job,"draft","Check before sharing")
+        corrected=queue_correction(self.settings,self.job.name)
+        hook=check_approval(corrected,self.settings)
+        check_resume(corrected,self.settings,hook,self.fail)
+        status(corrected,"rewrite","Prior subjective reading disagreed")
+        retry_failed(corrected,self.settings)
+        self.assertEqual(read(corrected/"state.json")["stage"],"queued")
+        check_resume(corrected,self.settings,hook,self.fail)
+        approval=read(self.job/"approval.json")
+        checkpoint=self.job/("editorial-check-"+approval["editorialKey"][:20]+".json")
+        checkpoint.unlink()
+        with patch("script_check.verify_final",return_value=dict(passed=False,issues=["Source review required"])):
+            with self.assertRaises(EditorialHold):
+                check_resume(corrected,self.settings,hook,self.fail)
 
     def test_correction_retains_latest_reviewed_prop_instead_of_old_cache(self):
         from director import retain_props

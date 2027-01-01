@@ -541,7 +541,7 @@ if __name__ == "__main__":
         folder=(edition if options.corrected else lookup)(config,ident)
         require_writable(folder)
         return folder
-    if options.corrected and not (options.recover or options.resume_layout or options.repair_assets or options.verify):
+    if options.corrected and not (options.recover or options.resume_layout or options.repair_assets or options.verify or options.retry_failed):
         raise SystemExit("Select a correction recovery action")
     if options.queue_all_drafts:
         count=queue_reviewed_drafts(settings,test_ids(settings))
