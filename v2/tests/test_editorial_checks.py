@@ -150,7 +150,9 @@ class FinalCopy(Workspace,TestCase):
         def fix(config,role,prompt,schema,check):
             calls.append(role)
             if '"id": "step-2"' in prompt:
+                self.assertNotIn("step-3 —",prompt)
                 return check(dict(line="Examine the measured target.",stress="target"))
+            self.assertNotIn("step-2 —",prompt)
             return check(dict(line="Check the supported result.",stress="supported"))
         _,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
         self.assertEqual(calls,["source wording editor"]*2)
