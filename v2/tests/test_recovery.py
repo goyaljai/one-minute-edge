@@ -166,7 +166,7 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(len(archives),1)
         self.assertEqual(read(archives[0])['message'],'Earlier source objection')
 
-    def test_unreadable_source_gets_one_fresh_research_pass_with_history(self):
+    def test_distinct_unreadable_sources_get_bounded_fresh_passes_with_history(self):
         from source_retry import recover_unreadable_source
         from production import research_check
         job=self.automatic()
@@ -185,6 +185,21 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(read(job/'source-retry-history/research.json'),evidence)
         self.assertEqual(read(job/'source-retry.json')['blocked'],[blocked])
         self.assertFalse(recover_unreadable_source(job,'Again'))
+        new='https://docs.example.org/second-unreadable'
+        write(job/'research.json',dict(saved='second draft'))
+        write(job/'editorial-hold.json',dict(message='S1: source inaccessible'))
+        write(job/'source-pages-second.json',dict(review=dict(pages=[dict(url=new,status='inaccessible')])))
+        self.assertTrue(recover_unreadable_source(job,'S1: source inaccessible'))
+        self.assertEqual(set(read(job/'source-retry.json')['blocked']),{blocked,new})
+        self.assertEqual(read(job/'source-retry-history-2/research.json'),dict(saved='second draft'))
+        self.assertFalse(recover_unreadable_source(job,'S1: source inaccessible'))
+        for attempt in (3,4):
+            newer=f'https://docs.example.org/unreadable-{attempt}'
+            write(job/'research.json',dict(saved=f'draft {attempt}'))
+            write(job/'editorial-hold.json',dict(message='S1: source inaccessible'))
+            write(job/f'source-pages-{attempt}.json',dict(review=dict(pages=[dict(url=newer,status='inaccessible')])))
+            self.assertEqual(recover_unreadable_source(job,'S1: source inaccessible'),attempt==3)
+        self.assertEqual(read(job/'source-retry.json')['attempt'],3)
         with self.assertRaisesRegex(ValueError,'different public reference'):
             research_check(evidence,[blocked])
         evidence['claims'][0]['url']=available
@@ -330,6 +345,24 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(roles,["final editor","final line editor"])
         self.assertEqual(corrected["beats"],script["beats"])
         self.assertTrue((job/"final-proposal.json").exists())
+
+    def test_final_line_editor_exhaustion_keeps_prior_valid_line_for_final_verification(self):
+        from script_check import finalize
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        script=read(job/"writing.json")
+        beat=script["beats"][2]
+        proposal=dict(decision="approve",reason="Clarify wording",direction="No visual change",
+                      edits=[dict(id=beat["id"],line=" ".join(["Long"]*20),stress="Long")])
+        def answer(config,role,prompt,schema,check):
+            if role=="final editor":
+                raise AgentRejected(role,2,"over word budget",proposal)
+            self.assertEqual(role,"final line editor")
+            raise AgentRejected(role,2,"still over word budget",dict(line=" ".join(["Long"]*20),stress="Long"))
+        _,corrected=finalize(job,self.settings,script,dict(hook=0,changes=["Clarify the wording"]),answer)
+        self.assertEqual(corrected["beats"],script["beats"])
+        self.assertEqual(read(job/"final-line-fallback.json")["ids"],[beat["id"]])
 
     def test_script_reviewer_cannot_override_failed_blind_topic_scope(self):
         job=self.automatic()

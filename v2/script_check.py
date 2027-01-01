@@ -189,6 +189,7 @@ def finalize(job,config,script,review,invoke):
                     raise
                 item=contract["properties"]["edits"]["items"]
                 repaired=[]
+                fallbacks=[]
                 for edit in edits:
                     if not isinstance(edit,dict) or edit.get("id") not in middle:
                         raise
@@ -212,10 +213,21 @@ def finalize(job,config,script,review,invoke):
                     def check_line(answer):
                         validate(narrow,answer)
                         return answer
-                    line=invoke(config,"final line editor",instruction+json.dumps(payload,ensure_ascii=False),
-                                narrow,check=check_line)
+                    try:
+                        line=invoke(config,"final line editor",instruction+json.dumps(payload,ensure_ascii=False),
+                                    narrow,check=check_line)
+                    except AgentRejected as narrow_error:
+                        if narrow_error.role!="final line editor":
+                            raise
+                        # The saved sentence already passed the scheduler.
+                        # Its factual meaning must still pass verify_final.
+                        old=middle[edit["id"]]
+                        line=check_line(dict(line=old["line"],stress=old["stress"]))
+                        fallbacks.append(edit["id"])
                     repaired.append(dict(id=edit["id"],**line))
                 result,corrected=apply(dict(proposal,edits=repaired))
+                if fallbacks:
+                    write(job/"final-line-fallback.json",dict(key=key,ids=fallbacks))
         write(pending,dict(key=key,result=result))
     if corrected is None:
         hold(job,["Unresolved factual error. "+result["reason"]])
