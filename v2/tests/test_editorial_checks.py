@@ -3,10 +3,11 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from config import ROOT
+from citations import verify_sources
 from editor import submit
 from jobs import check_approval,read,write
 from production import prepare_script
-from script_check import (EditorialHold,check_resume,eligible,review_script,verify_final)
+from script_check import (EditorialHold,check_resume,eligible,repair_source_wording,review_script,verify_final)
 from test_owner import mocked_chain
 from test_phase1 import Workspace
 from worker import process,recover
@@ -100,7 +101,8 @@ class FinalCopy(Workspace,TestCase):
             reason="The cited passage does not establish that relation")
         materials=(read(self.job/"research.json"),read(self.job/"outline.json"),
                    self.before,read(self.job/"brief.json"))
-        with patch("script_check.reframe_script",return_value=materials) as reframe:
+        with patch("script_check.reframe_script",return_value=materials) as reframe, \
+             patch("script_check.repair_source_wording",return_value=None):
             with self.assertRaisesRegex(EditorialHold,"does not establish"):
                 review_script(self.job,self.settings,self.invoke)
             self.assertEqual(reframe.call_count,2)
@@ -111,6 +113,25 @@ class FinalCopy(Workspace,TestCase):
                 self.assertEqual(feedback["sourceEvidence"]["pages"],
                                  self.data["source verifier"]["pages"])
         self.assertFalse((self.job/"approval.json").exists())
+
+    def test_final_source_wording_repair_is_narrow_and_replayable(self):
+        self.data["source reader"]["claims"][0].update(supports=False,
+            reason="The exact spoken wording overstates the measured result")
+        source=verify_sources(self.job,self.settings,self.before,0,self.invoke)
+        verdict=dict(sourceReview=source["file"],issues=source["issues"])
+        original=self.before["beats"][2]
+        def fix(config,role,prompt,schema,check):
+            self.assertEqual(role,"source wording editor")
+            return dict(edits=[dict(id=original["id"],
+                                    line="Examine the measured result.",stress="measured")])
+        path,corrected=repair_source_wording(self.job,self.settings,self.before,0,verdict,fix)
+        self.assertEqual(corrected["beats"][2]["line"],"Examine the measured result.")
+        self.assertEqual(corrected["beats"][:2],self.before["beats"][:2])
+        self.assertEqual(corrected["beats"][3:],self.before["beats"][3:])
+        self.assertTrue(path.is_file())
+        self.assertEqual(repair_source_wording(self.job,self.settings,self.before,0,verdict,self.fail)[1],corrected)
+        self.assertIsNone(repair_source_wording(self.job,self.settings,self.before,0,
+            dict(verdict,issues=["An unrelated topic problem"]),self.fail))
 
     def test_first_rejected_edit_can_use_remaining_copy_pass(self):
         calls=[]
