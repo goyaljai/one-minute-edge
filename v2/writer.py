@@ -4,7 +4,7 @@ from math import floor
 from copy import deepcopy
 from agent import ask, rejected_by
 from config import ROOT
-from contracts import BEAT, array, obj, text, validate, bounded, one
+from contracts import SpokenLine, BEAT, array, obj, text, validate, bounded, one
 from timeline import NeedsRewrite,schedule,token,reflow,significant
 
 PHRASES = obj(**{key:item for key,item in BEAT["properties"].items() if key!="groups"})
@@ -35,19 +35,25 @@ def budget(wps,middle):
 
 
 def spoken_line(max_words,limit=240):
-    """Constrain complete spoken lines at the agent boundary as well as scheduling."""
-    return dict(text(limit),pattern=r'^\S+(?: \S+){0,'+str(max_words-1)+r'}$')
+    return SpokenLine(max_words,limit)
+
+
+def broken_ending(line):
+    # Require the actual word sequence to fit. Never trim an offending token.
+    return line.rstrip().endswith(("(", "[", "{"))
 
 
 def normalize(proposal,cta):
     script=deepcopy(proposal)
     beats=script["beats"]
+    if " ".join(beats[-1]["line"].split())!=cta:
+        raise ValueError("Keep the complete takeaway before the final beat. The last beat must contain only the supplied CTA verbatim.")
     for i,b in enumerate(beats):
         joined=b["line"]
         line=script["hooks"][0] if i==0 else cta if i==len(beats)-1 else joined
         line=" ".join(line.split())
-        if not line:
-            raise ValueError(f"Write a complete sentence for {b['id']}")
+        if not line or broken_ending(line):
+            raise ValueError(f"Write a complete sentence for {b['id']}. Restate the idea in fewer words. Do not end with an opening delimiter.")
         groups=partition(line.split())
         if 0<i<len(beats)-1 and any(not any(map(significant,g.split())) for g in groups):
             groups=reflow(groups)

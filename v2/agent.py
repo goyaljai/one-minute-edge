@@ -6,7 +6,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-from contracts import validate
+from contracts import proposal_schema, validate
 
 
 class AgentUnavailable(RuntimeError):
@@ -109,7 +109,7 @@ def ask(config, role, prompt, schema, images=(), check=None):
         with TemporaryDirectory(dir=config.data / "tmp") as directory:
             output = Path(directory) / "response.json"
             contract = Path(directory) / "schema.json"
-            contract.write_text(json.dumps(schema))
+            contract.write_text(json.dumps(proposal_schema(schema)))
             args = ["codex", "exec", "--model", os.getenv("STUDIO_V3_MODEL", "gpt-6.2-sol"),
                     "--effort", "medium" if role in {"director","visual repair director"} else "low", "--no-subagents", "--disable", "shell_tool",
                     "--disable", "shell_snapshot", "--no-read-memories", "--ignore-user-config",

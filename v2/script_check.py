@@ -8,7 +8,7 @@ from config import ROOT
 from contracts import WRITING,array, integer, one, obj, text, validate
 from jobs import read,write,status,lock,fingerprint
 from timeline import schedule
-from writer import draft,normalize,budget,spoken_line
+from writer import draft,normalize,budget,spoken_line,broken_ending
 from production import reframe_script
 from openings import read_openings
 from citations import VERSION as SOURCE_VERSION, verify_sources
@@ -45,12 +45,12 @@ def verify_final(job,config,script,hook,invoke=ask,*,manual=False):
     previous=read(path) if path.is_file() else None
     if previous and previous.get("key")==key and previous.get("passed") is False:
         return previous
-    schedule(script,hook,config.wps)
+    scheduled=schedule(script,hook,config.wps)
     request=read(job/"request.json")
     openings=read_openings(job,config,request,script,invoke)
     reading=audience_reading(job,config,script,invoke,hook=hook)
     scope=compare_scope(job,config,request,dict(reading,isolated=openings,selected=hook),invoke)
-    issues=[]
+    issues=[f"Incomplete line {beat['id']}. It ends in an opening delimiter." for beat,_ in scheduled if broken_ending(beat["line"])]
     if not manual and not scope["matches"][hook]:
         issues.append("Final editorial repair still does not answer the owner's topic. "+scope["reasons"][hook])
     if not openings[hook]["clear"]:
@@ -129,7 +129,11 @@ def finalize(job,config,script,review,invoke):
     cap=budget(config.wps,len(middle))
     contract=obj(decision=one("approve","unsafe"),reason=text(480),direction=text(480),
                  edits=array(obj(id=one(*middle),line=spoken_line(cap,220),stress=text(36)),0,len(middle)))
-    prompt=(ROOT/"final-editor.txt").read_text()+"\n"+json.dumps(dict(script=script,
+    # The first draft stores candidate zero. Show the editor only the opening
+    # that will actually play and the exact remaining recording lines.
+    playback=dict(script,beats=[beat for beat,_ in schedule(script,review["hook"],config.wps)])
+    playback.pop("hooks")
+    prompt=(ROOT/"final-editor.txt").read_text()+"\n"+json.dumps(dict(script=playback,
           ownerRequest=read(job/'request.json'),selectedOpening=script["hooks"][review["hook"]],
           objections=review["changes"],maxWords=cap),ensure_ascii=False)
     def apply(result):
@@ -265,8 +269,11 @@ def review_script(job,config,invoke=ask):
         if not choices and any(scope["matches"]):
             review=dict(review,decision="repair",topicMatch=False,
                         changes=["Write three clear openings that the story answers for this audience.",*[o["reason"] for o in openings]])
-        if not reading["complete"] and review["decision"] in {"use","visual"}:
-            review=dict(review,decision="copy",changes=[f["id"]+" "+f["reason"] for f in reading["fragments"]])
+        if not reading["complete"]:
+            # A separate topic or wording repair must still see each reported fragment.
+            decision="repair" if review["decision"]=="repair" else "copy"
+            defects=[f["id"]+" "+f["reason"] for f in reading["fragments"]]
+            review=dict(review,decision=decision,changes=[*defects,*review["changes"]])
         if not review["topicMatch"] and attempt<2:
             rebuild(job,config,attempt,script,reading,review,invoke)
             continue

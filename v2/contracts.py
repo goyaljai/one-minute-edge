@@ -35,6 +35,25 @@ def text(limit=500):
     return {"type": "string", "minLength": 1, "maxLength": limit, "pattern": r"\S"}
 
 
+class SpokenLine(dict):
+    """Validate complete spoken lines locally without forcing a mid-sentence cutoff."""
+    def __init__(self,max_words,limit=240):
+        self.max_words=max_words
+        self.proposal=text(limit)
+        super().__init__(self.proposal,pattern=r'^\S+(?: \S+){0,'+str(max_words-1)+r'}$')
+
+
+def proposal_schema(schema):
+    """Only timed speech defers its word count until the response is complete."""
+    if isinstance(schema,SpokenLine):
+        return schema.proposal
+    if isinstance(schema,dict):
+        return {k:proposal_schema(v) for k,v in schema.items()}
+    if isinstance(schema,list):
+        return [proposal_schema(v) for v in schema]
+    return schema
+
+
 def bounded(start, stop):
     return {"type": "number", "minimum": start, "maximum": stop}
 
@@ -59,6 +78,10 @@ def public_url(value):
 def validate(schema, data):
     error = next(Draft202012Validator(schema).iter_errors(data), None)
     if error:
+        if isinstance(error.schema,SpokenLine) and error.validator=="pattern":
+            path=".".join(str(k) for k in error.absolute_path) or "line"
+            raise ValueError(f"{path} needs a complete sentence of at most {error.schema.max_words} words. "
+                             "Use single spaces and express one shorter idea without merging words.")
         # An optional object otherwise reports "not valid under any of the given
         # schemas" even when the only mistake is one over-length string.
         def precise(e):
