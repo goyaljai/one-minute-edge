@@ -21,6 +21,7 @@ import {Direction} from './Direction';
 import {panelCamera,coverSlot,handoffEnd} from './moves.mjs';
 import {FoldingScope} from './FoldingScope';
 import {NightBackground} from './NightBackground';
+import {carriedPhases} from './outcomes.mjs';
 
 const bareWall='#1f1b1a';
 
@@ -165,6 +166,7 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language,sce
   const wipe=!scene.move&&scene.transition==='wipe';
   const title=scene.move?.preset==='map_dive'&&panelCamera(scene,frame)?.landed&&scene.move.label||scene.title;
   const titleSize=Math.min(type.title,scene.title.length>21?65:scene.title.length>15?76:85);
+  const priorPhases=carriedPhases(scenes,index,placements.observations);
   const showScenery=appearance.scenery||!!family;
   return <AbsoluteFill ref={container} style={{fontFamily:type.family,background:showScenery?c.night:bareWall,overflow:'hidden',fontVariantNumeric:'tabular-nums'}}>
     {appearance.animation&&!showScenery&&<NightBackground scenes={scenes} palette={palette} seed={seed} frame={scene.start+frame}/>}
@@ -179,9 +181,9 @@ function Scene({scene,appName,logo,index,placements,previous,retest,language,sce
     <AbsoluteFill style={{transform:!scene.move&&scene.transition==='focus'?'scale('+(1-.045*(1-intro))+')':'none'}}>
       <Direction scene={scene} frame={frame} handoff={handoff}
         previous={Prior&&<Prior scene={{...previous,language}} rig={oldRig} requirement={placements.requirements?.[previous?.id]} frame={previous.duration-1} name={appName} logo={logo}
-          observation={placements.observations?.[previous.id]} stepIndex={index-2} cover={cover} view={placements.views?.[previous.id]} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
+          observation={placements.observations?.[previous.id]} priorPhases={carriedPhases(scenes,index-1,placements.observations)} stepIndex={index-2} cover={cover} view={placements.views?.[previous.id]} comparison={comparison(previous)} schematic={assignment('diagram',previous)}/>}>
       <Visual scene={scene} frame={frame} name={appName} logo={logo} rig={rig} requirement={placements.requirements?.[scene.id]}
-        observation={placements.observations?.[scene.id]} stepIndex={index-1} cover={cover} view={placements.views?.[scene.id]} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
+        observation={placements.observations?.[scene.id]} priorPhases={priorPhases} stepIndex={index-1} cover={cover} view={placements.views?.[scene.id]} comparison={comparison(scene)} schematic={assignment('diagram',scene)}/>
       </Direction>
       {!rig&&!code&&!instrument&&['ruler','focus','replay','receipts'].includes(scene.layout)&&<Outcome scene={scene} frame={frame}>
         <div style={{fontSize:Math.min(60,Math.floor(1000/Math.max(1,scene.copy.result.length)))}}>{scene.copy.result}</div>

@@ -141,7 +141,7 @@ function RotatingSubject({scene,frame,row,height,observation}){
 }
 
 // Several forces or states can belong to the same object. Keep its center fixed.
-function SingleSubject({scene,frame,row,height,view,observation}){
+function SingleSubject({scene,frame,row,height,view,observation,priorPhases}){
   const t=smooth((frame-at(scene,'act'))/Math.max(12,at(scene,'result')-at(scene,'act')));
   const result=step(scene,'result',frame,12);
   const physical=vectors.has(view);
@@ -157,7 +157,7 @@ function SingleSubject({scene,frame,row,height,view,observation}){
     <GroundShadow x={470-size*.53} y={cy+size*.4} width={size*1.06} phase={result}/>
     <div style={{...box(470-size/2,cy-size*.41,size,size*.82),
         transform:'rotate('+(pose?.degrees??0)+'deg) scale('+(1+.06*(lens?.phase??0))+')'}}>
-      <StageProp subject={!!observation} slot={row.source} row={row} x={0} y={0} width={size} frame={frame} phase={physical||observation?.kind==='static'?0:observation?.kind==='subject'?poseAt(observation.state,t):t} shadow={false} flat={physical}/>
+      <StageProp subject={!!observation} slot={row.source} row={row} x={0} y={0} width={size} frame={frame} phase={physical?0:observation?.kind==='subject'?poseAt(observation.state,t):observation?.kind==='static'?(priorPhases?.[row.source]??0):t} shadow={false} flat={physical}/>
     </div>
     {physical?<svg viewBox={'0 0 940 '+height} style={box(0,0,940,height)}>
       <g transform={'translate(470 '+cy+')'}>
@@ -243,7 +243,7 @@ function Comparison({row,scene,frame,view,lens,action,result,observation}){
   });
 }
 
-export function Story({scene,frame,stepIndex,schematic,observation,view="auto"}){
+export function Story({scene,frame,stepIndex,schematic,observation,priorPhases,view="auto"}){
   const row=scene.diagram.steps[stepIndex];
   const assets=useContext(StudioAssets);
   const queue=view==='queue';
@@ -259,7 +259,7 @@ export function Story({scene,frame,stepIndex,schematic,observation,view="auto"})
   const paired=comparisonShot(row,view);
   const phaseFor=(id,i)=>{
     if(!observation)return i?result:action;
-    if(observation.kind!=='subject'||observation.slot!==id)return 0;
+    if(observation.kind!=='subject'||observation.slot!==id)return priorPhases?.[id]??0;
     const a=at(scene,'act'),b=at(scene,'result');
     return poseAt(observation.state,smooth((frame-a)/Math.max(1,b-a)));
   };
@@ -276,7 +276,7 @@ export function Story({scene,frame,stepIndex,schematic,observation,view="auto"})
         queue?<WaitingLine {...{scene,row,frame,assets}}/>:
         paired&&(view==='compare'||!schematic?.parts)?<Comparison {...{scene,frame,row,lens,view,action,result,observation}}/>:
         schematic?.parts&&!(vectors.has(view)&&row.source===row.target)?<Schematic scene={scene} frame={frame} art={schematic} row={row} height={h}/>:
-        row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view} observation={observation}/>:<>
+        row.source===row.target?<SingleSubject scene={scene} frame={frame} row={row} height={h} view={view} observation={observation} priorPhases={priorPhases}/>:<>
       {[[row.source,row.sourceLabel],[row.target,row.targetLabel]].map(([id,label],i)=>{
         const pos=stageBounds(layout,!lonely,i,lens);
         const fixed=stageBounds(layout,!lonely,i,null);

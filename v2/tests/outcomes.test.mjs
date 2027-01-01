@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {panelAt,poseAt} from '../motion/outcomes.mjs';
+import {carriedPhases,panelAt,poseAt} from '../motion/outcomes.mjs';
 import {comparisonTile} from '../motion/moves.mjs';
 
 test('each bound side can show either pose or change in either direction',()=>{
@@ -10,6 +10,16 @@ test('each bound side can show either pose or change in either direction',()=>{
     assert.deepEqual([0,.25,1].map(t=>panelAt(b,i,t,comparisonTile(false,i,null)).phase),values);
   }
   assert.throws(()=>poseAt('unknown',0));
+});
+
+test('a reused prop keeps its last explicit pose across static and handoff scenes',()=>{
+  const scenes=['a','b','c','d','e'].map(id=>({id}));
+  const observations={a:{kind:'subject',slot:'controller',state:'change'},
+    b:{kind:'subject',slot:'drone',state:'reverse'},c:{kind:'static'},
+    d:{kind:'handoff'},e:{kind:'subject',slot:'controller',state:'before'}};
+  assert.deepEqual(carriedPhases(scenes,0,observations),{});
+  assert.deepEqual(carriedPhases(scenes,3,observations),{controller:1,drone:0});
+  assert.deepEqual(carriedPhases(scenes,5,observations),{controller:0,drone:0});
 });
 
 test('either distance panel can remain fixed while the other moves against the same mark',()=>{

@@ -9,6 +9,18 @@ export function poseAt(state,progress) {
   }
 }
 
+// A prop's explicit final pose remains its starting pose in later static shots.
+// A new subject observation can still set or animate that prop independently.
+export function carriedPhases(scenes,index,observations) {
+  const phases={};
+  for(let i=0;i<index;i++){
+    const observation=observations?.[scenes[i].id];
+    if(observation?.kind==='subject'&&observation.slot)
+      phases[observation.slot]=poseAt(observation.state,1);
+  }
+  return phases;
+}
+
 export function panelAt(binding,i,progress,tile){
   const side=i?'right':'left';
   const item=binding[side];
