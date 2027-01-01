@@ -43,6 +43,13 @@ def broken_ending(line):
     return line.rstrip().endswith(("(", "[", "{"))
 
 
+def editorial_marker(beat):
+    """Reject a review label copied into words meant to be spoken."""
+    import re
+    ident=re.escape(beat["id"])
+    return bool(re.match(r"^(?:"+ident+r"\s+){1,2}[—:-]\s",beat["line"],re.I))
+
+
 def normalize(proposal,cta):
     script=deepcopy(proposal)
     beats=script["beats"]
@@ -54,6 +61,8 @@ def normalize(proposal,cta):
         line=" ".join(line.split())
         if not line or broken_ending(line):
             raise ValueError(f"Write a complete sentence for {b['id']}. Restate the idea in fewer words. Do not end with an opening delimiter.")
+        if editorial_marker(dict(b,line=line)):
+            raise ValueError(f"Remove the editorial label from spoken line {b['id']}.")
         groups=partition(line.split())
         if 0<i<len(beats)-1 and any(not any(map(significant,g.split())) for g in groups):
             groups=reflow(groups)

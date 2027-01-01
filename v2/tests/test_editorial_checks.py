@@ -232,6 +232,19 @@ class FinalCopy(Workspace,TestCase):
         write(path,old)
         self.assertTrue(verify_final(self.job,self.settings,self.before,1,self.invoke)["passed"])
 
+    def test_spoken_review_label_never_passes_final_verification(self):
+        marked=deepcopy(self.before)
+        beat=marked["beats"][2]
+        beat["line"]=beat["id"]+" — Examine the result."
+        beat["groups"]=[beat["id"]+" — Examine","the result."]
+        beat["stress"]="result"
+        from writer import normalize
+        with self.assertRaisesRegex(ValueError,"editorial label"):
+            normalize(marked,marked["beats"][-1]["line"])
+        verdict=verify_final(self.job,self.settings,marked,0,self.invoke)
+        self.assertFalse(verdict["passed"])
+        self.assertIn("Spoken line "+beat["id"]+" includes an editorial label.",verdict["issues"])
+
     def test_final_edit_can_select_an_existing_clear_on_topic_opening(self):
         write(self.job/"editorial-before-polish.json",self.before)
         self.data["script reviewer"].update(decision="copy",hook=1,changes=["Clarify the result"])
