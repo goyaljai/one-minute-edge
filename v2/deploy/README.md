@@ -125,6 +125,10 @@ For a web regression, restore the last reviewed V3 snapshot and reload only its 
 
 Automatic jobs now review rendered scene sequences before encoding. A separate critic examines the actual previews. The director may repair rejected scenes twice. Replacements of existing artwork need independent art approval. Code validates the revised plan and checks the rendered layout again. A failed repair restores the last valid preview. The final MP4 receives its own frame checks and review.
 
+The V3 worker continues automatically after an owner browser or chat session closes. It preserves valid lines when a timing or final editor exceeds its word budget, then corrects only the offending sentence. If a cited page has no readable article, it keeps the rejected draft and makes one fresh research pass excluding that URL. A final topic mismatch can trigger one fresh pass from the original brief. Source and topic gates still stop a script when the bounded repairs cannot establish support. For an unexported failed job after a tested code fix, run `.venv/bin/python -B worker.py --retry-failed JOB_ID` once on that release; the old failure stays in `release-retries/`.
+
+A verified draft with major visual findings can have one separate corrected edition through `.venv/bin/python -B worker.py --queue-correction JOB_ID`. The original video and review remain intact. New publication-controlled drafts never auto-promote or retire the original; open the job with `?edition=corrected` to review the new result separately.
+
 New V3 briefs can independently show the Story Desk scenery and the moving glow with particles. The defaults preserve the original look. The exact choice is stored in `request.json`, and animated jobs pin a topic palette in `palette.json` before preview. A shared `runtime/palettes/` cache makes repeated briefs use the same colors. Both the choice and palette are bound to render approval; existing exports remain unchanged.
 
 Unresolved findings remain visible in a downloadable draft. A missing app logo is recorded separately. Neither a technically valid MP4 nor a passing unit test is a visual acceptance.

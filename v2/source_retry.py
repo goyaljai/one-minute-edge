@@ -1,6 +1,19 @@
 """One bounded fresh-source pass when a cited article cannot be read."""
 from jobs import read, status, write
 
+SCRIPT_FILES=("research.json","outline.json","writing.json","brief.json",
+              "editorial-original.json","editorial-before-polish.json",
+              "editorial-commit.json","editorial-hold.json","final-editor.json",
+              "final-proposal.json","resolution.json","shorten-request.json",
+              "proofread-request.json","copy-repair.json","recovery.json")
+
+
+def archive_script(job,folder):
+    folder.mkdir(mode=0o700,exist_ok=True)
+    for path in [*(job/name for name in SCRIPT_FILES),*job.glob("topic-reframe-*.json")]:
+        if path.exists() and path.is_file() and not path.is_symlink():
+            path.rename(folder/path.name)
+
 
 def page_options(job):
     blocked=set()
@@ -40,16 +53,7 @@ def recover_unreadable_source(job,reason):
         record=dict(blocked=blocked,available=available,reason=str(reason)[:500],completed=False)
         # The marker precedes moves so a crash can replay the same archive.
         write(marker,record)
-    archive=job/"source-retry-history"
-    archive.mkdir(mode=0o700,exist_ok=True)
-    names=("research.json","outline.json","writing.json","brief.json",
-           "editorial-original.json","editorial-before-polish.json",
-           "editorial-commit.json","editorial-hold.json","final-editor.json",
-           "final-proposal.json","resolution.json","shorten-request.json",
-           "proofread-request.json","copy-repair.json","recovery.json")
-    for path in [*(job/name for name in names),*job.glob("topic-reframe-*.json")]:
-        if path.exists() and path.is_file() and not path.is_symlink():
-            path.rename(archive/path.name)
+    archive_script(job,job/"source-retry-history")
     write(marker,dict(record,completed=True))
     status(job,"researching","Replacing a source whose article could not be read")
     return True

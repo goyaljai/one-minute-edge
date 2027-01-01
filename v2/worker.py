@@ -28,6 +28,7 @@ from production import prepare_script
 from appearance import ensure_palette
 from script_check import review_script,check_resume,EditorialHold
 from source_retry import recover_unreadable_source
+from topic_retry import recover_topic_mismatch
 from scene_edit import adjust
 from verify import check_previews, check_mp4
 from queue_view import ACTIVE,order,test_ids
@@ -307,7 +308,8 @@ def retry_failed(job,config):
     files=('worker.py','calculations.py','topic-scope.txt','lesson-direction.txt',
            'motion/Capacity.jsx','motion/StudioSurface.jsx','motion/label.mjs',
            'storyboard.py','quality.py','display.py','asset_requests.py',
-           'writer.py','agent.py','citations.py','script_check.py','final-editor.txt')
+           'writer.py','agent.py','citations.py','production.py','source_retry.py',
+           'topic_retry.py','corrections.py','script_check.py','final-editor.txt')
     release=sha256(b''.join((ROOT/p).read_bytes() for p in files)).hexdigest()
     with lock(job/'execution.lock',wait=False),lock(job/'state.lock'):
         state=read(job/'state.json')
@@ -394,6 +396,10 @@ def process(job, config):
     if source_retry.exists() and not read(source_retry).get("completed"):
         if recover_unreadable_source(job,"Interrupted source refresh"):
             return
+    topic_retry=job/"topic-retry.json"
+    if topic_retry.exists() and not read(topic_retry).get("completed"):
+        if recover_topic_mismatch(job,"Interrupted topic refresh"):
+            return
     try:
         if job.parent!=config.data/"jobs":
             verify_source(config,job)
@@ -452,7 +458,7 @@ def process(job, config):
         if initial_preflight(job,config):
             finish(job,config,selection,"render_queued")
     except EditorialHold as error:
-        if not recover_unreadable_source(job,error):
+        if not (recover_unreadable_source(job,error) or recover_topic_mismatch(job,error)):
             status(job,"rewrite",str(error)[:400])
     except RepairDeferred as error:
         write(job/"state.json",dict(id=job.name,stage="visual_review",message=str(error),

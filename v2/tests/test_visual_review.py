@@ -373,6 +373,21 @@ class VisualReview(Workspace,unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"has changed"):
             verify_source(self.settings,corrected)
 
+    def test_owner_controlled_draft_can_queue_separate_unpromoted_correction(self):
+        from promotion import promote_ready
+        original=b"OWNER CONTROLLED DRAFT"
+        (self.job/"video.mp4").write_bytes(original)
+        write(self.job/"verification.json",dict(ok=True))
+        write(self.job/"review.json",dict(videoHash=sha256(original).hexdigest(),assessment=self.bad))
+        write(self.job/"release-gate.json",dict(ownerRequired=True,issues=["Visual finding"]))
+        status(self.job,"draft","Review required")
+        corrected=queue_correction(self.settings,self.job.name)
+        verify_source(self.settings,corrected)
+        self.assertEqual((self.job/"video.mp4").read_bytes(),original)
+        self.assertEqual(read(corrected/"state.json")["stage"],"queued")
+        self.assertFalse(promote_ready(self.settings,corrected))
+        self.assertFalse((self.job/"promotion.json").exists())
+
     def test_correction_retains_latest_reviewed_prop_instead_of_old_cache(self):
         from director import retain_props
         from artwork import acquire

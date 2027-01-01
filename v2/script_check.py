@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 from time import time
 
-from agent import ask
+from agent import AgentRejected, ask
 from config import ROOT
 from contracts import WRITING,array, integer, one, obj, text, validate
 from jobs import read,write,status,lock,fingerprint
@@ -172,8 +172,50 @@ def finalize(job,config,script,review,invoke):
         result,corrected=apply(proposal["result"])
     else:
         # Treat a pre-upgrade saved edit only as a proposal.
-        result,corrected=(apply(read(path)) if path.exists() else
-                          invoke(config,"final editor",prompt,contract,check=apply))
+        if path.exists():
+            result,corrected=apply(read(path))
+        else:
+            try:
+                result,corrected=invoke(config,"final editor",prompt,contract,check=apply)
+            except AgentRejected as error:
+                proposal=error.response
+                if (error.role!="final editor" or not isinstance(proposal,dict)
+                        or proposal.get("decision")!="approve" or not isinstance(proposal.get("edits"),list)):
+                    raise
+                edits=proposal["edits"]
+                if (len(edits)>len(middle) or
+                        any(not isinstance(e,dict) or not isinstance(e.get("id"),str) for e in edits) or
+                        len({e["id"] for e in edits})!=len(edits)):
+                    raise
+                item=contract["properties"]["edits"]["items"]
+                repaired=[]
+                for edit in edits:
+                    if not isinstance(edit,dict) or edit.get("id") not in middle:
+                        raise
+                    try:
+                        validate(item,edit)
+                        repaired.append(edit)
+                        continue
+                    except ValueError:
+                        pass
+                    # One failed sentence should not discard valid, source-tagged
+                    # edits from the same final editorial response.
+                    narrow=obj(line=spoken_line(cap,220),stress=text(36))
+                    payload=dict(original=middle[edit["id"]]["line"],proposed=edit.get("line"),
+                                 objection=review["changes"],maxWords=cap,
+                                 claims=[c for c in script["claims"] if c["id"] in middle[edit["id"]]["claimIds"]],
+                                 language=script["language"])
+                    instruction=("Correct only this spoken sentence. Keep its exact factual scope, numbers and "
+                                 "source meaning. Make it a complete natural sentence within maxWords, with "
+                                 "single spaces and no merged words. Choose a stress word present in the line. "
+                                 "Use Roman script for Hinglish. Return only the requested JSON.\n")
+                    def check_line(answer):
+                        validate(narrow,answer)
+                        return answer
+                    line=invoke(config,"final line editor",instruction+json.dumps(payload,ensure_ascii=False),
+                                narrow,check=check_line)
+                    repaired.append(dict(id=edit["id"],**line))
+                result,corrected=apply(dict(proposal,edits=repaired))
         write(pending,dict(key=key,result=result))
     if corrected is None:
         hold(job,["Unresolved factual error. "+result["reason"]])

@@ -201,6 +201,30 @@ class Recovery(Workspace,unittest.TestCase):
         self.assertEqual(read(job/'source-retry-history/research.json'),dict(saved='old draft'))
         self.assertTrue(read(job/'source-retry.json')['completed'])
 
+    def test_topic_mismatch_gets_one_brief_scoped_research_pass(self):
+        from topic_retry import recover_topic_mismatch
+        job=self.automatic()
+        objection="Final editorial repair still does not answer the owner's topic. The example is too narrow."
+        write(job/'research.json',dict(saved='narrow draft'))
+        write(job/'editorial-hold.json',dict(message=objection))
+        write(job/'source-retry.json',dict(blocked=['https://docs.example.org/unreadable'],
+                                           available=[],reason='Earlier page failed',completed=True))
+        self.assertTrue(recover_topic_mismatch(job,objection))
+        self.assertEqual(read(job/'state.json')['stage'],'researching')
+        self.assertEqual(read(job/'topic-retry-history/research.json'),dict(saved='narrow draft'))
+        self.assertEqual(read(job/'source-retry.json')['blocked'],['https://docs.example.org/unreadable'])
+        self.assertFalse(recover_topic_mismatch(job,objection))
+
+    def test_interrupted_topic_archive_replays_before_any_agent_call(self):
+        job=self.automatic()
+        write(job/'research.json',dict(saved='old draft'))
+        write(job/'topic-retry.json',dict(reason='Topic mismatch',completed=False))
+        status(job,'script_check','Interrupted topic archive')
+        process(job,self.settings)
+        self.assertEqual(read(job/'state.json')['stage'],'researching')
+        self.assertEqual(read(job/'topic-retry-history/research.json'),dict(saved='old draft'))
+        self.assertTrue(read(job/'topic-retry.json')['completed'])
+
     def test_live_agent_validation_routes_overlong_line_to_editor_once(self):
         from agent import ask, AgentRejected, rejected_by
         from pathlib import Path
@@ -283,6 +307,29 @@ class Recovery(Workspace,unittest.TestCase):
         result=draft(self.settings,read(job/"brief.json"),context,["hook",*(["Example"]*4),"CTA"],edit)
         self.assertEqual(roles,["writer","timing copy editor","timing line editor"])
         self.assertEqual(result["beats"],before["beats"])
+
+    def test_final_editor_repairs_only_the_overlong_sentence(self):
+        from script_check import finalize
+        job=self.automatic()
+        _,invoke=mocked_chain(read(ROOT/"fixtures/topics.json")[3])
+        prepare_script(job,self.settings,invoke)
+        script=read(job/"writing.json")
+        first,second=script["beats"][1:3]
+        proposal=dict(decision="approve",reason="Keep the lesson",direction="No visual change",
+                      edits=[dict(id=first["id"],line=first["line"],stress=first["stress"]),
+                             dict(id=second["id"],line=" ".join(["Long"]*20),stress="Long")])
+        roles=[]
+        def answer(config,role,prompt,schema,check):
+            roles.append(role)
+            if role=="final editor":
+                raise AgentRejected(role,2,"edits.1.line exceeds the word budget",proposal)
+            self.assertEqual(role,"final line editor")
+            return check(dict(line=second["line"],stress=second["stress"]))
+        path,corrected=finalize(job,self.settings,script,dict(hook=0,changes=["Shorten the second line"]),answer)
+        self.assertEqual(path.name,"final-editor.json")
+        self.assertEqual(roles,["final editor","final line editor"])
+        self.assertEqual(corrected["beats"],script["beats"])
+        self.assertTrue((job/"final-proposal.json").exists())
 
     def test_script_reviewer_cannot_override_failed_blind_topic_scope(self):
         job=self.automatic()

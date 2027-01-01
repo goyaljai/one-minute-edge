@@ -78,9 +78,8 @@ def queue_correction(config,ident,*,all_drafts=False):
     settings=edition_settings(config)
     job=lookup(config,ident)
     require_writable(job)
-    from publication import controlled
-    if controlled(job) or (job/"superseded.json").is_file():
-        raise ValueError("This export is held for owner review. No automatic replacement")
+    if (job/"superseded.json").is_file():
+        raise ValueError("This export has already been superseded")
     target=settings.data/"jobs"/ident
     with lock(job/"execution.lock",wait=False),lock(job/"state.lock"):
         if target.exists() or target.is_symlink():

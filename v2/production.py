@@ -61,11 +61,17 @@ def reframe_script(job,config,reading,review,invoke=ask):
                   "beat must answer the owner's question with a usable judgment, not only repeat the test "
                   "procedure. Preserve verifiable facts, but replace an unsuitable example or research focus.\n")
     source_retry=read(job/"source-retry.json") if (job/"source-retry.json").exists() else {}
+    topic_retry=read(job/"topic-retry.json") if (job/"topic-retry.json").exists() else {}
     if source_retry:
         feedback["sourceRetry"]={k:source_retry[k] for k in ("blocked","available")}
         reminder+=("This job already rejected unreadable source URLs in sourceRetry.blocked. "
                    "Do not cite them again. Use sourceRetry.available only where its passage directly supports "
                    "the claim, or find another public page.\n")
+    if topic_retry:
+        feedback["topicRetry"]=topic_retry["reason"]
+        reminder+=("A prior final script failed to answer the owner's original question at the same scope. "
+                   "The topicRetry objection is authoritative feedback. Research a concrete mechanism that "
+                   "answers that question; make the example serve the answer and preserve the broader payoff.\n")
     evidence=invoke(config,"researcher",(ROOT/"research.txt").read_text()+"\n"+reminder+
                     json.dumps(feedback,ensure_ascii=False),RESEARCH,
                     check=lambda value:research_check(value,source_retry.get("blocked",())))
@@ -88,12 +94,19 @@ def prepare_script(job,config,invoke=ask):
     request=read(job/"request.json")
     info={k:request[k] for k in ("title","brief","prompt","format","language")}
     source_retry=read(job/"source-retry.json") if (job/"source-retry.json").exists() else {}
+    topic_retry=read(job/"topic-retry.json") if (job/"topic-retry.json").exists() else {}
     if source_retry:
         info["sourceRetry"]={k:source_retry[k] for k in ("blocked","available")}
+    if topic_retry:
+        info["topicRetry"]=topic_retry["reason"]
     def call(role,path,params,contract,check):
         instruction=("Previously cited pages in sourceRetry.blocked were unreadable. Do not cite them again. "
                      "Use a sourceRetry.available page only if it directly supports this claim, or find a new "
                      "public page.\n" if role=="researcher" and source_retry else "")
+        if role=="researcher" and topic_retry:
+            instruction+=("A previous final video failed to answer the owner's original question at the same scope. "
+                          "Use topicRetry as the exact objection. Research the mechanism that answers the original "
+                          "question, with a specific example as evidence and a takeaway that returns to it.\n")
         return invoke(config,role,(ROOT/path).read_text()+"\n"+instruction+json.dumps(params,ensure_ascii=False),
                       contract,check=check)
     if not (job/"research.json").exists():
